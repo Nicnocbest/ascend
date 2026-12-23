@@ -106,10 +106,16 @@ final class FlowTests: XCTestCase {
         // Fitbit von Hand
         app.tabBars.buttons["Home"].tap()
         tap("Einstellungen")
-        app.buttons["Fitbit verbinden"].firstMatch.tap()
+        XCTAssert(app.staticTexts["Erinnerungen"].waitForExistence(timeout: 4), "Einstellungen offen")
+        app.collectionViews.buttons["Fitbit verbinden"].firstMatch.tap()
+        XCTAssert(app.buttons["Mit Apple Health verbinden"].waitForExistence(timeout: 4), "Fitbit-Seite offen")
         app.swipeUp()
         tap("Eintragen")
         XCTAssert(app.buttons["Eingetragen"].waitForExistence(timeout: 3), "Werte von Hand")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Fertig"].firstMatch.tap()
+        XCTAssert(app.staticTexts["8:00"].waitForExistence(timeout: 4), "Schlaf steht auf Home")
+        shot("home2")
     }
 
     func testHealthIsBlockedGracefully() {

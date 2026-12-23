@@ -116,6 +116,10 @@ struct JourneyView: View {
                     if c.kind != list.last?.kind { Hairline() }
                 }
             }
+            if list.contains(where: { $0.sure && $0.value < 0 && $0.kind != .hair }) {
+                Text("Haut und Augen schwanken, zum Beispiel nach kurzen Nächten. Entscheidend ist die Linie über Wochen.")
+                    .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
+            }
             if fromOld, start?.guided == false {
                 Text("Licht und Abstand waren auf dem alten Foto anders, deshalb ist dieser Vergleich nur grob. Genau wird er ab dem ersten App-Foto.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)

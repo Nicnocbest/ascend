@@ -36,7 +36,8 @@ enum Report {
         } else {
             lead = "\(done) von \(want) Trainings \(done == 1 ? "ist" : "sind") diese Woche drin."
         }
-        if span > 0 { lead += " Dazu \(photos) \(photos == 1 ? "Foto" : "Fotos") und \(creatine) Mal Kreatin." }
+        let extra = [photos > 0 ? "\(photos) \(photos == 1 ? "Foto" : "Fotos")" : nil, creatine > 0 ? "\(creatine) Mal Kreatin" : nil].compactMap { $0 }
+        if !extra.isEmpty { lead += " Dazu \(extra.joined(separator: " und "))." }
 
         var changed: [ReportLine] = []
 

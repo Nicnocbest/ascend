@@ -25,7 +25,8 @@ struct FaceCaptureView: View {
             cam.onPhoto = { image, hair in Task { await take(image, hair) } }
             await cam.begin()
         }
-        .onDisappear { cam.end() }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { cam.end(); UIApplication.shared.isIdleTimerDisabled = false }
         .sensoryFeedback(.impact(weight: .heavy), trigger: saved.count)
         .statusBarHidden()
     }
@@ -171,7 +172,7 @@ struct BodyCaptureView: View {
             }
         }
         .onAppear { height = store.data.height ?? 170; if Demo.value("-stage") == "live" { stage = 1; Task { await cam.begin() } } }
-        .onDisappear { cam.end() }
+        .onDisappear { cam.end(); UIApplication.shared.isIdleTimerDisabled = false }
         .sensoryFeedback(.success, trigger: stage) { _, n in n == 2 }
     }
 
@@ -203,6 +204,7 @@ struct BodyCaptureView: View {
                 cam.height = height
                 cam.onDone = { m, spread, a, b in finish(m, spread, a, b) }
                 stage = 1
+                UIApplication.shared.isIdleTimerDisabled = true
                 Task { await cam.begin() }
             }
             .buttonStyle(SolidButton()).padding(.top, 18)

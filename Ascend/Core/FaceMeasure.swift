@@ -175,8 +175,8 @@ enum FaceTrend {
         var words: String {
             if !sure { return "kein klarer Unterschied" }
             switch kind {
-            case .eyes: return value > 0 ? "heller als am Start" : "dunkler als am Start"
-            case .skin: return value > 0 ? "ruhiger als am Start" : "unruhiger als am Start"
+            case .eyes: return value > 0 ? "heller als am Start" : "gerade dunkler als am Start"
+            case .skin: return value > 0 ? "ruhiger als am Start" : "gerade unruhiger als am Start"
             case .hair: return value > 0 ? "länger seit App-Start" : "kürzer seit App-Start"
             }
         }

@@ -344,7 +344,7 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
         let ok = await start(photo: false)
         await MainActor.run { hint = ok ? .nobody : .denied }
-        if ok { say("Geh etwa zwei Meter zurück, bis man dich ganz sieht.", at: 0) }
+        if ok { frames.async { self.say("Geh etwa zwei Meter zurück, bis man dich ganz sieht.", at: CACurrentMediaTime(), urgent: true) } }
     }
 
     func end() {
@@ -353,8 +353,9 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func say(_ t: String, at time: Double) {
-        guard spoken.text != t || time - spoken.time > 6 else { return }
+    /// Hinweise lassen einander ausreden. urgent darf unterbrechen.
+    private func say(_ t: String, at time: Double, urgent: Bool = false) {
+        guard urgent || time - spoken.time > (spoken.text == t ? 6 : 2.6) else { return }
         spoken = (t, time)
         let u = AVSpeechUtterance(string: t)
         u.voice = AVSpeechSynthesisVoice(language: "de-DE")
@@ -412,7 +413,7 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
         }
 
         let since = goodSince ?? time
-        if goodSince == nil { say("Stillhalten.", at: time) }
+        if goodSince == nil { say("Stillhalten.", at: time, urgent: true) }
         goodSince = since
         let t = time - since
         if t < 2 { show(.still(2 - Int(t)), dots); return }
@@ -425,12 +426,12 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
         if stage == .front {
             guard BodyMeasure.combine(shots.compactMap(\.metrics)) != nil else {
                 shots = []; goodSince = nil
-                say("Das hat nicht geklappt. Bleib nochmal kurz so stehen.", at: time)
+                say("Das hat nicht geklappt. Bleib nochmal kurz so stehen.", at: time, urgent: true)
                 return
             }
-            fronts = shots; shots = []; goodSince = nil; stage = .side; restUntil = time + 1.5
+            fronts = shots; shots = []; goodSince = nil; stage = .side; restUntil = time + 3
             DispatchQueue.main.async { self.step = .side; self.hint = .turn }
-            say("Super. Jetzt dreh dich zur Seite und lass die Arme locker hängen.", at: time)
+            say("Super. Jetzt dreh dich zur Seite und lass die Arme locker hängen.", at: time, urgent: true)
             return
         }
         stage = .done
@@ -438,7 +439,7 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
         var m = front
         m.chestDepth = HealthBaseline.median(shots.compactMap(\.depth))
         let a = fronts[fronts.count / 2].outline, b = shots[shots.count / 2].outline
-        say("Fertig.", at: time)
+        say("Fertig.", at: time, urgent: true)
         DispatchQueue.main.async { self.step = .done; self.onDone?(m, spread, a, b) }
     }
 }
