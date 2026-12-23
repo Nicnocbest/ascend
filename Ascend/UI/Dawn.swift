@@ -9,22 +9,35 @@ struct Ridge {
 
     var x0: Double { w * 0.19 }
     var x1: Double { w - 46 }
-    var y0: Double { h - 30 }
+    /// Fuß des Berges. Darunter läuft das Tal aus.
+    var y0: Double { h - 42 }
 
-    /// Unten ist der Berg steiler, damit man auch am Anfang jeden Haken sieht
-    func point(_ time: Double, _ share: Double) -> CGPoint {
-        let up = pow(max(0, min(1.05, share)), 0.7)
-        return CGPoint(x: x0 + (x1 - x0) * min(1, max(0, time)), y: y0 - (y0 - top) * up)
+    /// So tief liegt das Tal unter dem Fuß
+    private static let foot = 22.0
+
+    /// Unten steigt es etwas schneller, damit man auch am Anfang jeden Haken sieht
+    static func lift(_ share: Double) -> Double {
+        let soft = 0.015, power = 0.7
+        let low = pow(soft, power), high = pow(1 + soft, power)
+        let s = max(0, min(1.05, share))
+        return (pow(s + soft, power) - low) / (high - low)
     }
 
-    /// Das Tal, bevor es losging
+    func point(_ time: Double, _ share: Double) -> CGPoint {
+        CGPoint(x: x0 + (x1 - x0) * min(1, max(0, time)), y: y0 - (y0 - top) * Self.lift(share))
+    }
+
+    /// Das Tal, bevor es losging. Zum Berg hin steigt es immer steiler an, damit der Weg ohne Knick beginnt.
     var valley: [CGPoint] {
-        (0...12).map { i in
-            let t = Double(i) / 12
-            let wave = 2.2 * sin(t * 7.5) * (1 - t) + 3 * (1 - t)
-            return CGPoint(x: x0 * t, y: y0 + wave)
+        (0...24).map { i in
+            let t = Double(i) / 24
+            let wave = 1.8 * sin(t * 8) * (1 - t)
+            return CGPoint(x: x0 * t, y: ground(t) + wave)
         }
     }
+
+    /// Talboden bei t von 0 (links) bis 1 (Fuß)
+    private func ground(_ t: Double) -> Double { y0 + Self.foot * (1 - pow(t, 4)) }
 
     /// Der Weg vom Punkt bis zum Gipfel. Er nähert sich langsam dem Plan an.
     func ahead(from dot: CGPoint, time: Double) -> [CGPoint] {
@@ -39,10 +52,80 @@ struct Ridge {
 
     /// Höhe des Berges an einer Stelle, damit Sterne nicht dahinter verschwinden
     func crest(at x: Double) -> Double {
-        guard x > x0 else { return y0 }
-        guard x < x1 else { return top + 10 }
+        if x <= x0 { return ground(max(0, x / x0)) }
+        if x >= x1 { return top + 10 }
         let u = (x - x0) / (x1 - x0)
         return Double(point(u, u).y)
+    }
+}
+
+/// Ein voller Tag am Himmel
+private struct Star {
+    var x: Double
+    var y: Double
+    /// Helligkeit, 0…1
+    var z: Double
+    var day: Int
+}
+
+/// Verteilt die Sterne. Jeder Tag behält seinen Platz, nie hinter Schrift und nie zu dicht am nächsten.
+private enum Sky {
+    private struct Key: Equatable {
+        var days: [Int]
+        var w: Double
+        var h: Double
+        var top: Double
+        var quiet: [CGRect]
+    }
+
+    private static var key: Key?
+    private static var field: [Star] = []
+
+    static func stars(_ days: [Int], _ r: Ridge, _ quiet: [CGRect]) -> [Star] {
+        let now = Key(days: days, w: r.w, h: r.h, top: r.top, quiet: quiet)
+        if now == key { return field }
+        var out: [Star] = []
+        out.reserveCapacity(days.count)
+        // Der Reihe nach: Ein neuer Stern weicht den alten aus, nicht umgekehrt
+        for d in days { if let s = place(d, r, quiet, out) { out.append(s) } }
+        key = now
+        field = out
+        return out
+    }
+
+    private static func place(_ day: Int, _ r: Ridge, _ quiet: [CGRect], _ others: [Star]) -> Star? {
+        var seed = UInt64(bitPattern: Int64(day)) &* 0x9E37_79B9_7F4A_7C15
+        func next() -> Double {
+            seed ^= seed >> 30
+            seed = seed &* 0xBF58_476D_1CE4_E5B9
+            seed ^= seed >> 27
+            return Double(seed % 10_000) / 10_000
+        }
+        let roof = 46.0
+        var spare: Star?
+        for k in 0..<60 {
+            let x = 5 + (r.w - 10) * next()
+            let low = r.crest(at: x) - 12
+            let y = roof + (low - roof) * next()
+            let z = next(), luck = next()
+            guard low >= roof + 14 else { continue }
+            // Zu den Rändern hin werden es weniger, sonst sieht man Kanten
+            var free = min(low - y + 4, (y - roof) * 0.8)
+            for q in quiet { free = min(free, room(x, y, q)) }
+            guard free > 0, luck * 15 <= free else { continue }
+            let s = Star(x: x, y: y, z: z, day: day)
+            if spare == nil { spare = s }
+            let gap = max(3, 11 - Double(k) * 0.25)
+            if others.allSatisfy({ hypot($0.x - x, $0.y - y) >= gap }) { return s }
+        }
+        return spare
+    }
+
+    /// Abstand zu einer Fläche, negativ heißt mittendrin
+    private static func room(_ x: Double, _ y: Double, _ q: CGRect) -> Double {
+        let dx = max(Double(q.minX) - x, x - Double(q.maxX))
+        let dy = max(Double(q.minY) - y, y - Double(q.maxY))
+        return dx > 0 && dy > 0 ? hypot(dx, dy) : max(dx, dy)
     }
 }
 
@@ -57,16 +140,26 @@ struct DawnView: View, Animatable {
     var reveal: Double = 1
     /// Kurzes Aufleuchten nach einem Haken
     var flare: Double = 0
+    /// Flächen, vor denen Schrift oder Knöpfe stehen. Dort liegen keine Sterne.
+    var quiet: [CGRect] = []
+    /// Der Tag, dessen Stern gerade neu ist
+    var fresh: Int? = nil
+    /// Licht um den Punkt anhalten, solange es niemand sieht
+    var still = false
     private var time: Double
     private var share: Double
 
-    init(shape: Ascent.Shape, stars: [Int] = [], top: Double, goal: String? = nil, reveal: Double = 1, flare: Double = 0) {
+    init(shape: Ascent.Shape, stars: [Int] = [], top: Double, goal: String? = nil, reveal: Double = 1, flare: Double = 0,
+         quiet: [CGRect] = [], fresh: Int? = nil, still: Bool = false) {
         self.shape = shape
         self.stars = stars
         self.top = top
         self.goal = goal
         self.reveal = reveal
         self.flare = flare
+        self.quiet = quiet
+        self.fresh = fresh
+        self.still = still
         time = shape.done.last?.x ?? 0
         share = shape.done.last?.y ?? 0
     }
@@ -98,19 +191,27 @@ struct DawnView: View, Animatable {
         return out
     }
 
+    /// Schrift vor dem Himmel, dazu der Name am Gipfel
+    private func words(_ r: Ridge) -> [CGRect] {
+        guard goal != nil else { return quiet }
+        return quiet + [CGRect(x: r.x1 - 104, y: r.top - 13, width: 118, height: 26)]
+    }
+
     var body: some View {
         let path = walked, tip = path.last ?? (x: 0, y: 0)
         Canvas(opaque: true) { c, size in
-            Self.draw(&c, Ridge(w: size.width, h: size.height, top: top), path, light: 0.72 + 0.4 * share, reveal: reveal, flare: flare, stars: stars)
+            let r = Ridge(w: size.width, h: size.height, top: top)
+            Self.draw(&c, r, path, Sky.stars(stars, r, words(r)), light: 0.72 + 0.4 * share, reveal: reveal, flare: flare, fresh: fresh)
         }
         .overlay {
             GeometryReader { g in
                 let r = Ridge(w: g.size.width, h: g.size.height, top: top)
                 let dot = r.point(tip.x, tip.y)
-                Halo().position(dot).opacity(reveal)
+                Halo(still: still).position(dot).opacity(reveal)
                 Color.clear.frame(width: 1, height: 1).anchorPreference(key: Spots.self, value: .center) { ["dot": $0] }.position(dot)
                 if let goal {
-                    Text(goal).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                    Text(goal).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
                         .frame(width: 140, alignment: .trailing).position(x: r.x1 - 84, y: r.top)
                 }
             }
@@ -132,28 +233,36 @@ struct DawnView: View, Animatable {
 
     private static func line(_ p: [CGPoint]) -> Path { Path { $0.addLines(p) } }
 
-    static func draw(_ c: inout GraphicsContext, _ r: Ridge, _ walked: [(x: Double, y: Double)], light k0: Double, reveal: Double, flare: Double, stars: [Int]) {
+    private static func disc(_ x: Double, _ y: Double, _ r: Double) -> Path { Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
+
+    private static func draw(_ c: inout GraphicsContext, _ r: Ridge, _ walked: [(x: Double, y: Double)], _ stars: [Star], light k0: Double, reveal: Double, flare: Double, fresh: Int?) {
         let size = CGSize(width: r.w, height: r.h)
         let all = Path(CGRect(origin: .zero, size: size))
         c.fill(all, with: .color(.black))
         let tip = walked.last ?? (x: 0, y: 0)
         let dot = r.point(tip.x, tip.y)
-        let k = k0 * (0.25 + 0.75 * reveal) + 0.45 * flare
+        let k = k0 * (0.25 + 0.75 * reveal) + 0.36 * flare
 
-        // Himmel
+        // Himmel. Die Mitte ist hell und rötlich, sonst wird das Licht gelb.
         light(c, CGPoint(x: dot.x, y: dot.y + 8), 300, 1.25, 0.92, [
-            stop(Ink.ember, 0.62 * k, 0), stop(Ink.ember, 0.36 * k, 0.18), stop(Ink.dusk, 0.26 * k, 0.42), stop(Ink.deep, 0.15 * k, 0.7), stop(Ink.deep, 0, 1),
+            stop(Ink.ember, 0.56 * k, 0), stop(Ink.ember, 0.36 * k, 0.18), stop(Ink.dusk, 0.27 * k, 0.42), stop(Ink.deep, 0.16 * k, 0.7), stop(Ink.deep, 0, 1),
         ])
-        light(c, CGPoint(x: dot.x, y: dot.y + 4), 120 * (1 + 0.35 * flare), 1.5, 0.8, [
-            stop(Ink.gain, 0.85 * k, 0), stop(Ink.glow, 0.42 * k, 0.25), stop(Ink.ember, 0.12 * k, 0.6), stop(Ink.ember, 0, 1),
+        light(c, CGPoint(x: dot.x, y: dot.y + 4), 130 * (1 + 0.35 * flare), 1.5, 0.8, [
+            stop(Ink.core, 0.85 * k, 0), stop(Ink.gain, 0.55 * k, 0.10), stop(Ink.glow, 0.33 * k, 0.27), stop(Ink.ember, 0.11 * k, 0.62), stop(Ink.ember, 0, 1),
         ])
 
-        // Für jeden vollen Tag ein Stern
+        // Für jeden vollen Tag ein Stern. Nahe am Licht verblassen sie.
+        let lit = min(1, reveal * 1.4)
         for s in stars {
-            let p = star(s, r)
-            let big = 0.6 + 0.7 * p.z
-            let a = (0.35 + 0.6 * p.z) * min(1, reveal * 1.4)
-            c.fill(Path(ellipseIn: CGRect(x: p.x - big, y: p.y - big, width: 2 * big, height: 2 * big)), with: .color(.white.opacity(a)))
+            if s.day == fresh {
+                newborn(c, s, lit, flare)
+                continue
+            }
+            let away = hypot(s.x - Double(dot.x), s.y - Double(dot.y))
+            let t = min(1, max(0, (away - 30) / 110))
+            let far = 0.28 + 0.72 * t * t * (3 - 2 * t)
+            let a = (0.32 + 0.6 * s.z) * far * lit
+            c.fill(disc(s.x, s.y, 0.55 + 0.75 * s.z * s.z), with: .color(.white.opacity(a)))
         }
         Grain.lay(c, all, 0.05)
 
@@ -178,43 +287,53 @@ struct DawnView: View, Animatable {
         c.stroke(line(done), with: .linearGradient(snow, startPoint: .zero, endPoint: CGPoint(x: max(60, dot.x), y: 0)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
 
         // Gipfel
-        let peak = Path(ellipseIn: CGRect(x: r.x1 - 4.5, y: r.top - 4.5, width: 9, height: 9))
+        let peak = disc(r.x1, r.top, 4.5)
         c.fill(peak, with: .color(.black))
         c.stroke(peak, with: .color(.white.opacity(0.65)), lineWidth: 1.5)
 
-        // Du
+        // Du: Pfirsich mit hellem Kern
+        let ball = disc(Double(dot.x), Double(dot.y), 6.5 + 1.5 * flare)
         var sun = c
-        sun.addFilter(.shadow(color: Ink.gain, radius: 9 + 10 * flare))
-        let s = 6.5 + 1.5 * flare
-        sun.fill(Path(ellipseIn: CGRect(x: dot.x - s, y: dot.y - s, width: 2 * s, height: 2 * s)), with: .color(Ink.gain))
+        sun.addFilter(.shadow(color: Ink.gain.opacity(0.9), radius: 9 + 10 * flare))
+        sun.fill(ball, with: .color(Ink.gain))
+        let face = Gradient(stops: [.init(color: Ink.core, location: 0), .init(color: Ink.core, location: 0.2), .init(color: Ink.gain, location: 1)])
+        c.fill(ball, with: .radialGradient(face, center: dot, startRadius: 0, endRadius: 6.5 + 1.5 * flare))
     }
 
-    /// Jeder Tag hat seinen festen Platz am Himmel
-    private static func star(_ day: Int, _ r: Ridge) -> (x: Double, y: Double, z: Double) {
-        var s = UInt64(bitPattern: Int64(day)) &* 0x9E37_79B9_7F4A_7C15
-        func next() -> Double {
-            s ^= s >> 30; s = s &* 0xBF58_476D_1CE4_E5B9; s ^= s >> 27
-            return Double(s % 10_000) / 10_000
+    /// Der Stern von heute funkelt, damit du ihn findest
+    private static func newborn(_ c: GraphicsContext, _ s: Star, _ lit: Double, _ flare: Double) {
+        light(c, CGPoint(x: s.x, y: s.y), 13 + 14 * flare, 1, 1, [stop(Ink.core, 0.7 * lit, 0), stop(Ink.gain, 0.22 * lit, 0.3), stop(Ink.gain, 0, 1)])
+        let arm = 5 + 4 * flare
+        let cross = Path { p in
+            p.move(to: CGPoint(x: s.x - arm, y: s.y))
+            p.addLine(to: CGPoint(x: s.x + arm, y: s.y))
+            p.move(to: CGPoint(x: s.x, y: s.y - arm))
+            p.addLine(to: CGPoint(x: s.x, y: s.y + arm))
         }
-        let x = 8 + (r.w - 16) * next()
-        let low = r.crest(at: x) - 16
-        return (x, 14 + (low - 14) * next(), next())
+        c.stroke(cross, with: .color(Ink.core.opacity(0.9 * lit)), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+        c.fill(disc(s.x, s.y, 1.7), with: .color(.white.opacity(lit)))
     }
 }
 
-/// Atmet langsam um den Punkt
+/// Atmet langsam um den Punkt. In der Mitte ist ein Loch, damit der Punkt seine Farbe behält.
 private struct Halo: View {
+    var still: Bool
     @Environment(\.accessibilityReduceMotion) private var calm
+
+    private static let ring = Gradient(stops: [
+        .init(color: Ink.gain.opacity(0), location: 0), .init(color: Ink.gain.opacity(0), location: 0.19), .init(color: Ink.gain.opacity(0.42), location: 0.21),
+        .init(color: Ink.gain.opacity(0.19), location: 0.36), .init(color: Ink.gain.opacity(0.06), location: 0.62), .init(color: Ink.gain.opacity(0), location: 1),
+    ])
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: calm)) { t in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: calm || still)) { t in
             let b = 0.5 + 0.5 * sin(t.date.timeIntervalSinceReferenceDate * 1.5)
             Circle()
-                .fill(RadialGradient(colors: [Ink.gain.opacity(0.55), Ink.gain.opacity(0)], center: .center, startRadius: 4, endRadius: 34))
-                .frame(width: 68, height: 68)
-                .scaleEffect(0.8 + 0.3 * b)
-                .opacity(0.45 + 0.4 * b)
+                .fill(RadialGradient(gradient: Self.ring, center: .center, startRadius: 0, endRadius: 36))
+                .frame(width: 72, height: 72)
+                .scaleEffect(0.96 + 0.1 * b)
+                .opacity(0.55 + 0.45 * b)
         }
-        .blendMode(.plusLighter)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -286,37 +405,40 @@ struct Spots: PreferenceKey {
     static func reduce(value: inout [String: Anchor<CGPoint>], nextValue: () -> [String: Anchor<CGPoint>]) { value.merge(nextValue()) { $1 } }
 }
 
-/// Ein Funke fliegt vom Haken zum Punkt auf dem Berg
+/// Ein Funke fliegt vom Haken zum Punkt auf dem Berg. Wann er ankommt, entscheidet der Startbildschirm.
 struct SparkView: View {
     var from: CGPoint
     var to: CGPoint
-    var land: () -> Void
+    /// So lange ist er unterwegs, in Sekunden
+    static let time = 0.8
+
     @State private var start = Date()
-    private let time = 0.8
 
     var body: some View {
+        let bend = CGPoint(x: from.x - 6, y: to.y - 50)
+        // Nur so groß wie der Weg, sonst müsste die ganze Seite neu gezeichnet werden
+        let left = min(from.x, to.x, bend.x) - 14, right = max(from.x, to.x, bend.x) + 14
+        let high = min(from.y, to.y, bend.y) - 14, low = max(from.y, to.y, bend.y) + 14
         TimelineView(.animation) { t in
-            let p = t.date.timeIntervalSince(start) / time
+            let p = t.date.timeIntervalSince(start) / Self.time
             Canvas { c, _ in
                 for k in (0..<18).reversed() {
                     let q = p - Double(k) * 0.016
                     guard q > 0, q <= 1 else { continue }
-                    let e = q * q * (3 - 2 * q)
-                    let at = spot(e), fade = 1 - Double(k) / 18
-                    let r = 5.5 * fade
-                    c.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)), with: .color(Ink.gain.opacity(fade * fade)))
+                    let at = spot(q * q * (3 - 2 * q), bend)
+                    let fade = 1 - Double(k) / 18
+                    let r = CGFloat(5.5 * fade)
+                    let box = CGRect(x: at.x - left - r, y: at.y - high - r, width: 2 * r, height: 2 * r)
+                    c.fill(Path(ellipseIn: box), with: .color(Ink.gain.opacity(fade * fade)))
                 }
             }
         }
-        .task {
-            try? await Task.sleep(for: .seconds(time * 0.96))
-            land()
-        }
+        .frame(width: right - left, height: low - high)
+        .position(x: (left + right) / 2, y: (high + low) / 2)
         .accessibilityHidden(true)
     }
 
-    private func spot(_ t: Double) -> CGPoint {
-        let bend = CGPoint(x: from.x - 6, y: to.y - 50)
+    private func spot(_ t: Double, _ bend: CGPoint) -> CGPoint {
         let a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t
         return CGPoint(x: a * from.x + b * bend.x + c * to.x, y: a * from.y + b * bend.y + c * to.y)
     }
