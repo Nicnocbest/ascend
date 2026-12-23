@@ -118,8 +118,39 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.buttons["Eingetragen"].waitForExistence(timeout: 3), "Werte von Hand")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Fertig"].firstMatch.tap()
-        XCTAssert(app.staticTexts["8:00"].waitForExistence(timeout: 4), "Schlaf steht auf Home")
+        let form = app.buttons["Tagesform"].firstMatch
+        XCTAssert(form.waitForExistence(timeout: 5), "Tagesform steht auf Home")
+        XCTAssert(form.label.contains("8:00"), "Schlaf steht in der Tagesform: \(form.label)")
         shot("home2")
+    }
+
+    /// Morgens: Schlaf einstellen, Tagesform ansehen, lockerer machen, im Training wiederfinden
+    func testMorning() {
+        launch(["-demo", "-tab", "0", "-night", "none"])
+        let ruler = app.otherElements["Schlaf"].firstMatch
+        XCTAssert(ruler.waitForExistence(timeout: 8), "Maßband ist da")
+        ruler.coordinate(withNormalizedOffset: .init(dx: 0.57, dy: 0.5)).press(forDuration: 0.1, thenDragTo: ruler.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.5)))
+        XCTAssert(app.staticTexts["9:00"].waitForExistence(timeout: 3), "Neun Stunden eingestellt: \(ruler.value ?? "")")
+        tap("Übernehmen")
+        let form = app.buttons["Tagesform"].firstMatch
+        XCTAssert(form.waitForExistence(timeout: 5), "Tagesform erscheint")
+        XCTAssert(app.buttons["Voll"].firstMatch.isSelected, "Nach neun Stunden ist viel drin")
+        shot("morgen")
+        app.buttons["Locker"].firstMatch.tap()
+        XCTAssert(app.buttons["Locker"].firstMatch.isSelected, "Lässt sich umstellen")
+        XCTAssert(form.label.contains("Selbst gewählt"), "Steht als eigene Wahl da: \(form.label)")
+        form.tap()
+        XCTAssert(app.staticTexts["Belastung"].waitForExistence(timeout: 4), "Einzelheiten öffnen sich")
+        shot("tagesform")
+        app.buttons["Fertig"].firstMatch.tap()
+        app.tabBars.buttons["Training"].tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ein Satz weniger'")).firstMatch.waitForExistence(timeout: 4)
+            || app.buttons.matching(NSPredicate(format: "label CONTAINS 'ein Satz weniger'")).firstMatch.exists, "Training ist leichter")
+        shot("locker")
+        // Der Weg bis zum Zieltag
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Woche ' OR label BEGINSWITH 'Leichte Woche'")).firstMatch.tap()
+        XCTAssert(app.staticTexts["So wirst du stärker"].waitForExistence(timeout: 4), "Ausblick öffnet sich")
+        shot("weg")
     }
 
     func testDadDaysEveryWeek() {
