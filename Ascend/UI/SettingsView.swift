@@ -122,7 +122,7 @@ struct FitbitView: View {
                 case .empty:
                     Text("Apple Health hat noch keine Werte für Schlaf und Ruhepuls. Prüf Schritt 1 und 2 und gib Ascend in Apple Health unter „Teilen“ alle Leserechte.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
                 case .blocked:
-                    Text("Apple Health ist für diese Installation noch nicht freigeschaltet. Spiel Ascend am PC mit „Ascend installieren“ neu auf, dann klappt es. Deine Daten bleiben dabei erhalten.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
+                    Text("Apple Health ist für diese Installation nicht freigeschaltet. Das hängt vom Programm ab, mit dem Ascend aufgespielt wurde. Bis dahin kannst du die Werte hier eintragen.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
                 default: EmptyView()
                 }
                 hand.padding(.top, 36)

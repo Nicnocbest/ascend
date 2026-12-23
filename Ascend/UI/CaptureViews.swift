@@ -22,7 +22,7 @@ struct FaceCaptureView: View {
         }
         .task {
             cam.angle = angle
-            cam.onPhoto = { image, hair in Task { await take(image, hair) } }
+            cam.onPhoto = { s in Task { await take(s) } }
             await cam.begin()
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -34,7 +34,12 @@ struct FaceCaptureView: View {
     private var live: some View {
         let good = cam.hint == .hold || cam.hint == .saving
         return ZStack {
-            CameraPreview(session: cam.session).ignoresSafeArea()
+            GeometryReader { g in
+                CameraPreview(session: cam.session).frame(width: g.size.width, height: g.size.height)
+                    .scaleEffect(FaceCamera.zoom, anchor: UnitPoint(x: 0.5, y: 0.44))
+            }
+            .clipped()
+            .ignoresSafeArea()
             if Demo.isOn, let i = Demo.portrait("demo-40") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
             GeometryReader { g in
                 let w = g.size.width * (angle == .front ? 0.66 : 0.74), h = w * 1.36
@@ -79,13 +84,13 @@ struct FaceCaptureView: View {
         }
     }
 
-    private func take(_ image: CGImage, _ hair: CGImage?) async {
+    private func take(_ shot: FaceCamera.Shot) async {
         cam.pause(true)
         flash = true
         withAnimation(.easeOut(duration: 0.35)) { flash = false }
         let a = angle
         do {
-            let r = try await FaceAnalyzer.process(image, hair: hair, angle: a)
+            let r = try await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: a, lens: shot.lens)
             let f = try PhotoVault.save(r.aligned)
             let entry = FaceEntry(day: store.today, angle: a, guided: true, file: f, metrics: r.metrics)
             store.add(entry)

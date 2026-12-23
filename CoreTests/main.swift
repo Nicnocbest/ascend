@@ -88,6 +88,45 @@ d.swaps["pushUpClose"] = "dips"
 check(!Planner.exercises(d, .push, .dad).contains { $0.id == "dips" }, "Tausch nur, wenn es am Ort geht")
 for f in Focus.allCases { for p in Place.allCases { let m = Planner.minutes(Planner.exercises(d, f, p), d); check(m >= 25 && m <= 60, "Dauer \(f) \(p): \(m)"); print("  \(f) \(p): \(m) Minuten, \(Planner.exercises(d, f, p).map(\.id))") } }
 
+// MARK: Entzerren
+do {
+    let nose = Perspective.depth(0, 4.2), cheek = Perspective.depth(5.7, 3), side = Perspective.depth(7, 0), ear = Perspective.depth(9, 0), chin = Perspective.depth(0, 10), brow = Perspective.depth(0, -5)
+    print("  Kopfform: Nase \(Num.de(nose, 1)), Wange \(Num.de(cheek, 1)), Schläfe \(Num.de(side, 1)), Ohr \(Num.de(ear, 1)), Kinn \(Num.de(chin, 1)), Stirn \(Num.de(brow, 1)) cm")
+    check(nose < -2.4 && nose > -4 && cheek > 0.3 && cheek < 3.2 && side > 2.8 && side < 5.5 && ear > 8 && chin < 0 && abs(brow) < 1.5, "Kopfform")
+    for near in [28.0, 35, 45, 55, 70, 100] {
+        var worst = 0.0, last = -1.0, fold = false
+        // Punkte am Kopf aus der Nähe und aus 1,5 m abbilden. source muss vom einen aufs andere führen.
+        for X in stride(from: -9.0, through: 9, by: 0.5) { for Y in stride(from: -9.0, through: 13, by: 0.5) {
+            let z = Perspective.depth(X, Y), v = Y - Perspective.aim
+            let far = Perspective.target / (Perspective.target + z), close = near / (near + z)
+            let s = Perspective.source(X * far, v * far + Perspective.aim, from: near)
+            worst = max(worst, hypot(s.x - X * close, s.y - (v * close + Perspective.aim)))
+        } }
+        for y in [-6.0, 0, 5, 9] { last = -1; for i in 0...180 { let s = Perspective.source(Double(i) * 0.05, y, from: near); if s.x <= last { fold = true }; last = s.x } }
+        check(worst < 0.05, "Entzerren aus \(near) cm trifft auf \(worst) cm genau")
+        check(!fold, "Kein Punkt doppelt aus \(near) cm")
+        let eye = Perspective.source(3.05, 0, from: near)
+        check(abs(eye.x - 3.05) < 0.25 && abs(eye.y) < 0.25, "Augen bleiben stehen (\(near) cm: \(eye))")
+        let e = Perspective.source(7.5, 2, from: near)
+        print("  aus \(Int(near)) cm: Gesichtsrand \(Num.de((7.5 / e.x - 1) * 100, 1)) % breiter, Nase \(Num.de((1 / Perspective.source(1, 4.2, from: near).x - 1) * 100, 1)) %")
+    }
+    let same = Perspective.source(6, 3, from: 150)
+    check(same.x == 6 && same.y == 3, "Aus 1,5 m bleibt alles gleich")
+    check(abs(Perspective.distance(eyes: 319, focal: Perspective.focal(width: 3024, height: 4032, equivalent: 23)) - 51) < 3, "Entfernung aus dem Augenabstand")
+    // Ein heller Punkt am Gesichtsrand wandert nach außen, ein Bild bleibt sonst heil
+    var px = [UInt8](repeating: 60, count: 512 * 680 * 4)
+    let z = Perspective.depth(6.5, 3), near = 30.0
+    func spot(_ d: Double) -> (Int, Int) { (Int(256 + 6.5 * d / (d + z) * Perspective.px), Int(280 + ((3 - Perspective.aim) * d / (d + z) + Perspective.aim) * Perspective.px)) }
+    let a = spot(near), b = spot(150)
+    for j in -3...3 { for i in -3...3 { for c in 0..<3 { px[((a.1 + j) * 512 + a.0 + i) * 4 + c] = 240 } } }
+    let r = Perspective.straighten(PixelImage(w: 512, h: 680, px: px), from: near)
+    check(r.px[(b.1 * 512 + b.0) * 4] > 200 && b.0 - a.0 > 8, "Punkt am Rand landet richtig (\(a) nach \(b))")
+    check(r.px[(300 * 512 + 256) * 4] == 60, "Fläche bleibt gleichmäßig")
+    let m = Perspective.straighten(Mask(w: 512, h: 680, px: (0..<(512 * 680)).map { $0 % 512 > a.0 ? 255 : 0 }), from: near)
+    check(!m.on(b.0 - 6, b.1) && m.on(b.0 + 6, b.1), "Maske wandert mit")
+    check(Perspective.half(r).w == 256, "Halbe Größe")
+}
+
 // MARK: Steigerung
 let bench = Library.get("bench"), push = Library.get("pushUp"), plank = Library.get("plank")
 func log(_ e: Exercise, _ reps: [Int], _ s: ExerciseState, pain: Bool? = nil) -> ExerciseLog { ExerciseLog(id: e.id, target: s.target, sets: reps.map { SetLog(reps: $0, load: s.load, level: s.level) }, pain: pain) }

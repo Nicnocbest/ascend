@@ -115,7 +115,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
             case .denied: return "Ohne Kamera geht es nicht. Erlaub sie in den Einstellungen."
             case .noFace: return a == .front ? "Schau in die Kamera" : "Dreh den Kopf langsam zur Seite"
             case .closer: return "Etwas näher"
-            case .farther: return "Etwas weiter weg"
+            case .farther: return "Weiter weg, streck den Arm aus"
             case .center: return "Gesicht in die Mitte"
             case .straight: return "Schau gerade in die Kamera"
             case .level: return "Halt den Kopf gerade"
@@ -134,7 +134,14 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     private(set) var hold = 0.0
     var angle: Angle = .front { didSet { reset() } }
 
-    @ObservationIgnored var onPhoto: ((CGImage, CGImage?) -> Void)?
+    struct Shot { var image: CGImage; var hair: CGImage?; var lens: Double? }
+
+    /// So stark ist die Vorschau vergrößert. Dadurch füllst du das Oval erst mit ausgestrecktem Arm, und die Nase wirkt nicht zu groß.
+    static let zoom = 1.6
+    /// Erlaubter Abstand in cm
+    private static let reach = 42.0...70.0
+
+    @ObservationIgnored var onPhoto: ((Shot) -> Void)?
     @ObservationIgnored private let tone = ToneGuide()
     @ObservationIgnored private var steadySince: Double?
     @ObservationIgnored private var lastCenter: CGPoint?
@@ -187,13 +194,17 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     }
 
     private func checkFront(_ buffer: CVPixelBuffer) -> Hint {
-        let r = VNDetectFaceRectanglesRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([r])
+        let r = VNDetectFaceRectanglesRequest(), look = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
+        try? look.perform([r])
         guard let f = r.results?.max(by: { $0.boundingBox.height < $1.boundingBox.height }) else { lastCenter = nil; return .noFace }
         let b = f.boundingBox
-        if b.height < 0.20 { return .closer }
-        if b.height > 0.40 { return .farther }
-        if abs(b.midX - 0.5) > 0.10 || abs(b.midY - 0.52) > 0.14 { return .center }
+        let marks = VNDetectFaceLandmarksRequest()
+        marks.inputFaceObservations = [f]
+        try? look.perform([marks])
+        let far = distance(marks.results?.first?.landmarks, b, buffer)
+        if far > Self.reach.upperBound { return .closer }
+        if far < Self.reach.lowerBound { return .farther }
+        if abs(b.midX - 0.5) > 0.07 || abs(b.midY - 0.53) > 0.10 { return .center }
         let deg = 180 / Double.pi
         if abs((f.yaw?.doubleValue ?? 0) * deg) > 7 || abs((f.pitch?.doubleValue ?? 0) * deg) > 14 { return .straight }
         if abs((f.roll?.doubleValue ?? 0) * deg) > 6 { return .level }
@@ -206,6 +217,22 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         defer { lastCenter = c }
         if let o = lastCenter, hypot(o.x - c.x, o.y - c.y) > 0.018 { steadySince = nil }
         return .hold
+    }
+
+    /// Abstand in cm, aus dem Augenabstand im Bild und dem Blickwinkel der Kamera
+    private func distance(_ m: VNFaceLandmarks2D?, _ box: CGRect, _ buffer: CVPixelBuffer) -> Double {
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        let view = Double(device?.activeFormat.videoFieldOfView ?? 73) * .pi / 180
+        let focal = Double(max(size.width, size.height)) / 2 / tan(view / 2)
+        func mid(_ r: VNFaceLandmarkRegion2D?) -> CGPoint? {
+            guard let p = r?.pointsInImage(imageSize: size), p.count > 3 else { return nil }
+            return CGPoint(x: p.reduce(0) { $0 + $1.x } / CGFloat(p.count), y: p.reduce(0) { $0 + $1.y } / CGFloat(p.count))
+        }
+        if let a = mid(m?.leftEye), let b = mid(m?.rightEye), hypot(a.x - b.x, a.y - b.y) > 10 {
+            return Perspective.distance(eyes: Double(hypot(a.x - b.x, a.y - b.y)), focal: focal)
+        }
+        // Der Gesichtsrahmen ist ungefähr 2,6 Augenabstände hoch
+        return Perspective.distance(eyes: Double(box.height * size.height) / 2.6, focal: focal)
     }
 
     private func checkSide(_ buffer: CVPixelBuffer) -> Hint {
@@ -283,7 +310,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let d = photo.fileDataRepresentation(), let image = Img.upright(d, maxSide: 3000) else {
+        guard error == nil, let d = photo.fileDataRepresentation(), let image = Img.upright(d, maxSide: 4032) else {
             frames.async { self.busy = false; self.steadySince = nil }
             return
         }
@@ -293,10 +320,11 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
             hair = Img.cg(m.applyingExifOrientation(CGImagePropertyOrientation(rawValue: raw) ?? .up).mattingImage)
         }
         tone.done()
+        let shot = Shot(image: image, hair: hair, lens: Img.lens(d))
         DispatchQueue.main.async {
             self.hold = 1
             self.hint = .saving
-            self.onPhoto?(image, hair)
+            self.onPhoto?(shot)
         }
     }
 }

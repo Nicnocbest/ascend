@@ -31,6 +31,25 @@ enum Img {
         return n.count == 3 && n[0] > 1990 ? Day(n[0], n[1], n[2]) : nil
     }
 
+    /// "Brennweite bei Kleinbild" aus den Fotodaten. Daraus ergibt sich, wie nah die Kamera war.
+    static func lens(_ data: Data) -> Double? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any] else { return nil }
+        return (exif[kCGImagePropertyExifFocalLenIn35mmFilm] as? NSNumber)?.doubleValue
+    }
+
+    /// Links und rechts vertauschen
+    static func flip(_ image: CGImage) -> CGImage? {
+        draw(image, width: image.width, height: image.height, CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: CGFloat(image.width), ty: 0))
+    }
+
+    static func cg(_ p: PixelImage) -> CGImage? {
+        guard let d = CGDataProvider(data: Data(p.px) as CFData) else { return nil }
+        return CGImage(width: p.w, height: p.h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.w * 4, space: rgb,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: d, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
     static func cg(_ buffer: CVPixelBuffer) -> CGImage? {
         let i = CIImage(cvPixelBuffer: buffer)
         return context.createCGImage(i, from: i.extent)

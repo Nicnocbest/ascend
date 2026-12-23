@@ -100,7 +100,7 @@ enum FaceMeasure {
         let brow = Int(eyeL.y - 0.36 * ipd), end = Int(eyeL.y + 1.5 * ipd)
         var total = 0.0
         for side in [-1.0, 1.0] {
-            let xs = stride(from: 0.92, through: 1.28, by: 0.02).map { Int(mid + side * $0 * ipd) }.filter { $0 >= 0 && $0 < mask.w }
+            let xs = stride(from: 0.98, through: 1.36, by: 0.02).map { Int(mid + side * $0 * ipd) }.filter { $0 >= 0 && $0 < mask.w }
             guard !xs.isEmpty else { return nil }
             var last = brow, gap = 0
             for y in brow..<min(end, mask.h) {

@@ -126,6 +126,16 @@ final class AppStore {
         }
     }
 
+    /// Dreht ein gespiegeltes Foto um
+    func flip(_ face: FaceEntry) {
+        guard let i = PhotoVault.image(face.file)?.cgImage, let f = Img.flip(i), let name = try? PhotoVault.save(f) else {
+            problem = "Das Foto ließ sich nicht umdrehen."
+            return
+        }
+        update { d in if let k = d.faces.firstIndex(where: { $0.id == face.id }) { d.faces[k].file = name } }
+        PhotoVault.delete(face.file)
+    }
+
     func remove(_ face: FaceEntry) {
         PhotoVault.delete(face.file)
         update { d in d.faces.removeAll { $0.id == face.id } }

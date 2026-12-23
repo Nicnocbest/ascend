@@ -31,3 +31,4 @@ shot 30-training-both 3 -tab 1 -both 1
 shot 31-dad 3 -tab 0 -open dad
 shot 32-day 3 -tab 1 -both 1 -open day
 shot 33-side 3 -fresh 1 -tab 2 -angle left
+shot 34-import 3 -tab 2 -open import

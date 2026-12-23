@@ -18,7 +18,11 @@ func buffer(_ i: CGImage) -> CVPixelBuffer {
 }
 let a = CommandLine.arguments
 do {
+    let plain = try await FaceAnalyzer.process(load(a[1], 2000), angle: .front, straighten: false)
+    save(plain.aligned, "out/face-plain.jpg")
+    save(Img.flip(plain.aligned)!, "out/face-flip.jpg")
     let r = try await FaceAnalyzer.process(load(a[1], 2000), angle: .front)
+    print("Abstand geschätzt: \(Int(r.distance ?? 0)) cm")
     save(r.aligned, "out/face-aligned.jpg")
     print("Gesicht: Augen \(r.metrics.eyes.map { Num.de($0) } ?? "nil"), Haut \(r.metrics.skin.map { Num.de($0) } ?? "nil"), Haare \(r.metrics.hair.map { Num.de($0) } ?? "nil") cm, \(r.aligned.width)x\(r.aligned.height)")
 } catch { print("Gesicht FEHLER:", error) }

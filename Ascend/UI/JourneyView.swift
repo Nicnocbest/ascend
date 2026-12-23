@@ -45,7 +45,7 @@ struct JourneyView: View {
         .sheet(isPresented: $importing) { ImportView(angle: angle) }
         .fullScreenCover(isPresented: $film) { FilmView(faces: shots) }
         .fullScreenCover(isPresented: $scan) { BodyCaptureView() }
-        .onAppear { if Demo.value("-open") == "film" { film = true } }
+        .onAppear { if Demo.value("-open") == "film" { film = true }; if Demo.value("-open") == "import" { importing = true } }
     }
 
     // MARK: Gesicht
@@ -75,7 +75,16 @@ struct JourneyView: View {
                 }
             }
             Spacer()
-            if shots.count > 1 { Button(old == nil ? "Altes Foto wählen" : "Altes Foto ändern") { importing = true }.frame(minHeight: 44) }
+            if shots.count > 1 {
+                if let o = old {
+                    Menu {
+                        Button("Spiegeln", systemImage: "arrow.left.and.right") { store.flip(o) }
+                        Button("Anderes wählen", systemImage: "photo") { importing = true }
+                    } label: { Text("Altes Foto").frame(minHeight: 44) }
+                } else {
+                    Button("Altes Foto wählen") { importing = true }.frame(minHeight: 44)
+                }
+            }
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Ink.soft)
@@ -121,7 +130,7 @@ struct JourneyView: View {
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             }
             if fromOld, start?.guided == false {
-                Text("Licht und Abstand waren auf dem alten Foto anders, deshalb ist dieser Vergleich nur grob. Genau wird er ab dem ersten App-Foto.")
+                Text("Das Licht war auf dem alten Foto anders, deshalb ist dieser Vergleich nur grob. Genau wird er ab dem ersten App-Foto.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -335,18 +344,23 @@ struct ImportView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var pick: PhotosPickerItem?
+    @State private var source: CGImage?
+    @State private var lens: Double?
     @State private var result: FaceAnalyzer.Result?
+    @State private var mirrored = false
+    @State private var straight = true
     @State private var date = Day(2025, 1, 1).date
     @State private var working = false
     @State private var problem: String?
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 Picker("Blickwinkel", selection: $angle) { ForEach(Angle.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
                 Group {
                     if let r = result {
                         Image(decorative: r.aligned, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 26))
+                            .scaleEffect(x: mirrored ? -1 : 1).opacity(working ? 0.5 : 1)
                     } else {
                         PhotosPicker(selection: $pick, matching: .images) {
                             VStack(spacing: 14) {
@@ -360,11 +374,18 @@ struct ImportView: View {
                 }
                 .aspectRatio(512 / 680, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-                if result != nil {
+                .layoutPriority(1)
+                if let r = result {
+                    HStack(spacing: 10) {
+                        chip("Spiegeln", "arrow.left.and.right", mirrored) { withAnimation(.snappy) { mirrored.toggle() } }
+                        if angle == .front, (r.distance ?? 0) < 120 { chip("Entzerren", "perspective", straight) { straight.toggle(); Task { await measure() } } }
+                    }
+                    Text("Viele Selfies sind gespiegelt. Liegt dein Scheitel auf der falschen Seite, tipp auf „Spiegeln“.")
+                        .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
                     DatePicker("Aufgenommen am", selection: $date, in: ...Date(), displayedComponents: .date)
                     HStack(spacing: 12) {
-                        Button("Anderes") { result = nil; pick = nil }.buttonStyle(SolidButton(quiet: true))
-                        Button("Übernehmen", action: save).buttonStyle(SolidButton())
+                        Button("Anderes") { clear() }.buttonStyle(SolidButton(quiet: true))
+                        Button("Übernehmen", action: save).buttonStyle(SolidButton()).disabled(working)
                     }
                 }
                 Spacer(minLength: 0)
@@ -376,20 +397,48 @@ struct ImportView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
         }
         .onChange(of: pick) { _, p in if let p { Task { await load(p) } } }
-        .onChange(of: angle) { result = nil; pick = nil; problem = nil }
+        .onChange(of: angle) { clear() }
+        .onAppear { if Demo.value("-open") == "import", let i = Demo.portrait("demo-0")?.cgImage { result = .init(aligned: i, metrics: FaceMetrics(), distance: 31) } }
+    }
+
+    private func chip(_ name: String, _ icon: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white)
+                .frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.white : Ink.fill, in: .capsule)
+        }
+        .buttonStyle(RowButton())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func clear() {
+        result = nil; pick = nil; problem = nil; source = nil; mirrored = false; straight = true
     }
 
     private func load(_ p: PhotosPickerItem) async {
         working = true
         problem = nil
         defer { working = false }
+        guard let d = try? await p.loadTransferable(type: Data.self), let i = Img.upright(d, maxSide: 4032) else {
+            problem = FaceAnalyzer.Failure.broken.errorDescription
+            pick = nil
+            return
+        }
+        source = i
+        lens = Img.lens(d)
+        if let day = Img.day(d) { date = day.date }
+        await measure()
+    }
+
+    private func measure() async {
+        guard let i = source else { return }
+        working = true
+        defer { working = false }
         do {
-            guard let d = try await p.loadTransferable(type: Data.self), let i = Img.upright(d, maxSide: 3000) else { throw FaceAnalyzer.Failure.broken }
-            let r = try await FaceAnalyzer.process(i, angle: angle)
-            if let day = Img.day(d) { date = day.date }
+            let r = try await FaceAnalyzer.process(i, angle: angle, lens: lens, straighten: straight)
             withAnimation(.snappy) { result = r }
         } catch {
             problem = (error as? FaceAnalyzer.Failure)?.errorDescription ?? "Das hat nicht geklappt. Probier ein anderes Foto."
+            result = nil
             pick = nil
         }
     }
@@ -397,7 +446,7 @@ struct ImportView: View {
     private func save() {
         guard let r = result else { return }
         do {
-            let f = try PhotoVault.save(r.aligned)
+            let f = try PhotoVault.save(mirrored ? Img.flip(r.aligned) ?? r.aligned : r.aligned)
             // Es gibt pro Blickwinkel genau ein altes Foto
             for o in store.data.faces where o.angle == angle && !o.guided { store.remove(o) }
             store.add(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics))

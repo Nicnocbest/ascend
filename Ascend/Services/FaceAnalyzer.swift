@@ -18,14 +18,17 @@ enum FaceAnalyzer {
     struct Result {
         var aligned: CGImage
         var metrics: FaceMetrics
+        /// Geschätzter Abstand der Kamera in cm
+        var distance: Double? = nil
     }
 
     /// Ausgabe doppelt so groß wie die Messfläche
     static let scale = 2
 
-    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle) async throws -> Result {
+    /// lens: Brennweite bei Kleinbild, falls bekannt. straighten: Verzerrung durch den kurzen Abstand herausrechnen
+    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, straighten: Bool = true) async throws -> Result {
         try await Task.detached(priority: .userInitiated) {
-            angle == .front ? try front(image, hair: hair) : try profile(image, angle: angle)
+            angle == .front ? try front(image, hair: hair, lens: lens, straighten: straighten) : try profile(image, angle: angle)
         }.value
     }
 
@@ -38,7 +41,7 @@ enum FaceAnalyzer {
         return CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
     }
 
-    private static func front(_ image: CGImage, hair: CGImage?) throws -> Result {
+    private static func front(_ image: CGImage, hair: CGImage?, lens: Double?, straighten: Bool) throws -> Result {
         let size = CGSize(width: image.width, height: image.height)
         let request = VNDetectFaceLandmarksRequest()
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
@@ -53,9 +56,12 @@ enum FaceAnalyzer {
         let W = FaceMeasure.width, H = FaceMeasure.height
         let big = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x * k, y: FaceMeasure.eyeL.y * k), CGPoint(x: FaceMeasure.eyeR.x * k, y: FaceMeasure.eyeR.y * k))
         let small = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x, y: FaceMeasure.eyeL.y), CGPoint(x: FaceMeasure.eyeR.x, y: FaceMeasure.eyeR.y))
-        guard let aligned = Img.draw(image, width: W * scale, height: H * scale, big),
-              let flat = Img.draw(image, width: W, height: H, small),
-              let px = Img.pixels(flat, width: W, height: H) else { throw Failure.broken }
+        let near = Perspective.distance(eyes: hypot(r.x - l.x, r.y - l.y), focal: Perspective.focal(width: size.width, height: size.height, equivalent: lens))
+        guard let raw = Img.draw(image, width: W * scale, height: H * scale, big),
+              var full = Img.pixels(raw, width: W * scale, height: H * scale) else { throw Failure.broken }
+        if straighten { full = Perspective.straighten(full, from: near) }
+        let px = Perspective.half(full)
+        guard let aligned = Img.cg(full), let flat = Img.cg(px) else { throw Failure.broken }
 
         let lids = eyes.map { e in Double(e.map { $0.applying(small).y }.max() ?? 0) }
         var m = FaceMetrics()
@@ -65,12 +71,12 @@ enum FaceAnalyzer {
             // Die Haarmaske der Kamera ist kleiner als das Foto
             let f = CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(hair.width), y: CGFloat(image.height) / CGFloat(hair.height))
             if let h = Img.draw(hair, width: W, height: H, f.concatenating(small)), let mask = Img.mask(h, width: W, height: H) {
-                m.hair = FaceMeasure.hair(mask)
+                m.hair = FaceMeasure.hair(straighten ? Perspective.straighten(mask, from: near) : mask)
             }
         } else if let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
             m.hair = FaceMeasure.hair(mask)
         }
-        return Result(aligned: aligned, metrics: m)
+        return Result(aligned: aligned, metrics: m, distance: near)
     }
 
     /// Bildet zwei Punkte auf zwei andere ab, nur mit Drehen, Schieben und Größe
