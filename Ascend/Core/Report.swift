@@ -1,103 +1,207 @@
 import Foundation
 
+/// Eine Zeile im Report: links, worum es geht, rechts der Wert
 struct ReportLine: Identifiable, Equatable {
     enum Tone: Equatable { case better, neutral, attention }
     var tone: Tone
     var text: String
+    /// Kleine Erklärung darunter
+    var note = ""
+    /// Zahl rechts, leer wenn es keine gibt
+    var value = ""
     var id: String { text }
+}
+
+/// Zeilen, die zusammengehören
+struct ReportGroup: Identifiable, Equatable {
+    var title: String
+    var lines: [ReportLine]
+    /// So viele gibt es noch, stehen aber nicht da
+    var more = 0
+    var id: String { title }
+}
+
+/// Sätze einer Woche: geschafft und geplant
+struct WeekLoad: Identifiable, Equatable {
+    var monday: Day
+    var done: Int
+    /// Geschafft plus das, was noch kommt. In vergangenen Wochen gleich done.
+    var planned: Int
+    var light: Bool
+    var id: Int { monday.index }
 }
 
 struct WeekReport: Equatable {
     var monday: Day
     var lead: String
-    var changed: [ReportLine]
+    /// Was sich getan hat, nach Themen
+    var changed: [ReportGroup]
+    /// Schlaf und Puls dieser Woche, verglichen mit den vier Wochen davor
+    var sleep: ReportLine?
+    var pulse: ReportLine?
+    /// Die sieben Tage nach heute
+    var ahead: [DayPlan]
     var next: [ReportLine]
 }
 
 enum Report {
-    static func average(_ data: AppData, _ days: Range<Int>, from monday: Day, _ key: KeyPath<HealthDay, Double?>) -> Double? {
-        let v = days.compactMap { data.health[(monday + $0).iso]?[keyPath: key] }
-        return v.count >= 3 ? v.reduce(0, +) / Double(v.count) : nil
+    private static func values(_ data: AppData, _ days: Range<Int>, from monday: Day, _ key: KeyPath<HealthDay, Double?>) -> [Double] {
+        days.compactMap { data.health[(monday + $0).iso]?[keyPath: key] }
     }
 
+    private static func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
+
+    /// Mittelwert, sobald drei Werte da sind
+    static func average(_ data: AppData, _ days: Range<Int>, from monday: Day, _ key: KeyPath<HealthDay, Double?>) -> Double? {
+        let v = values(data, days, from: monday, key)
+        return v.count >= 3 ? mean(v) : nil
+    }
+
+    /// shown ist der letzte gezeigte Tag: heute oder der Sonntag einer vergangenen Woche
     static func week(_ data: AppData, monday: Day, today: Day) -> WeekReport {
-        let end = min(monday + 7, today + 1)
-        let span = max(0, end - monday)
+        WeekReport(monday: monday, lead: lead(data, monday, today), changed: changed(data, monday), sleep: sleep(data, monday), pulse: pulse(data, monday),
+                   ahead: Array(Planner.days(data, from: today, count: 8, today: today).dropFirst()), next: next(data, today))
+    }
+
+    // MARK: Der Satz ganz oben
+
+    private static func lead(_ data: AppData, _ monday: Day, _ today: Day) -> String {
         let done = data.sessions.filter { $0.day >= monday && $0.day < monday + 7 }.count
-        let want = max(done, data.week.filter(\.trains).count)
-        let photos = (0..<span).filter { data.hasFace(on: monday + $0) }.count
-        let creatine = (0..<span).filter { data.checks[(monday + $0).iso]?.creatine == true }.count
-
-        var lead: String
+        // In der ersten Woche zählen nur die Tage ab dem Start
+        let days = (0..<7).filter { monday + $0 >= data.startDay && data.week[$0].trains }.count
+        let want = max(done, days), over = today - monday >= 6
         if done == 0 {
-            lead = today - monday < 6 ? "Diese Woche ist noch kein Training drin." : "Diese Woche war kein Training drin."
-        } else if done >= want {
-            lead = done == 1 ? "Dein Training diese Woche ist drin." : "Alle \(done) Trainings dieser Woche sind drin."
-        } else {
-            lead = "\(done) von \(want) Trainings \(done == 1 ? "ist" : "sind") diese Woche drin."
+            if data.startDay >= monday, !over { return "Deine erste Woche läuft." }
+            if want == 0 { return over ? "Diese Woche war kein Training geplant." : "Diese Woche ist kein Training geplant." }
+            return over ? "Diese Woche war kein Training drin." : "Diese Woche ist noch kein Training drin."
         }
-        let extra = [photos > 0 ? "\(photos) \(photos == 1 ? "Foto" : "Fotos")" : nil, creatine > 0 ? "\(creatine) Mal Kreatin" : nil].compactMap { $0 }
-        if !extra.isEmpty { lead += " Dazu \(extra.joined(separator: " und "))." }
+        if done == want { return done == 1 ? "Dein Training ist geschafft." : "Alle \(done) Trainings geschafft." }
+        return "\(done) von \(want) Trainings geschafft."
+    }
 
-        var changed: [ReportLine] = []
+    // MARK: Nächte
 
-        // Schlaf
-        if let s = average(data, 0..<7, from: monday, \.sleep) {
-            let before = average(data, 0..<28, from: monday - 28, \.sleep)
-            if let b = before, abs(s - b) >= 0.25 {
-                let min = Int((abs(s - b) * 60).rounded())
-                changed.append(.init(tone: s > b ? .better : .attention, text: "Du hast im Schnitt \(Num.hours(s)) Stunden geschlafen, \(min) Minuten \(s > b ? "mehr" : "weniger") als sonst."))
+    private static func sleep(_ data: AppData, _ monday: Day) -> ReportLine? {
+        guard let s = mean(values(data, 0..<7, from: monday, \.sleep)) else { return nil }
+        var line = ReportLine(tone: .neutral, text: "Schlaf", note: "im Schnitt pro Nacht", value: Num.hours(s))
+        if average(data, 0..<7, from: monday, \.sleep) != nil, let b = average(data, 0..<28, from: monday - 28, \.sleep) {
+            let gap = Int((abs(s - b) * 60).rounded())
+            if gap < 10 {
+                line.note = "im Schnitt, so viel wie sonst"
             } else {
-                changed.append(.init(tone: .neutral, text: "Du hast im Schnitt \(Num.hours(s)) Stunden geschlafen."))
+                line.tone = s > b ? .better : .attention
+                let much = gap < 60 ? "\(gap) Minuten" : "\(Num.hours(Double(gap) / 60)) Stunden"
+                line.note = "im Schnitt, \(much) \(s > b ? "mehr" : "weniger") als sonst"
             }
         }
-        // Puls
-        if let r = average(data, 0..<7, from: monday, \.restingHR), let b = average(data, 0..<28, from: monday - 28, \.restingHR), abs(r - b) >= 1.5 {
-            changed.append(.init(tone: r < b ? .better : .attention, text: "Dein Ruhepuls lag bei \(Num.de(r, 0)), sonst bei \(Num.de(b, 0))."))
+        return line
+    }
+
+    private static func pulse(_ data: AppData, _ monday: Day) -> ReportLine? {
+        let v = values(data, 0..<7, from: monday, \.restingHR)
+        guard let now = v.last, let r = mean(v), let day = (0..<7).last(where: { data.health[(monday + $0).iso]?.restingHR != nil }) else { return nil }
+        var line = ReportLine(tone: .neutral, text: "Ruhepuls", note: "am \((monday + day).longName)", value: Num.de(now, 0))
+        if v.count >= 3, let b = average(data, 0..<28, from: monday - 28, \.restingHR) {
+            if abs(r - b) < 1.5 {
+                line.note = "diese Woche wie sonst"
+            } else {
+                line.tone = r < b ? .better : .attention
+                line.note = "diese Woche im Schnitt \(Num.de(r, 0)), sonst \(Num.de(b, 0))"
+            }
         }
-        // Kraft: diese Woche gegen das Mal davor
-        var stronger: [String] = []
+        return line
+    }
+
+    // MARK: Das hat sich getan
+
+    private static func changed(_ data: AppData, _ monday: Day) -> [ReportGroup] {
+        [strength(data, monday), face(data), body(data)].compactMap { $0 }
+    }
+
+    /// Diese Woche gegen das Mal davor. Die drei besten Übungen, der Rest als Zahl.
+    private static func strength(_ data: AppData, _ monday: Day) -> ReportGroup? {
+        var up: [(name: String, change: Double)] = []
         for e in Library.all where e.kind != .hold {
             let p = Strength.series(data, e.id)
             guard let now = p.last(where: { $0.day >= monday && $0.day < monday + 7 }), let old = p.last(where: { $0.day < monday }), old.value > 0 else { continue }
             let c = (now.value / old.value - 1) * 100
-            if c >= 1.5 { stronger.append("\(e.name) \(Num.change(c))") }
+            if c >= 1.5 { up.append((e.name, c)) }
         }
-        if !stronger.isEmpty { changed.append(.init(tone: .better, text: "Stärker als letztes Mal: \(stronger.joined(separator: ", ")).")) }
-        // Gesicht seit dem Start
-        let front = data.faces(.front)
-        if let start = front.first(where: \.guided) {
-            for k in FaceTrend.Kind.allCases {
-                if let c = FaceTrend.change(k, from: start, faces: front), c.sure {
-                    changed.append(.init(tone: c.value > 0 ? .better : .attention, text: "\(k.title): \(c.text), \(c.words)."))
-                }
-            }
-        }
-        // Körper
-        let b = data.bodiesSorted
-        if b.count >= 2, let first = b.first, let last = b.last, last.day >= monday, last.day < monday + 7,
-           let c = BodyMeasure.change(first, last, \.shoulders), c.sure {
-            changed.append(.init(tone: c.cm > 0 ? .better : .neutral, text: "Schultern: \(Num.change(c.cm, digits: 1, unit: "cm")) seit dem ersten Scan."))
-        }
+        guard !up.isEmpty else { return nil }
+        up.sort { $0.change > $1.change }
+        let best = up.prefix(3).map { ReportLine(tone: .better, text: $0.name, value: Num.change($0.change)) }
+        return ReportGroup(title: "Stärker als letztes Mal", lines: best, more: max(0, up.count - 3))
+    }
 
-        // Was ansteht
-        var next: [ReportLine] = []
-        let ahead = Planner.days(data, from: today + 1, count: 7, today: today + 1)
-        let list = ahead.compactMap { d in d.focus.map { "\(d.day.shortName) \($0.short)" } }
-        if !list.isEmpty { next.append(.init(tone: .neutral, text: "Training: \(list.joined(separator: ", ")).")) }
+    private static func face(_ data: AppData) -> ReportGroup? {
+        let front = data.faces(.front)
+        guard let start = front.first(where: \.guided) else { return nil }
+        let lines = FaceTrend.Kind.allCases.compactMap { k -> ReportLine? in
+            guard let c = FaceTrend.change(k, from: start, faces: front), c.sure else { return nil }
+            return ReportLine(tone: c.value > 0 ? .better : .attention, text: k.title, note: c.value > 0 ? "" : c.words, value: c.text)
+        }
+        return lines.isEmpty ? nil : ReportGroup(title: "Seit deinem ersten App-Foto", lines: lines)
+    }
+
+    private static func body(_ data: AppData) -> ReportGroup? {
+        let b = data.bodiesSorted
+        guard b.count >= 2, let first = b.first, let last = b.last else { return nil }
+        let parts: [(String, KeyPath<BodyMetrics, Double?>)] = [("Schultern", \.shoulders), ("Brust, breit", \.chest), ("Brust, tief", \.chestDepth), ("Oberarm", \.arm)]
+        let lines = parts.compactMap { name, key -> ReportLine? in
+            guard let c = BodyMeasure.change(first, last, key), c.sure else { return nil }
+            return ReportLine(tone: c.cm > 0 ? .better : .neutral, text: name, value: Num.change(c.cm, digits: 1, unit: "cm"))
+        }
+        return lines.isEmpty ? nil : ReportGroup(title: "Seit deinem ersten Körper-Scan", lines: lines)
+    }
+
+    // MARK: Was ansteht
+
+    private static func next(_ data: AppData, _ today: Day) -> [ReportLine] {
+        var out: [ReportLine] = []
         let scan = data.nextBodyScan(from: today)
-        if scan - today <= 7 { next.append(.init(tone: .neutral, text: scan == today ? "Heute ist ein Körper-Scan dran." : "Körper-Scan am \(scan.longName).")) }
-        for e in Library.all {
+        if scan - today <= 7 {
+            out.append(ReportLine(tone: .neutral, text: "Körper-Scan", note: scan == today ? "Dauert zwei Minuten" : "Am \(scan.longName), dauert zwei Minuten", value: scan == today ? "heute" : scan.short))
+        }
+        // Übungen, bei denen beim nächsten Mal das Gewicht steigt
+        let soon = Library.all.filter { e in
             let s = data.state(e.id)
-            if e.kind == .weight, s.target == e.hi, data.sessions.contains(where: { $0.logs.contains { $0.id == e.id } }) {
-                next.append(.init(tone: .better, text: "\(e.name): Noch einmal \(e.sets) × \(e.hi), dann \(Progression.loadText(e, s.load + e.step))."))
-            }
+            return e.kind == .weight && s.target == e.hi && s.hold == 0 && data.sessions.contains { $0.logs.contains { $0.id == e.id } }
+        }
+        for e in soon.prefix(3) {
+            out.append(ReportLine(tone: .better, text: e.name, note: "Noch einmal \(e.hi) in jedem Satz, dann geht es hoch", value: "\(Num.de(data.state(e.id).load + e.step)) kg"))
         }
         if let h = data.heightDay, today - h >= 28 {
-            next.append(.init(tone: .attention, text: "Miss dich kurz neu. Du wächst noch, und deine Größe ist der Maßstab für den Körper-Scan."))
+            out.append(ReportLine(tone: .attention, text: "Miss dich kurz neu", note: "Du wächst noch, und deine Größe ist der Maßstab für den Körper-Scan."))
         }
-        let left = data.goalDay - today
-        if left > 0 { next.append(.init(tone: .neutral, text: "Noch \(left) Tage bis zum \(data.goalDay.dayMonth).")) }
-        return WeekReport(monday: monday, lead: lead, changed: changed, next: next)
+        return out
+    }
+
+    // MARK: Sätze pro Woche
+
+    /// Was war, was diese Woche noch kommt und wie es weitergeht. Am Anfang füllen die nächsten Wochen das Bild.
+    static func load(_ data: AppData, shown: Day, today: Day, count: Int = 7) -> [WeekLoad] {
+        let here = today.weekStart, current = shown.weekStart == here
+        var out = Volume.weeks(data, until: shown, count: current ? count - 2 : count).map { WeekLoad(monday: $0.monday, done: $0.sets, planned: $0.sets, light: $0.light) }
+        guard current, let now = out.last, now.monday == here, out.count < count else { return out }
+        let phase = Block.phase(data, on: today)
+        out[out.count - 1].planned = now.done + ahead(data, from: today, until: here + 7, today: today, phase: phase)
+        out[out.count - 1].light = phase.light
+        for i in 1...(count - out.count) {
+            let monday = here + 7 * i, p = Block.Phase(index: (phase.index + i) % Block.length)
+            out.append(WeekLoad(monday: monday, done: 0, planned: ahead(data, from: monday, until: monday + 7, today: monday, phase: p), light: p.light))
+        }
+        return out
+    }
+
+    /// Geplante Sätze in einem Zeitraum. Für heute zählt die Tagesform, sonst der normale Plan.
+    private static func ahead(_ data: AppData, from first: Day, until end: Day, today: Day, phase: Block.Phase) -> Int {
+        guard end > first else { return 0 }
+        var sum = 0
+        for p in Planner.days(data, from: first, count: end - first, today: today) where !p.done {
+            guard let f = p.focus else { continue }
+            let form = p.day == today ? Readiness.of(data, on: today).form : .normal
+            for d in Dosing.doses(data, Planner.exercises(data, f, p.place), form: form, phase: phase) { sum += d.sets }
+        }
+        return sum
     }
 }
