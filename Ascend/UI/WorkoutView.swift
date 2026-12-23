@@ -2,161 +2,19 @@ import AudioToolbox
 import SwiftUI
 import UIKit
 
-/// Läuft das Training durch: Satz, Pause, nächster Satz
-@MainActor
-@Observable
-final class Workout {
-    enum Phase: Equatable {
-        case set
-        /// Halteübung läuft bis
-        case holding(Date)
-        case rest(Date, total: Int)
-        case finish
-    }
+/// Maße, die sich nach dem iPhone richten
+private struct Room {
+    /// Rand bis unter Uhrzeit und Insel
+    var edge: CGFloat
+    /// Platz zwischen den Rändern
+    var high: CGFloat
 
-    let day: Day
-    let focus: Focus
-    let place: Place
-    let list: [Exercise]
-    /// Was heute bei jeder Übung ansteht, nach Tagesform und Woche
-    let doses: [Dose]
-    let started: Date
-    private(set) var states: [String: ExerciseState]
-    private(set) var logs: [ExerciseLog]
-    private(set) var index = 0
-    private(set) var phase: Phase = .set
-    /// Was beim letzten Mal ging
-    let last: [String: ExerciseLog]
-    var reps = 0
-    var load = 0.0
-
-    init(_ data: AppData, day: Day, focus: Focus, place: Place) {
-        self.day = day
-        self.focus = focus
-        self.place = place
-        let list = Planner.exercises(data, focus, place)
-        self.list = list
-        states = Dictionary(uniqueKeysWithValues: list.map { ($0.id, data.state($0.id)) })
-        last = Dictionary(uniqueKeysWithValues: list.compactMap { e in Strength.last(data, e.id, before: day).map { (e.id, $0) } })
-        let fresh = Dosing.doses(data, list, form: Readiness.of(data, on: day).form, phase: Block.phase(data, on: day))
-        if let d = data.draft, d.day == day, d.focus == focus, d.place == place, d.logs.map(\.id) == list.map(\.id) {
-            logs = d.logs
-            index = min(d.index, list.count - 1)
-            started = d.started
-            // Ein angefangenes Training ändert sich mittendrin nicht mehr
-            doses = d.doses.flatMap { $0.count == list.count ? $0 : nil } ?? fresh
-        } else {
-            logs = list.map { ExerciseLog(id: $0.id, target: data.state($0.id).target, sets: []) }
-            started = Date()
-            doses = fresh
-        }
-        load_()
-        if zip(logs, doses).allSatisfy({ $0.sets.count >= $1.sets }) { phase = .finish }
-    }
-
-    var exercise: Exercise { list[index] }
-    var dose: Dose { doses[index] }
-    var state: ExerciseState { states[exercise.id]! }
-    var setNumber: Int { min(dose.sets, logs[index].sets.count + 1) }
-    /// Letzter Satz: so viele, wie sauber gehen
-    var open: Bool { dose.open && setNumber == dose.sets }
-    var draft: Draft { Draft(day: day, focus: focus, place: place, started: started, index: index, logs: logs, doses: doses) }
-    var setsDone: Int { logs.reduce(0) { $0 + $1.sets.count } }
-    var repsDone: Int {
-        var n = 0
-        for (l, e) in zip(logs, list) where e.kind != .hold { for s in l.sets { n += s.reps } }
-        return n
-    }
-    var minutes: Int { max(1, Int(Date().timeIntervalSince(started) / 60)) }
-
-    private func load_() {
-        reps = state.target
-        load = logs[index].sets.last?.load ?? dose.load
-    }
-
-    func progress(_ i: Int) -> Double { min(1, Double(logs[i].sets.count) / Double(doses[i].sets)) }
-
-    func startHold() { phase = .holding(Date().addingTimeInterval(Double(reps))) }
-
-    func completeSet(_ done: Int? = nil) {
-        logs[index].sets.append(SetLog(reps: done ?? reps, load: load, level: state.level))
-        let e = exercise
-        if logs[index].sets.count < dose.sets {
-            phase = .rest(Date().addingTimeInterval(Double(e.rest)), total: e.rest)
-        } else if index + 1 < list.count {
-            index += 1
-            load_()
-            phase = .rest(Date().addingTimeInterval(90), total: 90)
-        } else {
-            phase = .finish
-        }
-        if case let .rest(until, _) = phase {
-            Notifier.rest(after: Int(until.timeIntervalSinceNow.rounded()), "\(exercise.name), Satz \(setNumber) von \(dose.sets)")
-        }
-    }
-
-    func undo() {
-        if logs[index].sets.isEmpty, index > 0 { index -= 1 }
-        guard !logs[index].sets.isEmpty else { return }
-        let l = logs[index].sets.removeLast()
-        reps = l.reps
-        load = l.load
-        phase = .set
-        Notifier.cancelRest()
-    }
-
-    func endRest() {
-        phase = .set
-        reps = state.target
-        Notifier.cancelRest()
-    }
-
-    func moreRest() {
-        if case let .rest(until, total) = phase {
-            let u = max(until, Date()).addingTimeInterval(30)
-            phase = .rest(u, total: total + 30)
-            Notifier.rest(after: Int(u.timeIntervalSinceNow.rounded()), exercise.name)
-        }
-    }
-
-    /// Nur für die Vorschau: Pause ein Stück vorspulen
-    func hurry(_ seconds: Double) {
-        if case let .rest(until, total) = phase { phase = .rest(until.addingTimeInterval(-seconds), total: total) }
-    }
-
-    /// Rest der Übung überspringen
-    func skip() {
-        if index + 1 < list.count { index += 1; load_(); phase = .set } else { phase = .finish }
-        Notifier.cancelRest()
-    }
-
-    var canUndo: Bool { logs.contains { !$0.sets.isEmpty } }
-    var shoulderMoves: [Exercise] { list.enumerated().filter { $0.element.shoulder && !logs[$0.offset].sets.isEmpty }.map(\.element) }
-
-    /// Log mit allem, was zum Bewerten dazugehört
-    private func log(_ i: Int, _ pain: Set<String>) -> ExerciseLog {
-        var l = logs[i]
-        if list[i].shoulder { l.pain = pain.contains(list[i].id) }
-        if doses[i].sets != list[i].sets { l.planned = doses[i].sets }
-        if doses[i].light { l.light = true }
-        return l
-    }
-
-    /// Neue Werte für das nächste Mal. pain: Übungen, bei denen die Schulter gezwickt hat.
-    func outcomes(pain: Set<String>) -> [(exercise: Exercise, outcome: Progression.Outcome)] {
-        list.indices.map { i in
-            let e = list[i], l = log(i, pain)
-            var s = states[e.id]!
-            // Hast du beim Training mehr aufgelegt, zählt das. An lockeren Tagen bleibt dein echtes Gewicht stehen.
-            if e.kind == .weight, !doses[i].light, let used = l.sets.last?.load, used != s.load { s.load = used }
-            return (e, Progression.next(e, s, l))
-        }
-    }
-
-    func session(pain: Set<String>) -> Session {
-        let l = logs.indices.map { log($0, pain) }.filter { !$0.sets.isEmpty }
-        return Session(day: day, focus: focus, place: place, minutes: minutes, logs: l, light: doses.contains(where: \.light) ? true : nil)
-    }
+    var tight: Bool { high < 700 }
+    /// So viel Himmel bleibt am Ende unter der Kopfzeile
+    var sky: CGFloat { tight ? 172 : 244 }
+    /// Berg am Ende: bis hierhin reicht er, und hier liegt der Gipfel
+    var scene: CGFloat { edge + 50 + sky }
+    var summit: CGFloat { edge + (tight ? 92 : 106) }
 }
 
 struct WorkoutView: View {
@@ -171,49 +29,65 @@ struct WorkoutView: View {
     @State private var beat = 0
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if let w {
-                if case let .rest(until, total) = w.phase {
-                    Sunrise(until: until, total: total).ignoresSafeArea().transition(.opacity)
-                }
-                if w.phase == .finish {
-                    Summit(workout: w).ignoresSafeArea().transition(.opacity)
-                }
-                VStack(spacing: 0) {
-                    top(w)
-                    switch w.phase {
-                    case .set: set(w).transition(.opacity)
-                    case let .holding(until): holding(w, until).transition(.opacity)
-                    case let .rest(until, _): rest(w, until).transition(.opacity)
-                    case .finish: finish(w).transition(.opacity)
+        GeometryReader { screen in
+            let room = Room(edge: screen.safeAreaInsets.top, high: screen.size.height)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let w {
+                    if case let .rest(until, total) = w.phase {
+                        Sunrise(until: until, total: total).ignoresSafeArea().transition(.opacity)
                     }
+                    if w.phase == .finish {
+                        Summit(workout: w, top: room.summit, height: room.scene).ignoresSafeArea().transition(.opacity)
+                    }
+                    VStack(spacing: 0) {
+                        top(w)
+                        switch w.phase {
+                        case .set: set(w, room).transition(.opacity)
+                        case let .holding(until): holding(w, until, room).transition(.opacity)
+                        case let .rest(until, _): rest(w, until).transition(.opacity)
+                        case .finish: finish(w, room).transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, 24)
                 }
-                .padding(.horizontal, 24)
             }
+            .animation(.easeInOut(duration: 0.3), value: w?.phase)
         }
-        .animation(.easeInOut(duration: 0.3), value: w?.phase)
+        .background(.black)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear {
-            if w == nil {
-                let n = Workout(store.data, day: store.today, focus: focus, place: place)
-                if let o = Demo.value("-open") {
-                    if o == "workout-rest" { n.completeSet(); n.endRest(); n.completeSet(); n.hurry(Double(Demo.value("-late") ?? "0") ?? 0) }
-                    if o == "workout-end" || o == "push-end" { while n.phase != .finish { n.completeSet(); if case .rest = n.phase { n.endRest() } } }
-                    if o == "workout" { for _ in 0..<(Int(Demo.value("-sets") ?? "9") ?? 9) { n.completeSet(); n.endRest() } }
-                }
-                w = n
-            }
+            if w == nil { w = begin() }
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
-        .sheet(item: $help) { ExerciseView(exercise: $0) }
+        .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0) }
         .sensoryFeedback(.success, trigger: beat)
         .confirmationDialog("Training beenden?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Später weitermachen") { if let w { store.update { $0.draft = w.draft } }; dismiss() }
             Button("Bis hier speichern") { w.map(save) }
             Button("Verwerfen", role: .destructive) { store.update { $0.draft = nil }; dismiss() }
         }
+    }
+
+    private func begin() -> Workout {
+        let n = Workout(store.data, day: store.today, focus: focus, place: place)
+        if let o = Demo.value("-open") {
+            if o == "workout-rest" { n.completeSet(); n.endRest(); n.completeSet(); n.hurry(Double(Demo.value("-late") ?? "0") ?? 0) }
+            if o == "workout-end" || o == "push-end" { while n.phase != .finish { n.completeSet(); n.endRest() } }
+            if o == "workout" { for _ in 0..<(Int(Demo.value("-sets") ?? "9") ?? 9) { n.completeSet(); n.endRest() } }
+        }
+        n.onRest = { seconds, next in Notifier.rest(after: seconds, next) }
+        n.onRestEnd = { Notifier.cancelRest() }
+        return n
+    }
+
+    /// In der Erklärung lassen sich Ziel, Gewicht und Übung ändern. Das gilt dann sofort.
+    private func refresh() {
+        guard let w else { return }
+        withAnimation(.snappy) { w.refresh(store.data) }
+        if w.hasSets { keep(w) }
     }
 
     private func keep(_ w: Workout) { store.update { $0.draft = w.draft } }
@@ -229,7 +103,7 @@ struct WorkoutView: View {
 
     private func top(_ w: Workout) -> some View {
         HStack(spacing: 14) {
-            Button { if w.canUndo { leaving = true } else { dismiss() } } label: { GlassIcon(name: "xmark", size: 15) }
+            Button { if w.hasSets { leaving = true } else { dismiss() } } label: { GlassIcon(name: "xmark", size: 15) }
                 .accessibilityLabel("Beenden")
             HStack(spacing: 5) {
                 ForEach(w.list.indices, id: \.self) { i in
@@ -246,7 +120,7 @@ struct WorkoutView: View {
             Button { w.undo(); keep(w) } label: { GlassIcon(name: "arrow.uturn.backward", size: 15) }
                 .opacity(w.canUndo ? 1 : 0)
                 .disabled(!w.canUndo)
-                .accessibilityLabel("Letzten Satz zurücknehmen")
+                .accessibilityLabel("Einen Schritt zurück")
         }
         .buttonStyle(.plain)
         .padding(.top, 6)
@@ -277,38 +151,51 @@ struct WorkoutView: View {
 
     // MARK: Satz
 
-    private func set(_ w: Workout) -> some View {
-        let e = w.exercise
+    private func set(_ w: Workout, _ room: Room) -> some View {
+        let e = w.exercise, digits: CGFloat = room.tight ? 74 : 100
         return VStack(alignment: .leading, spacing: 0) {
-            FigureView(id: e.id, moving: true, cropped: true, stage: true).frame(maxWidth: .infinity, minHeight: 130, maxHeight: 330).padding(.top, 14).padding(.bottom, 8)
+            FigureView(id: e.id, moving: true, cropped: true, stage: true)
+                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330).padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
             Spacer(minLength: 0)
             title(w)
             hint(w).padding(.top, 9)
             HStack(alignment: .top) {
-                Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen",
+                Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
                          minus: { w.reps = max(0, w.reps - (e.kind == .hold ? 5 : 1)) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
                 Spacer()
                 if e.kind == .weight {
-                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step })
+                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step })
                 }
             }
-            .padding(.top, 8)
-            Spacer(minLength: 16)
+            .padding(.top, room.tight ? 4 : 8)
+            Spacer(minLength: room.tight ? 10 : 16)
             if e.kind == .hold {
                 Button("Los") { w.startHold() }.buttonStyle(SolidButton())
             } else {
                 Button("Satz fertig") { w.completeSet(); beat += 1; keep(w) }.buttonStyle(SolidButton())
             }
             Button("Übung überspringen") { w.skip(); keep(w) }
-                .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, 4)
+                .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, room.tight ? 0 : 4)
         }
+    }
+
+    /// "Letztes Mal: 8, 8, 7". War es ein anderes Gewicht oder eine andere Stufe, steht das dabei.
+    private func before(_ w: Workout) -> String? {
+        let e = w.exercise
+        guard let l = w.last[e.id], let s = l.sets.last else { return nil }
+        var t = "Letztes Mal"
+        if e.kind == .weight {
+            if abs(s.load - w.load) > 0.01 { t += " mit \(Num.de(s.load)) kg" }
+        } else if s.level != w.state.level, e.levels.indices.contains(s.level) {
+            t += ", \(e.levels[s.level])"
+        }
+        return t + ": " + l.sets.map { "\($0.reps)" }.joined(separator: ", ")
     }
 
     /// Was bei diesem Satz wichtig ist: offener Satz, Scheiben oder das letzte Mal
     private func hint(_ w: Workout) -> some View {
         let e = w.exercise
         let plates = e.kind == .weight && e.note == "pro Seite" ? Progression.plates(w.load) ?? [] : []
-        let before = w.last[e.id]?.sets.map { "\($0.reps)" }.joined(separator: ", ")
         return VStack(alignment: .leading, spacing: 3) {
             if w.open {
                 Label("So viele, wie sauber gehen", systemImage: "arrow.up").foregroundStyle(Ink.gain).font(.subheadline.weight(.semibold))
@@ -316,7 +203,7 @@ struct WorkoutView: View {
                 Text("Heute locker, das ist so gewollt.").foregroundStyle(Ink.soft)
             }
             if !plates.isEmpty { Text("Scheiben: \(plates.map { Num.de($0) }.joined(separator: " + "))").foregroundStyle(Ink.soft) }
-            if let before { Text("Letztes Mal: \(before)").foregroundStyle(Ink.soft) }
+            if let t = before(w) { Text(t).foregroundStyle(Ink.soft) }
         }
         .font(.subheadline)
         .lineLimit(1)
@@ -325,19 +212,25 @@ struct WorkoutView: View {
 
     // MARK: Halten
 
-    private func holding(_ w: Workout, _ until: Date) -> some View {
+    private func holding(_ w: Workout, _ until: Date, _ room: Room) -> some View {
         TimelineView(.periodic(from: .now, by: 0.2)) { t in
             let left = max(0, Int(until.timeIntervalSince(t.date).rounded(.up)))
             VStack(alignment: .leading, spacing: 0) {
-                FigureView(id: w.exercise.id, moving: true, cropped: true, stage: true).frame(maxWidth: .infinity, maxHeight: 220).padding(.top, 24)
+                FigureView(id: w.exercise.id, moving: true, cropped: true, stage: true).frame(maxWidth: .infinity, maxHeight: 220).padding(.top, room.tight ? 8 : 24)
                 Spacer()
                 Text(w.exercise.name).font(.title2.weight(.semibold))
                 Text("\(left)").font(.tall(220)).lineLimit(1).minimumScaleFactor(0.5).frame(height: 190).padding(.leading, -6)
                     .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
                 Spacer()
-                Button("Stopp") { w.completeSet(max(0, w.reps - left)); keep(w) }.buttonStyle(SolidButton(quiet: true)).padding(.bottom, 52)
+                Button("Stopp") { w.completeSet(max(0, w.reps - left)); keep(w) }.buttonStyle(SolidButton(quiet: true)).padding(.bottom, room.tight ? 44 : 52)
             }
-            .onChange(of: left) { _, n in if n == 0 { ring(); w.completeSet(); beat += 1; keep(w) } }
+            .onChange(of: left) { _, n in
+                guard n == 0, case .holding = w.phase else { return }
+                ring(until)
+                w.completeSet()
+                beat += 1
+                keep(w)
+            }
         }
     }
 
@@ -348,19 +241,21 @@ struct WorkoutView: View {
             let left = Int(max(0, until.timeIntervalSince(t.date)).rounded(.up))
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                Text("Pause").font(.body.weight(.semibold))
+                Text("Pause").font(.body.weight(.semibold)).modifier(Readable())
                 Text(Num.clock(left)).font(.tall(210)).tracking(-2).lineLimit(1).minimumScaleFactor(0.5).frame(height: 184).padding(.leading, -6)
                     .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
+                    .shadow(color: .black.opacity(0.26), radius: 12)
                     .accessibilityLabel("Noch \(left) Sekunden Pause")
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Als Nächstes").font(.subheadline)
+                        Text("Als Nächstes").font(.subheadline.weight(.medium))
                         Text(w.exercise.name).font(.title3.weight(.semibold))
-                        Text(next(w)).font(.subheadline)
+                        Text(next(w)).font(.subheadline.weight(.medium))
                     }
                     Spacer()
                     FigureView(id: w.exercise.id, moving: true, weight: 4, cropped: true).frame(width: 96, height: 88)
                 }
+                .modifier(Readable())
                 .padding(.top, 34)
                 Spacer()
                 HStack(spacing: 12) {
@@ -369,8 +264,13 @@ struct WorkoutView: View {
                 }
                 .padding(.bottom, 52)
             }
-            .shadow(color: .black.opacity(0.28), radius: 9)
-            .onChange(of: left) { _, n in if n == 0 { ring(); beat += 1; w.endRest(); keep(w) } }
+            .onChange(of: left) { _, n in
+                guard n == 0, case .rest = w.phase else { return }
+                ring(until)
+                beat += 1
+                w.endRest()
+                keep(w)
+            }
             .sensoryFeedback(.impact(weight: .light), trigger: left) { _, n in (1...3).contains(n) }
         }
     }
@@ -381,49 +281,69 @@ struct WorkoutView: View {
         return t
     }
 
-    private func ring() { AudioServicesPlaySystemSound(1013) }
+    /// Kein Ton, wenn du erst lange nach dem Ende zurückkommst. Da hat sich schon die Mitteilung gemeldet.
+    private func ring(_ end: Date) {
+        if end.timeIntervalSinceNow > -2 { AudioServicesPlaySystemSound(1013) }
+    }
 
     // MARK: Ende
 
-    private func finish(_ w: Workout) -> some View {
+    private func finish(_ w: Workout, _ room: Room) -> some View {
         let out = w.outcomes(pain: pain)
-        let up = out.filter(\.outcome.better).count
+        let up = out.filter(\.outcome.better).count, firsts = w.milestones
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Geschafft").font(.largeTitle.weight(.bold)).padding(.top, 20)
-            HStack(spacing: 30) {
-                Figures(value: "\(w.minutes)", label: w.minutes == 1 ? "Minute" : "Minuten")
-                Figures(value: "\(w.setsDone)", label: "Sätze")
-                Figures(value: "\(w.repsDone)", label: "Wiederholungen")
-            }
-            .padding(.top, 10)
+            // Oben Himmel und Berg, alles andere steht darunter im Schwarzen
+            Text(w.hasSets ? "Geschafft" : "Heute nichts gemacht").font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.top, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: room.sky, alignment: .top)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !w.shoulderMoves.isEmpty { shoulder(w).padding(.bottom, 26) }
-                    Text(up == 0 ? "Beim nächsten Mal bleibt alles, wie es ist." : up == 1 ? "Bei einer Übung geht es hoch." : "Bei \(up) Übungen geht es hoch.")
-                        .font(.title3.weight(.semibold)).padding(.bottom, 4)
-                    ForEach(out, id: \.exercise.id) { o in
-                        let first = w.logs.first { $0.id == o.exercise.id }.flatMap { Strength.milestone(store.data, $0) }
-                        HStack(alignment: .firstTextBaseline, spacing: 14) {
-                            Image(systemName: o.outcome.better ? "arrow.up" : "minus").font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(o.outcome.better ? Ink.gain : Ink.faint).frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(o.exercise.name).font(.body.weight(.semibold))
-                                if let first { Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.gain) }
-                                Text(o.outcome.message).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer()
+                    if w.hasSets {
+                        HStack(alignment: .top, spacing: 32) {
+                            Figures(value: "\(w.minutes)", label: w.minutes == 1 ? "Minute" : "Minuten")
+                            Figures(value: "\(w.setsDone)", label: w.setsDone == 1 ? "Satz" : "Sätze")
+                            Figures(value: "\(w.repsDone)", label: "Wiederholungen")
                         }
-                        .padding(.vertical, 13)
-                        Hairline(inset: 32)
+                        .padding(.bottom, 26)
+                    }
+                    if !w.shoulderMoves.isEmpty { shoulder(w).padding(.bottom, 28) }
+                    Text(up == 0 ? "Beim nächsten Mal bleibt alles, wie es ist." : up == 1 ? "Bei einer Übung geht es hoch." : "Bei \(up) Übungen geht es hoch.")
+                        .font(.title3.weight(.semibold)).padding(.bottom, 4).fixedSize(horizontal: false, vertical: true)
+                    ForEach(out, id: \.exercise.id) { o in
+                        result(o.exercise, o.outcome, firsts[o.exercise.id])
+                        if o.exercise != out.last?.exercise { Hairline(inset: 32) }
                     }
                 }
-                .padding(.top, 26)
+                .padding(.top, 14)
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
-            .padding(.top, 118)
-            Button("Speichern") { save(w); beat += 1 }.buttonStyle(SolidButton()).padding(.vertical, 14)
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                }
+            }
+            Button(w.hasSets ? "Speichern" : "Schließen") { save(w); beat += 1 }.buttonStyle(SolidButton()).padding(.top, 4).padding(.bottom, 14)
         }
         .animation(.snappy, value: pain)
+    }
+
+    /// first: "Zum ersten Mal mit 20 kg pro Seite"
+    private func result(_ e: Exercise, _ o: Progression.Outcome, _ first: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Image(systemName: o.better ? "arrow.up" : "minus").font(.system(size: 14, weight: .bold))
+                .foregroundStyle(o.better ? Ink.gain : Ink.faint).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(e.name).font(.body.weight(.semibold))
+                if let first { Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.gain) }
+                Text(o.message).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 13)
     }
 
     private func shoulder(_ w: Workout) -> some View {
@@ -445,9 +365,20 @@ struct WorkoutView: View {
     }
 }
 
+/// Hält weiße Schrift auch im hellen Streifen lesbar
+private struct Readable: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: .black.opacity(0.45), radius: 2.5)
+            .shadow(color: .black.opacity(0.35), radius: 11)
+    }
+}
+
 /// Nach dem letzten Satz steigt der Punkt auf dem Berg
 private struct Summit: View {
     var workout: Workout
+    var top: CGFloat
+    var height: CGFloat
     @Environment(AppStore.self) private var store
     @State private var risen = false
     @State private var flare = 0.0
@@ -455,15 +386,14 @@ private struct Summit: View {
     var body: some View {
         let before = Ascent.shape(store.data, today: store.today)
         GeometryReader { g in
-            VStack(spacing: 0) {
-                DawnView(shape: risen ? after : before, stars: Ascent.stars(store.data), top: 128, flare: flare).frame(height: 372)
-                Spacer(minLength: 0)
-            }
-            .frame(width: g.size.width, height: g.size.height)
+            DawnView(shape: risen ? after : before, stars: Ascent.stars(store.data), top: Double(top), flare: flare)
+                .frame(width: g.size.width, height: height)
         }
         .sensoryFeedback(.success, trigger: risen)
         .task {
+            guard workout.hasSets else { return }
             try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled else { return }
             withAnimation(.spring(duration: 0.9, bounce: 0.35)) { risen = true }
             withAnimation(.easeOut(duration: 0.2)) { flare = 1 }
             withAnimation(.easeOut(duration: 1.6).delay(0.22)) { flare = 0 }

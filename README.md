@@ -9,7 +9,7 @@ Nicolas' eigene App für Training, Gesicht, Körper und Schlaf bis zum 2. August
 - `Ascend/Core`: Plan, Steigerung, Krank-Warnung, Messungen. Reines Swift, läuft auch ohne Xcode.
 - `Ascend/Services`: Kamera, Apple Health, Speichern, Face ID, Sicherung
 - `Ascend/UI`: die Screens
-- `CoreTests`: `swiftc -O Ascend/Core/*.swift CoreTests/main.swift -o t && ./t`
+- `CoreTests`: `swiftc -O Ascend/Core/*.swift CoreTests/*.swift -o t && ./t`
 
 **Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[messung]` prüft die Bilderkennung.
 

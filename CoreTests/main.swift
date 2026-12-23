@@ -383,5 +383,6 @@ check(FaceTrend.change(.hair, from: face(-300, 8, 2, guided: false), faces: fs) 
 let enc = JSONEncoder(), dec = JSONDecoder()
 let back = try! dec.decode(AppData.self, from: enc.encode(sim)); check(back == sim, "Speichern und laden")
 
+MainActor.assumeIsolated { testWorkout() }
 print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
 exit(failed == 0 ? 0 : 1)

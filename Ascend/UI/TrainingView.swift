@@ -115,8 +115,10 @@ struct TrainingView: View {
 
     private func session(_ f: Focus) -> some View {
         let place = plan.place
-        let list = Planner.exercises(store.data, f, place), doses = store.doses(list)
-        let start = store.data.sessions.last { $0.day == store.today }
+        // Danach steht hier, was du wirklich gemacht hast
+        let made = store.data.session(on: store.today)
+        let list = made.map { s in s.logs.map { Library.get($0.id) } } ?? Planner.exercises(store.data, f, place)
+        let doses = store.doses(list)
         return VStack(alignment: .leading, spacing: 0) {
             Text(f.title).font(.title2.weight(.semibold))
             HStack {
@@ -128,13 +130,14 @@ struct TrainingView: View {
                 }
             }
             .padding(.top, 4)
-            if !plan.done { today(doses, list).padding(.top, 14) }
+            // In der leichten Woche bestimmt die Woche, das steht schon darüber
+            if !plan.done, !store.phase.light || store.form.sick { today(doses, list).padding(.top, 14) }
             if plan.kind == .both, !plan.done {
                 Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             VStack(spacing: 0) {
                 ForEach(Array(zip(list, doses)), id: \.0.id) { e, d in
-                    Button { detail = e } label: { row(e, plan.done ? nil : d, start) }.buttonStyle(RowButton())
+                    Button { detail = e } label: { row(e, d, made?.logs.first { $0.id == e.id }) }.buttonStyle(RowButton())
                     if e != list.last { Hairline(inset: 76) }
                 }
             }
@@ -144,18 +147,18 @@ struct TrainingView: View {
         }
     }
 
-    /// Was die Tagesform heute ändert
+    /// Nur das, was die Tagesform selbst ändert. Was die Woche bringt, steht darüber.
     private func today(_ doses: [Dose], _ list: [Exercise]) -> some View {
-        let f = store.form, more = zip(doses, list).contains { $0.sets > $1.sets }
-        let light = doses.contains(where: \.light)
+        let f = store.form, up = f.form == .strong && !f.sick
+        let icon = f.sick ? "bed.double.fill" : up ? "arrow.up.right" : f.form == .easy ? "arrow.down.right" : "equal"
         return Button { form = true } label: {
             HStack(spacing: 14) {
-                Image(systemName: f.sick ? "bed.double.fill" : light ? "arrow.down.right" : more ? "arrow.up.right" : "equal")
-                    .font(.system(size: 15, weight: .bold)).foregroundStyle(more ? Color.black : .white)
-                    .frame(width: 38, height: 38).background(more ? Ink.gain : Ink.fill, in: .circle)
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(up ? Color.black : .white)
+                    .frame(width: 38, height: 38).background(up ? Ink.gain : Ink.fill, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(f.sick ? f.title : "Tagesform: \(f.form.label)").font(.subheadline.weight(.semibold))
-                    Text(Dosing.summary(doses, list)).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(effect(doses, list)).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -166,13 +169,27 @@ struct TrainingView: View {
         .accessibilityHint("Tagesform ändern")
     }
 
-    private func row(_ e: Exercise, _ d: Dose?, _ done: Session?) -> some View {
+    private func effect(_ doses: [Dose], _ list: [Exercise]) -> String {
+        let f = store.form
+        if f.sick { return "Ruh dich aus. Wenn du trotzdem trainierst, wird es überall ein Satz weniger." }
+        switch f.form {
+        case .easy: return "Überall ein Satz weniger und etwas leichter."
+        case .normal: return "Genau nach Plan."
+        case .strong:
+            let plain = Dosing.doses(store.data, list, form: .normal, phase: store.phase)
+            let extra = zip(doses, plain).contains { $0.sets > $1.sets }, open = doses.contains(where: \.open)
+            let plus = "Bei + im letzten Satz so viele, wie sauber gehen."
+            if extra { return open ? "Ein Satz extra bei der ersten Übung. " + plus : "Ein Satz extra bei der ersten Übung." }
+            return open ? plus : "Du bist fit, aber die Schulter braucht noch Ruhe. Deshalb nach Plan."
+        }
+    }
+
+    private func row(_ e: Exercise, _ d: Dose, _ done: ExerciseLog?) -> some View {
         let s = store.data.state(e.id)
-        let load = d?.load ?? s.load
-        let made = done?.logs.first { $0.id == e.id }.map(\.sets.count)
-        let sets = d?.sets ?? made ?? e.sets
-        let under = e.kind == .weight ? Progression.loadText(e, load) : s.level > 0 ? e.levels[s.level] : e.note
-        let more = d.map { $0.sets > e.sets } ?? false
+        let load = done?.sets.last?.load ?? d.load
+        let level = done?.sets.last?.level ?? s.level
+        let step = level > 0 && e.levels.indices.contains(level) ? e.levels[level] : e.note
+        let under = e.kind == .weight ? Progression.loadText(e, load) : step
         return HStack(spacing: 16) {
             FigureView(id: e.id, weight: 4, cropped: true).frame(width: 60, height: 56)
             VStack(alignment: .leading, spacing: 1) {
@@ -180,15 +197,26 @@ struct TrainingView: View {
                 if !under.isEmpty { Text(under).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8) }
             }
             Spacer(minLength: 8)
-            HStack(spacing: 0) {
-                Text("\(sets)").foregroundStyle(more ? Ink.gain : .white).contentTransition(.numericText())
-                Text(" × \(s.target)\(d?.open == true ? "+" : "")\(e.kind == .hold ? " s" : "")")
+            if let done {
+                Text(reps(done, e)).font(.tall(27)).lineLimit(1).minimumScaleFactor(0.6)
+            } else {
+                HStack(spacing: 0) {
+                    Text("\(d.sets)").foregroundStyle(d.sets > e.sets ? Ink.gain : .white).contentTransition(.numericText())
+                    Text(" × \(s.target)\(d.open ? "+" : "")\(e.kind == .hold ? " s" : "")")
+                }
+                .font(.tall(29))
             }
-            .font(.tall(29))
         }
         .frame(minHeight: 76)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Zeigt, wie die Übung geht")
+    }
+
+    /// "4 × 8", oder jeder Satz einzeln, wenn sie verschieden waren
+    private func reps(_ l: ExerciseLog, _ e: Exercise) -> String {
+        let r = l.sets.map(\.reps), unit = e.kind == .hold ? " s" : ""
+        if let a = r.first, r.allSatisfy({ $0 == a }) { return "\(r.count) × \(a)\(unit)" }
+        return r.map { "\($0)" }.joined(separator: " ") + unit
     }
 
     private var off: some View {
