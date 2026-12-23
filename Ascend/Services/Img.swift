@@ -78,16 +78,24 @@ enum Img {
         return Mask(w: width, h: height, px: out)
     }
 
-    /// Maske direkt aus einem Graustufenpuffer von Vision
-    static func mask(_ buffer: CVPixelBuffer) -> Mask? {
+    /// Maske aus einem Graustufenpuffer von Vision, auf die gewünschte Größe gebracht.
+    /// Vision liefert ein festes Seitenverhältnis. Ohne das Umrechnen wären alle Breiten verzerrt.
+    static func mask(_ buffer: CVPixelBuffer, width: Int, height: Int) -> Mask? {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        guard let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self), width > 1, height > 1 else { return nil }
         let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer), row = CVPixelBufferGetBytesPerRow(buffer)
-        var out = [UInt8](repeating: 0, count: w * h)
-        out.withUnsafeMutableBytes { dst in
-            for y in 0..<h { memcpy(dst.baseAddress! + y * w, base + y * row, w) }
+        var out = [UInt8](repeating: 0, count: width * height)
+        let fx = Double(w) / Double(width), fy = Double(h) / Double(height)
+        for y in 0..<height {
+            let sy = min(Double(h - 1), max(0, (Double(y) + 0.5) * fy - 0.5)), y0 = Int(sy), y1 = min(h - 1, y0 + 1), ty = sy - Double(y0)
+            for x in 0..<width {
+                let sx = min(Double(w - 1), max(0, (Double(x) + 0.5) * fx - 0.5)), x0 = Int(sx), x1 = min(w - 1, x0 + 1), tx = sx - Double(x0)
+                let a = Double(base[y0 * row + x0]) * (1 - tx) + Double(base[y0 * row + x1]) * tx
+                let b = Double(base[y1 * row + x0]) * (1 - tx) + Double(base[y1 * row + x1]) * tx
+                out[y * width + x] = UInt8(min(255, a * (1 - ty) + b * ty))
+            }
         }
-        return Mask(w: w, h: h, px: out)
+        return Mask(w: width, h: height, px: out)
     }
 }

@@ -42,6 +42,8 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts["20"].waitForExistence(timeout: 3), "Gewicht lässt sich ändern")
         tap("Weiter")
         tap("Weiter")
+        // Face ID aus, sonst fragt der Simulator beim Neustart nach dem Code
+        app.switches.element(boundBy: 0).coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap()
         tap("Fertig")
 
         // Home

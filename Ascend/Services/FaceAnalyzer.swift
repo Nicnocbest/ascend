@@ -63,8 +63,8 @@ enum FaceAnalyzer {
         m.skin = FaceMeasure.skin(px)
         if let hair {
             // Die Haarmaske der Kamera ist kleiner als das Foto
-            let f = CGFloat(image.width) / CGFloat(hair.width)
-            if let h = Img.draw(hair, width: W, height: H, CGAffineTransform(scaleX: f, y: f).concatenating(small)), let mask = Img.mask(h, width: W, height: H) {
+            let f = CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(hair.width), y: CGFloat(image.height) / CGFloat(hair.height))
+            if let h = Img.draw(hair, width: W, height: H, f.concatenating(small)), let mask = Img.mask(h, width: W, height: H) {
                 m.hair = FaceMeasure.hair(mask)
             }
         } else if let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
@@ -142,7 +142,9 @@ enum BodyAnalyzer {
         seg.qualityLevel = .accurate
         seg.outputPixelFormat = kCVPixelFormatType_OneComponent8
         try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([pose, seg])
-        guard let o = pose.results?.first, let b = seg.results?.first?.pixelBuffer, let mask = Img.mask(b) else { return nil }
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer), k = min(1, 1600 / Double(max(w, h)))
+        guard let o = pose.results?.first, let b = seg.results?.first?.pixelBuffer,
+              let mask = Img.mask(b, width: Int(Double(w) * k), height: Int(Double(h) * k)) else { return nil }
         let j = joints(o, width: Double(mask.w), height: Double(mask.h))
         let line = BodyMeasure.outline(mask, j, height: height)
         if side { return Frame(metrics: nil, depth: BodyMeasure.side(mask, j, height: height), outline: line) }

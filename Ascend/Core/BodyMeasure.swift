@@ -62,6 +62,16 @@ enum BodyMeasure {
         return nil
     }
 
+    /// Kommt neben dem Rumpf erst eine Lücke und dann ein Arm?
+    private static func armBeside(_ m: Mask, _ y: Int, _ x: Int, _ dir: Int, _ s: Double) -> Bool {
+        var q = x, gap = 0, arm = 0
+        while abs(q - x) < Int(30 * s), q >= 0, q < m.w {
+            if m.on(q, y) { arm += 1; if Double(arm) >= 3 * s { return Double(gap) >= 0.4 * s } } else if arm == 0 { gap += 1 } else { return false }
+            q += dir
+        }
+        return false
+    }
+
     static func front(_ m: Mask, _ j: Joints, height: Double) -> BodyMetrics? {
         guard let s = scale(j, height: height), let sh = j.shoulders, let hip = j.hips else { return nil }
         let unit = s * height // Körpergröße in Pixeln
@@ -80,17 +90,17 @@ enum BodyMeasure {
         }
         if let w = HealthBaseline.median(widths), w > 25, w < 70 { out.shoulders = w }
 
-        // Brust: Rumpf in Achselhöhe, sobald zwischen Arm und Rumpf Luft ist
+        // Brust: Rumpf in Achselhöhe. Zählt nur, wo auf beiden Seiten Luft zwischen Arm und Rumpf ist,
+        // sonst würde der Arm mitgemessen.
         var chest: [Double] = []
-        for f in stride(from: 0.100, through: 0.150, by: 0.004) {
+        for f in stride(from: 0.080, through: 0.180, by: 0.004) where chest.count < 6 {
             let y = sh.y + f * unit
             let t = (y - sh.y) / max(1, hip.y - sh.y)
-            if let r = run(m, y: Int(y), x: sh.x + (hip.x - sh.x) * t) {
-                let w = (r.1 - r.0) / s
-                if w > 18, let full = out.shoulders, w < full * 0.98 { chest.append(w) }
-            }
+            guard let r = run(m, y: Int(y), x: sh.x + (hip.x - sh.x) * t) else { continue }
+            let w = (r.1 - r.0) / s
+            if w > 18, w < 50, armBeside(m, Int(y), Int(r.0) - 1, -1, s), armBeside(m, Int(y), Int(r.1), 1, s) { chest.append(w) }
         }
-        if chest.count >= 4 { out.chest = HealthBaseline.median(chest) }
+        if chest.count >= 3 { out.chest = HealthBaseline.median(chest) }
 
         // Oberarm: quer zur Achse Schulter–Ellbogen
         var arms: [Double] = []
