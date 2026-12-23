@@ -69,9 +69,17 @@ enum Perspective {
         let i = Int(cx), j = Int(cy), a = weights(Float(cx - Double(i))), b = weights(Float(cy - Double(j)))
         func row(_ r: Int) -> Double {
             let k = min(32, max(0, r)) * 13
-            return Double(a.0) * head[k + abs(i - 1)] + Double(a.1) * head[k + i] + Double(a.2) * head[k + min(12, i + 1)] + Double(a.3) * head[k + min(12, i + 2)]
+            var sum: Double = Double(a.0) * head[k + abs(i - 1)]
+            sum += Double(a.1) * head[k + i]
+            sum += Double(a.2) * head[k + min(12, i + 1)]
+            sum += Double(a.3) * head[k + min(12, i + 2)]
+            return sum
         }
-        return (Double(b.0) * row(j - 1) + Double(b.1) * row(j) + Double(b.2) * row(j + 1) + Double(b.3) * row(j + 2)) / 10
+        var sum: Double = Double(b.0) * row(j - 1)
+        sum += Double(b.1) * row(j)
+        sum += Double(b.2) * row(j + 1)
+        sum += Double(b.3) * row(j + 2)
+        return sum / 10
     }
 
     /// Wo ein Punkt des fertigen Bildes im Originalbild liegt. Alles in cm auf Höhe der Augen.
@@ -105,14 +113,22 @@ enum Perspective {
             let i = px / step, j = py / step
             let fx = Float(px % step) / Float(step), fy = Float(py % step) / Float(step)
             let a = j * cols + i, b = a + cols
-            func mix(_ v: [Float]) -> Float { (v[a] * (1 - fx) + v[a + 1] * fx) * (1 - fy) + (v[b] * (1 - fx) + v[b + 1] * fx) * fy }
+            func mix(_ v: [Float]) -> Float {
+                let top: Float = v[a] * (1 - fx) + v[a + 1] * fx
+                let low: Float = v[b] * (1 - fx) + v[b + 1] * fx
+                return top * (1 - fy) + low * fy
+            }
             return (mix(x), mix(y))
         }
     }
 
     @inline(__always) private static func weights(_ t: Float) -> (Float, Float, Float, Float) {
         let t2 = t * t, t3 = t2 * t
-        return (-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2)
+        let a: Float = -0.5 * t3 + t2 - 0.5 * t
+        let b: Float = 1.5 * t3 - 2.5 * t2 + 1
+        let c: Float = -1.5 * t3 + 2 * t2 + 0.5 * t
+        let d: Float = 0.5 * t3 - 0.5 * t2
+        return (a, b, c, d)
     }
 
     /// Entzerrt ein ausgerichtetes Gesicht. Die Augen bleiben, wo sie sind.
@@ -151,7 +167,9 @@ enum Perspective {
         var out = m
         for y in 0..<m.h { for x in 0..<m.w {
             let (sx, sy) = g.at(x, y)
-            out.px[y * m.w + x] = m.px[min(m.h - 1, max(0, Int(sy.rounded()))) * m.w + min(m.w - 1, max(0, Int(sx.rounded())))]
+            let row: Int = min(m.h - 1, max(0, Int(sy.rounded())))
+            let col: Int = min(m.w - 1, max(0, Int(sx.rounded())))
+            out.px[y * m.w + x] = m.px[row * m.w + col]
         } }
         return out
     }
@@ -160,10 +178,19 @@ enum Perspective {
     static func half(_ img: PixelImage) -> PixelImage {
         let w = img.w / 2, h = img.h / 2
         var out = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<h { for x in 0..<w { for c in 0..<3 {
-            let a = (2 * y * img.w + 2 * x) * 4 + c, b = a + img.w * 4
-            out[(y * w + x) * 4 + c] = UInt8((Int(img.px[a]) + Int(img.px[a + 4]) + Int(img.px[b]) + Int(img.px[b + 4]) + 2) / 4)
-        } } }
+        for y in 0..<h { for x in 0..<w {
+            let to: Int = (y * w + x) * 4
+            let up: Int = (2 * y * img.w + 2 * x) * 4
+            let down: Int = up + img.w * 4
+            for c in 0..<3 {
+                var sum: Int = 2
+                sum += Int(img.px[up + c])
+                sum += Int(img.px[up + 4 + c])
+                sum += Int(img.px[down + c])
+                sum += Int(img.px[down + 4 + c])
+                out[to + c] = UInt8(sum / 4)
+            }
+        } }
         return PixelImage(w: w, h: h, px: out)
     }
 }
