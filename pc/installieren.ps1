@@ -1,11 +1,15 @@
 ﻿# Spielt Ascend auf das angeschlossene iPhone. Läuft mit Windows PowerShell 5.1.
 # Anmeldung und Signieren macht plumesign (github.com/bitxeno/PlumeImpactor), das Passwort geht nur an Apple.
-param([switch]$Probe)
+# -Still: läuft ohne Fragen, für das automatische Verlängern
+param([switch]$Probe, [switch]$Still)
 $ErrorActionPreference = 'Stop'
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$me = $MyInvocation.MyCommand.Path
+$here = Split-Path -Parent $me
 $tool = Join-Path $here 'plumesign.exe'
 $ipa = Join-Path $here 'Ascend.ipa'
-$log = Join-Path $here 'Protokoll.txt'
+$log = Join-Path $here $(if ($Still) { 'Protokoll automatisch.txt' } else { 'Protokoll.txt' })
+$stamp = Join-Path $here 'Zuletzt.txt'
+$task = 'Ascend verlaengern'
 $base = $env:LOCALAPPDATA
 if (-not $base) { $base = $here }
 # Eigener Ordner für die Anmeldung, getrennt von anderen Programmen
@@ -16,7 +20,7 @@ $accounts = Join-Path (Join-Path $env:APPDATA 'PlumeImpactor') 'accounts.json'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText($log, "Ascend installieren, $(Get-Date -Format 'dd.MM.yyyy HH:mm')`r`n", $utf8)
 
-function Say([string]$t, [string]$c = 'Gray') { Write-Host "  $t" -ForegroundColor $c }
+function Say([string]$t, [string]$c = 'Gray') { if ($Still) { Note $t } else { Write-Host "  $t" -ForegroundColor $c } }
 function Note([string]$t) { [IO.File]::AppendAllText($log, "$t`r`n", $utf8) }
 
 function Start-Tool([string]$arguments) {
@@ -57,13 +61,19 @@ function Read-Tool($p, [scriptblock]$each) {
     return New-Object PSObject -Property @{ Ok = ($p.ExitCode -eq 0); Lines = @($lines); Out = $rest }
 }
 
+function Get-Phone {
+    $r = Read-Tool (Start-Tool 'device-id') $null
+    $found = @($r.Out -split "`r?`n" | Where-Object { $_ -match '^[0-9A-Fa-f-]{20,}' })
+    $usb = @($found | Where-Object { $_ -match 'USB' })
+    if ($usb.Count) { return ($usb[0] -split ' ')[0] }
+    if ($found.Count) { return ($found[0] -split ' ')[0] }
+    return $null
+}
+
 function Find-Phone {
     while ($true) {
-        $r = Read-Tool (Start-Tool 'device-id') $null
-        $found = @($r.Out -split "`r?`n" | Where-Object { $_ -match '^[0-9A-Fa-f-]{20,}' })
-        $usb = @($found | Where-Object { $_ -match 'USB' })
-        if ($usb.Count) { return ($usb[0] -split ' ')[0] }
-        if ($found.Count) { return ($found[0] -split ' ')[0] }
+        $id = Get-Phone
+        if ($id) { return $id }
         Say 'Ich finde dein iPhone nicht. Steck das Kabel ein und entsperr das iPhone.' 'Yellow'
         Say 'Fragt es, ob du dem Computer vertraust, tipp auf "Vertrauen".'
         if ($Probe) { return $null }
@@ -98,14 +108,13 @@ function Connect-Apple {
 }
 
 function Install-Ascend([string]$phone, [string]$more) {
-    Write-Host ''
     Say 'Bereite Ascend vor. Lass das iPhone am Kabel und entsperrt.' 'White'
     $p = Start-Tool ("sign --package `"$ipa`" --apple-id --register-and-install --udid $phone $more").Trim()
     $r = Read-Tool $p {
         param($q, $l)
-        if ($l -match 'Installation progress: (\d+)') { Write-Host -NoNewline ("`r  Installiere ... {0} %   " -f $Matches[1]) -ForegroundColor Gray }
+        if (-not $Still -and $l -match 'Installation progress: (\d+)') { Write-Host -NoNewline ("`r  Installiere ... {0} %   " -f $Matches[1]) -ForegroundColor Gray }
     }
-    Write-Host ''
+    if (-not $Still) { Write-Host '' }
     return $r
 }
 
@@ -132,6 +141,72 @@ function Select-Certificate($lines) {
     return $null
 }
 
+function Test-Login { return (Test-Path $accounts) -and ((Get-Content -Raw $accounts) -match 'xcode_gs_token') }
+
+# Tage seit dem letzten Aufspielen
+function Get-Age {
+    if (-not (Test-Path $stamp)) { return 99 }
+    $t = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact(([IO.File]::ReadAllText($stamp)).Trim(), 's', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$t)) { return 99 }
+    return ((Get-Date) - $t).TotalDays
+}
+
+function Set-Stamp { [IO.File]::WriteAllText($stamp, (Get-Date).ToString('s'), $utf8) }
+
+# Läuft im Hintergrund: verlängert, sobald das iPhone da ist und die letzten drei Tage nichts war
+function Update-Quiet {
+    $age = Get-Age
+    if ($age -lt 3) { Note 'Noch frisch, nichts zu tun'; return }
+    if (-not (Test-Login)) { Note 'Keine Anmeldung gespeichert'; return }
+    $phone = Get-Phone
+    if (-not $phone) {
+        Note 'iPhone nicht verbunden'
+        if ($age -ge 6 -and $age -lt 8) { Show-Hint 'Ascend läuft bald ab. Steck dein iPhone kurz an den PC, dann wird es verlängert.' }
+        return
+    }
+    $r = Install-Ascend $phone ''
+    $all = $r.Lines -join "`n"
+    if ($r.Ok -and $all -match 'Installation complete') { Set-Stamp; Note 'FERTIG'; return }
+    Note 'ABGEBROCHEN'
+    if ($age -ge 5) { Show-Hint 'Ascend ließ sich nicht verlängern. Mach einen Doppelklick auf "Ascend installieren".' }
+}
+
+function Show-Hint([string]$t) {
+    Note "Hinweis: $t"
+    if ($Probe) { return }
+    try { [void](New-Object -ComObject WScript.Shell).Popup($t, 600, 'Ascend', 64) } catch { Note "Hinweis ging nicht: $($_.Exception.Message)" }
+}
+
+function Test-Renew { return [bool](Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) }
+
+# Eine Aufgabe in Windows, die dreimal am Tag nachsieht. Braucht keine Administratorrechte.
+function Set-Renew([bool]$on) {
+    if (-not $on) { Unregister-ScheduledTask -TaskName $task -Confirm:$false; return }
+    $do = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$me`" -Still"
+    $when = @('16:00', '19:00', '21:30' | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ })
+    $how = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
+    [void](Register-ScheduledTask -TaskName $task -Action $do -Trigger $when -Settings $how -Description 'Verlängert Ascend auf dem iPhone, bevor es nach 7 Tagen abläuft.' -Force)
+}
+
+function Ask-Renew {
+    try {
+        if (Test-Renew) {
+            Say 'Dein PC verlängert Ascend von selbst, wenn das iPhone am Kabel hängt.' 'White'
+            if ((Read-Host '  Enter schließt das Fenster. Mit "aus" schaltest du das Verlängern ab').Trim() -eq 'aus') { Set-Renew $false; Note 'Automatik aus' }
+            return
+        }
+        Say 'Ascend läuft mit deiner kostenlosen Apple-ID immer nur 7 Tage.' 'White'
+        Say 'Dein PC kann es selbst verlängern, sobald das iPhone am Kabel hängt.'
+        $a = (Read-Host '  Soll er das machen? (j oder n)').Trim().ToLower()
+        if ($a -match '^(j|y)') { Set-Renew $true; Note 'Automatik an'; Say 'Eingerichtet. Du musst nichts mehr tun.' 'Green' }
+        else { Note 'Automatik nein'; Say ("Dann bis spätestens {0} hier wieder doppelklicken." -f (Get-Date).AddDays(6).ToString('dd.MM.')) }
+    } catch {
+        Note "Automatik ging nicht: $($_.Exception.Message)"
+        Say ("Das ging nicht. Bis spätestens {0} hier wieder doppelklicken." -f (Get-Date).AddDays(6).ToString('dd.MM.')) 'Yellow'
+    }
+    [void](Read-Host '  Enter schließt das Fenster')
+}
+
 function Main {
     Write-Host ''
     Say 'Ascend auf dein iPhone spielen' 'White'
@@ -139,7 +214,7 @@ function Main {
     $phone = Find-Phone
     if (-not $phone) { return $false }
     Say 'iPhone gefunden.' 'Green'
-    $known = (Test-Path $accounts) -and ((Get-Content -Raw $accounts) -match 'xcode_gs_token')
+    $known = Test-Login
     if (-not $known) { for ($i = 0; $i -lt 3; $i++) { if (Connect-Apple) { $known = $true; break } } }
     if (-not $known) { return $false }
     $more = ''
@@ -165,16 +240,23 @@ function Main {
     return $false
 }
 
+if ($Still) {
+    try { Update-Quiet } catch { Note "FEHLER $($_.Exception.Message)" }
+    exit
+}
+
 $ok = $false
 try { $ok = Main } catch { Note "FEHLER $($_.Exception.Message)"; Say "Fehler: $($_.Exception.Message)" 'Yellow' }
 Write-Host ''
 if ($ok) {
+    Set-Stamp
     Note 'FERTIG'
     Say 'Fertig! Ascend ist auf deinem iPhone.' 'Green'
-    Say ("Spätestens am {0} hier wieder doppelklicken, sonst läuft die App ab." -f (Get-Date).AddDays(6).ToString('dd.MM.'))
+    Write-Host ''
+    if (-not $Probe -or $env:PROBE_ASK) { Ask-Renew }
 } else {
     Note 'ABGEBROCHEN'
     Say 'Nicht fertig geworden. Schreib Claude, dann schaut er ins Protokoll.' 'Yellow'
+    Write-Host ''
+    if (-not $Probe) { [void](Read-Host '  Enter schließt das Fenster') }
 }
-Write-Host ''
-if (-not $Probe) { [void](Read-Host '  Enter schließt das Fenster') }
