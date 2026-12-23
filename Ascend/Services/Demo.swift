@@ -1,0 +1,120 @@
+import CoreGraphics
+import Foundation
+import UIKit
+
+/// Beispieldaten für die Screenshots im Simulator. Auf dem iPhone immer aus.
+enum Demo {
+    static let isOn: Bool = {
+        #if targetEnvironment(simulator)
+        return ProcessInfo.processInfo.arguments.contains("-demo")
+        #else
+        return false
+        #endif
+    }()
+
+    static func value(_ key: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard isOn, let i = a.firstIndex(of: key), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
+
+    private struct Rng: RandomNumberGenerator {
+        var s: UInt64
+        mutating func next() -> UInt64 {
+            s = s &* 6364136223846793005 &+ 1442695040888963407
+            let x = (s ^ (s >> 33)) &* 0xff51afd7ed558ccd
+            return x ^ (x >> 29)
+        }
+    }
+
+    static func data(today: Day) -> AppData {
+        if value("-fresh") != nil {
+            var d = AppData(startDay: today)
+            d.settings.onboarded = value("-fresh") != "onboarding"
+            return d
+        }
+        var g = Rng(s: 11)
+        func n(_ s: Double) -> Double { (0..<6).reduce(0) { a, _ in a + Double.random(in: -1...1, using: &g) } / 2.45 * s }
+        let start = today - 62
+        var d = AppData(startDay: start)
+        d.goalDay = today + 160
+        d.height = 174
+        d.heightDay = today - 12
+        d.dadDays = [false, false, false, false, true, true, false]
+        d.settings.onboarded = true
+        d.settings.lastCut = today - 34
+        d.settings.modCut = today + 29
+        for i in 0...150 {
+            let sick = value("-sick") != nil && i < 2
+            d.health[(today - i).iso] = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))
+        }
+        d.faces.append(FaceEntry(day: Day(2025, 3, 9), angle: .front, guided: false, file: "demo-0", metrics: FaceMetrics(eyes: 9.4, skin: 2.9)))
+        for i in 0..<62 where i % 9 != 5 {
+            let t = Double(i) / 62
+            let day = start + i
+            if i < 61 || value("-done") != nil {
+                d.faces.append(FaceEntry(day: day, angle: .front, guided: true, file: "demo-\(i + 1)",
+                                         metrics: FaceMetrics(eyes: 9 - 2.2 * t + n(0.5), skin: 2.7 - 0.55 * t + n(0.12), hair: 2.2 + 2.1 * t + n(0.1))))
+                d.checks[day.iso] = DayChecks(creatine: i % 11 != 3)
+            }
+            let p = Planner.plan(d, on: day, today: day)
+            if let f = p.focus, i % 13 != 6, day < today {
+                var logs: [ExerciseLog] = []
+                for e in Planner.exercises(d, f, p.place) {
+                    let s = d.state(e.id)
+                    let ok = Double.random(in: 0..<1, using: &g) < 0.8
+                    let l = ExerciseLog(id: e.id, target: s.target, sets: (0..<e.sets).map { SetLog(reps: ok ? s.target : max(e.lo, s.target - $0), load: s.load, level: s.level) })
+                    logs.append(l)
+                    d.states[e.id] = Progression.next(e, s, l).state
+                }
+                d.sessions.append(Session(day: day, focus: f, place: p.place, minutes: 41, logs: logs))
+            }
+        }
+        for (k, day) in [start + 1, start + 15, start + 29, start + 43, start + 57].enumerated() {
+            let t = Double(k)
+            d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),
+                                      spread: 0.4, front: outline(41.8 + 0.42 * t, 28.6 + 0.25 * t, 8.3 + 0.12 * t), side: []))
+        }
+        return d
+    }
+
+    /// Ein gezeichneter Umriss in cm, nur für die Vorschau
+    static func outline(_ shoulders: Double, _ chest: Double, _ arm: Double) -> [Double] {
+        let s = shoulders / 2, c = chest / 2
+        let right: [(Double, Double)] = [
+            (0, 174), (5, 173), (8.5, 168), (9, 161), (7.5, 154), (6, 150), (6, 147), (10, 144.5), (s - 4, 142.5), (s - 1, 139.5), (s, 134),
+            (s + 1.6, 122), (s + 4, 108), (s + 7, 92), (s + 9, 82), (s + 9.5, 76), (s + 6.5, 75), (s + 4, 84), (s + 4 - arm * 0.62, 96),
+            (s + 1.5 - arm * 0.75, 110), (c + 1.2, 124), (c + 0.4, 129), (c, 120), (c - 2.4, 108), (c - 1.6, 98), (c + 0.8, 90), (c + 1.6, 80),
+            (c, 62), (c - 2.6, 48), (c - 2.2, 38), (c - 5, 16), (c - 5.4, 5), (c - 3, 0), (3.4, 0), (4, 14), (3.2, 40), (2.4, 60), (0.4, 80),
+        ]
+        let left = right.dropFirst().dropLast().reversed().map { (-$0.0, $0.1) }
+        return (right + left).flatMap { [$0.0, $0.1] }
+    }
+
+    /// Gezeichnetes Gesicht statt eines echten Fotos
+    static func portrait(_ file: String) -> UIImage? {
+        guard file.hasPrefix("demo-"), let n = Int(file.dropFirst(5)) else { return nil }
+        let t = Double(n) / 62, size = CGSize(width: 1024, height: 1360)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).image { r in
+            let c = r.cgContext
+            func gray(_ w: Double) -> CGColor { UIColor(white: w, alpha: 1).cgColor }
+            c.setFillColor(gray(n == 0 ? 0.36 : 0.24)); c.fill(CGRect(origin: .zero, size: size))
+            c.setFillColor(gray(0.13)); c.fillEllipse(in: CGRect(x: 92, y: 1080, width: 840, height: 700))
+            c.setFillColor(gray(0.62)); c.fill(CGRect(x: 396, y: 900, width: 232, height: 260))
+            let h = 20 + 150 * t
+            c.setFillColor(gray(0.09)); c.fillEllipse(in: CGRect(x: 190 - h * 0.35, y: 110 - h * 0.25, width: 644 + h * 0.7, height: 640 + h * 1.5))
+            c.setFillColor(gray(0.72)); c.fillEllipse(in: CGRect(x: 232, y: 230, width: 560, height: 800))
+            c.setFillColor(gray(0.09)); c.fillEllipse(in: CGRect(x: 220, y: 150, width: 584, height: 250 + h * 0.4))
+            for x in [352.0, 672.0] {
+                c.setFillColor(gray(0.56 + 0.12 * t)); c.fillEllipse(in: CGRect(x: x - 70, y: 580, width: 140, height: 62))
+                c.setFillColor(gray(0.93)); c.fillEllipse(in: CGRect(x: x - 58, y: 530, width: 116, height: 60))
+                c.setFillColor(gray(0.12)); c.fillEllipse(in: CGRect(x: x - 27, y: 532, width: 54, height: 54))
+                c.fill(CGRect(x: x - 76, y: 470, width: 152, height: 20))
+            }
+            c.setFillColor(gray(0.62)); c.fillEllipse(in: CGRect(x: 468, y: 690, width: 88, height: 60))
+            c.setFillColor(gray(0.46)); c.fillEllipse(in: CGRect(x: 420, y: 840, width: 184, height: 46))
+        }
+    }
+}

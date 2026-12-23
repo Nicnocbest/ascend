@@ -3,15 +3,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency: { group: ipa, cancel-in-progress: true }
 jobs:
-  probe:
+  build:
     runs-on: macos-26
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          xcodebuild -version; swift --version 2>&1 | head -1
-          swiftc -typecheck -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios26.0 Ascend/Core/*.swift 2>&1 | tail -20
-          echo ok > probe.txt
-      - uses: actions/upload-artifact@v4
-        with: { name: probe, path: probe.txt }
+      - name: Prüfen
+        run: |
+          set -o pipefail
+          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          find Ascend -name '*.swift' -print0 | xargs -0 swiftc -typecheck -swift-version 5 -sdk "$SDK" -target arm64-apple-ios26.0-simulator 2>&1 | grep -vE "^\s*$" | tee typecheck.log | grep -E "error:|warning:" | sort -u | head -80 || true
+          ! grep -q "error:" typecheck.log
