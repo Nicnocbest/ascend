@@ -328,7 +328,7 @@ check(a0.ticks == 0 && a0.todayX == 0, "Linie startet unten links")
 let aE = Ascent.shape(sim, today: Day(2027, 5, 1)); check(aE.done.last!.y > 0.25 && aE.done.last!.y < 0.5, "Linie steigt mit Haken: \(aE.done.last!)")
 
 // MARK: Report
-let rp = Report.week(sim, monday: Day(2027, 3, 1), today: Day(2027, 3, 7)); print("  \(rp.lead)"); rp.changed.forEach { print("   +", $0.text) }; rp.next.forEach { print("   >", $0.text) }
+let rp = Report.week(sim, monday: Day(2027, 3, 1), today: Day(2027, 3, 7)); print("  \(rp.lead)"); rp.changed.forEach { g in print("   + \(g.title): \(g.lines.map { "\($0.text) \($0.value)" }.joined(separator: ", "))\(g.more > 0 ? ", und \(g.more) weitere" : "")") }; rp.next.forEach { print("   >", $0.text, $0.note, $0.value) }
 check(!rp.lead.isEmpty, "Report")
 
 // MARK: Körper-Scan an einer gezeichneten Figur mit bekannten Maßen
@@ -382,6 +382,70 @@ check(FaceTrend.change(.hair, from: face(-300, 8, 2, guided: false), faces: fs) 
 // MARK: Speichern und laden
 let enc = JSONEncoder(), dec = JSONDecoder()
 let back = try! dec.decode(AppData.self, from: enc.encode(sim)); check(back == sim, "Speichern und laden")
+
+// MARK: Report im Einzelnen
+do {
+    let wed = Day(2026, 12, 23)
+    // Erster Tag, noch fast nichts da
+    var one = AppData(startDay: wed)
+    let first = Report.week(one, monday: wed.weekStart, today: wed)
+    check(first.lead == "Deine erste Woche läuft." && first.changed.isEmpty && first.sleep == nil && first.pulse == nil, "Report am ersten Tag: \(first.lead)")
+    check(first.ahead.count == 7 && first.ahead[0].day == wed + 1, "Die nächsten sieben Tage")
+    check(first.next.map(\.value) == ["heute"], "Am ersten Tag steht der Körper-Scan an: \(first.next)")
+    let start = Report.load(one, shown: wed, today: wed)
+    print("  Sätze ab dem ersten Tag: \(start.map { $0.planned })")
+    check(start.count == 7 && start[0].done == 0 && start[0].planned > 30, "Erste Woche hat schon einen Plan: \(start[0])")
+    check(start[1].planned > 60 && start[2].planned > start[1].planned && start[3].planned > start[2].planned && start[4].light && start[4].planned < start[1].planned, "Die Wellen sieht man schon")
+    // Ein Training geschafft
+    one.sessions.append(Session(day: wed, focus: .push, place: .home, minutes: 40, logs: Planner.exercises(one, .push, .home).map { e in ExerciseLog(id: e.id, target: e.start, sets: (0..<e.sets).map { _ in SetLog(reps: e.start, load: e.load, level: 0) }) }))
+    let two = Report.load(one, shown: wed, today: wed)
+    check(two[0].done == 19 && two[0].planned == start[0].planned, "Geschafft und geplant ergeben zusammen den Plan: \(two[0])")
+    check(Report.week(one, monday: wed.weekStart, today: wed).lead == "1 von 3 Trainings geschafft.", "Die erste Woche zählt ab dem Start: \(Report.week(one, monday: wed.weekStart, today: wed).lead)")
+    // Vergangene Wochen zeigen nur, was war
+    let old = Report.load(sim, shown: Day(2027, 3, 7), today: Day(2027, 5, 5))
+    check(old.count == 7 && old.last!.monday == Day(2027, 3, 1) && old.allSatisfy { $0.done == $0.planned }, "Vergangene Wochen")
+    let mid = Report.load(sim, shown: Day(2027, 3, 3), today: Day(2027, 3, 3))
+    check(mid.count == 7 && mid.filter { $0.monday > Day(2027, 3, 3) }.count == 2, "Zwei Wochen voraus")
+    // Die drei besten Übungen, der Rest als Zahl
+    if let g = rp.changed.first(where: { $0.title.hasPrefix("Stärker") }) {
+        check(g.lines.count <= 3 && g.lines.allSatisfy { $0.tone == .better && $0.value.hasPrefix("+") }, "Höchstens drei Übungen: \(g.lines.count)")
+    }
+    // Schlaf gegen die Wochen davor
+    var z = AppData(startDay: wed - 60)
+    for i in 0..<45 { z.health[(wed - i).iso] = HealthDay(sleep: i <= wed.weekday ? 8.5 : 7.5, restingHR: i <= wed.weekday ? 55 : 58) }
+    let n = Report.week(z, monday: wed.weekStart, today: wed)
+    check(n.sleep?.value == "8:30" && n.sleep?.note == "im Schnitt, 1:00 Stunden mehr als sonst" && n.sleep?.tone == .better, "Mehr Schlaf: \(String(describing: n.sleep))")
+    check(n.pulse?.value == "55" && n.pulse?.tone == .better, "Ruhigerer Puls: \(String(describing: n.pulse))")
+    // Nur eine Nacht bekannt
+    var y = AppData(startDay: wed); y.health[wed.iso] = HealthDay(sleep: 8, restingHR: 60)
+    let solo = Report.week(y, monday: wed.weekStart, today: wed)
+    check(solo.sleep?.note == "im Schnitt pro Nacht" && solo.pulse?.note == "am Mittwoch", "Eine einzelne Nacht: \(String(describing: solo.pulse))")
+}
+
+// MARK: Ablauf der Installation
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    func at(_ d: Int, _ h: Int, _ m: Int = 0, month: Int = 12) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: d, hour: h, minute: m))! }
+    let list = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0"><dict><key>Name</key><string>iOS Team Provisioning Profile: de.nicnocc.ascend</string><key>CreationDate</key><date>2026-12-23T21:17:05Z</date><key>ExpirationDate</key><date>2026-12-30T21:17:05Z</date><key>TimeToLive</key><integer>7</integer></dict></plist>
+    """
+    // So sieht die Datei aus: lesbare Liste mitten in der Signatur
+    var file = Data([0x30, 0x82, 0x1f, 0xa3, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02, 0xa0, 0xff, 0x00])
+    file.append(Data(list.utf8)); file.append(Data([0xa0, 0x82, 0x0d, 0x3f, 0x30, 0x82, 0x00, 0xff, 0x3c, 0x2f]))
+    let end = Expiry.date(in: file)
+    check(end == at(30, 22, 17).addingTimeInterval(5), "Ablaufdatum gelesen: \(String(describing: end))")
+    check(Expiry.date(in: file.dropFirst(4)) == end, "Auch wenn die Daten nicht bei null anfangen")
+    check(Expiry.date(in: Data()) == nil && Expiry.date(in: Data("<?xml kaputt".utf8)) == nil && Expiry.date(in: Data("<?xml ?><plist></plist>".utf8)) == nil, "Kaputte Dateien geben nichts")
+    if let end {
+        check(Expiry.reminder(for: end, now: at(23, 23), calendar: cal) == at(29, 17), "Einen Tag vorher um 17 Uhr")
+        check(Expiry.reminder(for: end, now: at(29, 17, 1), calendar: cal) == nil, "Danach keine Mitteilung mehr")
+        check(Expiry.text(end, now: at(23, 23), calendar: cal) == "Läuft bis 30. Dezember" && !Expiry.soon(end, now: at(28, 23), calendar: cal), "Text am Anfang")
+        check(Expiry.text(end, now: at(29, 0, 5), calendar: cal) == "Läuft morgen ab" && Expiry.soon(end, now: at(29, 0, 5), calendar: cal), "Text am Tag davor")
+        check(Expiry.text(end, now: at(30, 8), calendar: cal) == "Läuft heute ab", "Text am letzten Tag")
+    }
+}
 
 print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
 exit(failed == 0 ? 0 : 1)
