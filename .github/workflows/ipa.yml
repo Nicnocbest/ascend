@@ -6,6 +6,7 @@ on:
 concurrency: { group: ipa, cancel-in-progress: true }
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[only]') }}
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -32,15 +33,14 @@ jobs:
         if: always()
         with: { name: shots, path: shots, if-no-files-found: ignore }
   vision:
-    if: contains(github.event.head_commit.message, '[test]')
+    if: contains(github.event.head_commit.message, '[messung]')
     runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Messung
         run: |
-          mkdir -p out && cd ci/vision && curl -sfLO https://storage.googleapis.com/mediapipe-assets/pose.jpg || echo "pose.jpg nicht geladen"; cd ../..
-          swiftc -O -parse-as-library -o /dev/null /dev/null 2>/dev/null || true
+          mkdir -p out && curl -sfL -o ci/vision/stehend.jpg https://storage.googleapis.com/mediapipe-assets/male_full_height_hands.jpg
           swiftc -O -swift-version 5 -target arm64-apple-macos26.0 -o vis Ascend/Core/*.swift Ascend/Services/Img.swift Ascend/Services/FaceAnalyzer.swift ci/vision/main.swift 2>&1 | grep -E "error" | head -20
           sips -Z 2000 ci/vision/portrait.png --out big.png >/dev/null
           ./vis big.png $(ls ci/vision/*.jpg 2>/dev/null)
@@ -54,10 +54,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Durchtippen
         run: |
+          R=0
           DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
-          xcodebuild test -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult CODE_SIGNING_ALLOWED=NO > flow.log 2>&1; R=$?
-          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" flow.log | sort -u | head -40
-          mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1
+          xcodebuild test -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || R=$?
+          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" flow.log | sort -u | head -40 || true
+          mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1 || true
           exit $R
       - uses: actions/upload-artifact@v4
         if: always()
