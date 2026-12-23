@@ -1,0 +1,21 @@
+#!/bin/bash
+# Startet die App im Simulator mit Beispieldaten und fotografiert die Screens.
+set -u
+APP="$1"; OUT="$2"; ID=de.nicnocc.ascend
+mkdir -p "$OUT"
+DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
+xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+xcrun simctl ui "$DEV" appearance dark
+xcrun simctl status_bar "$DEV" override --time 7:02 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+xcrun simctl install "$DEV" "$APP"
+shot() { # Name, Wartezeit, Argumente
+  local name="$1" wait="$2"; shift 2
+  xcrun simctl launch --terminate-running-process "$DEV" $ID -demo -AppleLanguages "(de)" -AppleLocale de_DE "$@" >/dev/null 2>&1 || echo "Start fehlgeschlagen: $name"
+  sleep "$wait"
+  xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
+}
+shot 00-warm 6 -tab 0
+if [ -n "${SHOTS:-}" ]; then source ci/list.sh; else source ci/list.sh; fi
+# Abstürze einsammeln
+find ~/Library/Logs/DiagnosticReports -name 'Ascend*' -newer "$APP/Info.plist" -exec cp {} "$OUT/" \; 2>/dev/null
+ls "$OUT"

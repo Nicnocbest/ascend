@@ -10,9 +10,24 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Prüfen
+      - name: IPA bauen
         run: |
           set -o pipefail
-          SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-          find Ascend -name '*.swift' -print0 | xargs -0 swiftc -typecheck -swift-version 5 -sdk "$SDK" -target arm64-apple-ios26.0-simulator 2>&1 | grep -vE "^\s*$" | tee typecheck.log | grep -E "error:|warning:" | sort -u | head -80 || true
-          ! grep -q "error:" typecheck.log
+          xcodebuild -project Ascend.xcodeproj -scheme Ascend -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ipa.log 2>&1 || { grep -E "error:|BUILD" ipa.log | sort -u | head -60; exit 1; }
+          grep -E "warning: " ipa.log | grep Ascend/ | sort -u | head -20 || true
+          APP=build/Build/Products/Release-iphoneos/Ascend.app
+          # Berechtigungen in die App schreiben, damit das Sideload-Programm Apple Health mitbeantragen kann
+          codesign --force --sign - --entitlements Config/Ascend.entitlements --generate-entitlement-der "$APP"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q healthkit && echo "Apple Health ist eingetragen"
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -qry Ascend.ipa Payload && ls -la Ascend.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: Ascend-IPA, path: Ascend.ipa }
+      - name: Simulator
+        run: |
+          xcodebuild -project Ascend.xcodeproj -scheme Ascend -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD" sim.log | sort -u | head -60; exit 1; }
+          ./ci/shots.sh build/Build/Products/Debug-iphonesimulator/Ascend.app shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, if-no-files-found: ignore }

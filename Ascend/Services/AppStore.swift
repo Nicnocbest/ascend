@@ -14,7 +14,7 @@ final class AppStore {
 
     @ObservationIgnored private var pending: Task<Void, Never>?
 
-    static let folder: URL = {
+    nonisolated static let folder: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         var url = base.appendingPathComponent("Ascend", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

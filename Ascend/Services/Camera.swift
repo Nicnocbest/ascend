@@ -6,7 +6,7 @@ import UIKit
 import Vision
 
 /// Gemeinsamer Unterbau: Frontkamera, die laufend Bilder zur Prüfung liefert
-class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
