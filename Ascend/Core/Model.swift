@@ -1,13 +1,20 @@
 import Foundation
 
 enum DayKind: String, Codable, CaseIterable {
-    case training, football, rest
+    case training, football, both, rest
     var label: String {
         switch self {
         case .training: return "Training"
         case .football: return "Fußball"
+        case .both: return "Beides"
         case .rest: return "Pause"
         }
+    }
+    var trains: Bool { self == .training || self == .both }
+    var plays: Bool { self == .football || self == .both }
+
+    static func of(trains: Bool, plays: Bool) -> DayKind {
+        trains ? (plays ? .both : .training) : (plays ? .football : .rest)
     }
 }
 
@@ -146,9 +153,10 @@ struct AppData: Codable, Equatable {
     var heightDay: Day? = nil
     /// Montag … Sonntag
     var week: [DayKind] = [.football, .training, .training, .rest, .training, .training, .rest]
-    var dadDays: [Bool] = Array(repeating: false, count: 7)
-    /// Einzelne Tage, an denen es anders ist als sonst
+    /// Wo du an einzelnen Tagen bist. Steht nichts da, bist du zuhause.
     var placeFor: [String: Place] = [:]
+    /// Montag der Woche, für die deine Papa-Tage eingetragen sind
+    var dadWeek: Day? = nil
     var states: [String: ExerciseState] = [:]
     var swaps: [String: String] = [:]
     var sessions: [Session] = []
@@ -167,7 +175,7 @@ struct AppData: Codable, Equatable {
     func key(_ day: Day) -> String { day.iso }
 
     func place(on day: Day) -> Place {
-        placeFor[day.iso] ?? (dadDays[day.weekday] ? .dad : .home)
+        placeFor[day.iso] ?? .home
     }
 
     func state(_ id: String) -> ExerciseState {

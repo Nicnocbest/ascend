@@ -3,7 +3,7 @@ import SwiftUI
 
 struct JourneyView: View {
     @Environment(AppStore.self) private var store
-    @State private var angle: Angle = .front
+    @State private var angle = Demo.value("-angle").flatMap(Angle.init) ?? .front
     /// true: Vergleich mit deinem alten Foto, false: mit dem ersten Foto aus der App
     @State private var fromOld = true
     @State private var importing = false
@@ -85,7 +85,7 @@ struct JourneyView: View {
     private var empty: some View {
         VStack(spacing: 14) {
             Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Ink.soft)
-            Text(shots.isEmpty ? "Wähl dein erstes Foto von 2025" : "Ab dem zweiten Foto siehst du hier den Vergleich").multilineTextAlignment(.center)
+            Text(!shots.isEmpty ? "Ab dem zweiten Foto siehst du hier den Vergleich" : angle == .front ? "Wähl dein erstes Foto von 2025" : "Die Seiten macht die App sonntags. Hast du ein altes Bild, kannst du es hier wählen.").multilineTextAlignment(.center)
             if old == nil { Button("Foto wählen") { importing = true }.buttonStyle(SolidButton()).frame(width: 200) }
         }
         .padding(28)

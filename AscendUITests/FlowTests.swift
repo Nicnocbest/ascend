@@ -34,8 +34,12 @@ final class FlowTests: XCTestCase {
         // Einführung
         tap("Los geht's")
         tap("Weiter")
-        app.buttons["Freitag"].firstMatch.tap() // Fußball auch freitags
-        app.buttons.matching(identifier: "Samstag").element(boundBy: 1).tap() // samstags bei Papa
+        // Reihen: Fußball, Training, Papa
+        app.buttons.matching(identifier: "Freitag").element(boundBy: 0).tap()
+        XCTAssert(app.buttons.matching(identifier: "Freitag").element(boundBy: 0).isSelected, "Freitags Fußball")
+        XCTAssert(app.buttons.matching(identifier: "Freitag").element(boundBy: 1).isSelected, "Freitags trotzdem Training")
+        app.buttons.matching(identifier: "Samstag").element(boundBy: 2).tap()
+        XCTAssert(app.buttons.matching(identifier: "Samstag").element(boundBy: 2).isSelected, "Samstag bei Papa")
         shot("woche")
         tap("Weiter")
         app.buttons.matching(identifier: "Mehr").element(boundBy: 0).tap() // Bankdrücken 20 kg
@@ -116,6 +120,22 @@ final class FlowTests: XCTestCase {
         app.buttons["Fertig"].firstMatch.tap()
         XCTAssert(app.staticTexts["8:00"].waitForExistence(timeout: 4), "Schlaf steht auf Home")
         shot("home2")
+    }
+
+    func testDadDaysEveryWeek() {
+        // Die App fragt einmal pro Woche nach den Papa-Tagen
+        launch(["-demo", "-tab", "0", "-ask", "1"])
+        let ask = app.buttons.containing(.staticText, identifier: "Papa-Tage").firstMatch
+        XCTAssert(ask.waitForExistence(timeout: 6), "Frage erscheint")
+        ask.tap()
+        XCTAssert(app.staticTexts["Nächste Woche"].waitForExistence(timeout: 4))
+        let monday = app.buttons.matching(identifier: "Montag").element(boundBy: 1)
+        let before = monday.isSelected
+        monday.tap()
+        XCTAssertNotEqual(monday.isSelected, before, "Tag lässt sich umstellen")
+        shot("papatage")
+        app.buttons["Fertig"].firstMatch.tap()
+        XCTAssert(ask.waitForNonExistence(timeout: 4), "Frage ist beantwortet")
     }
 
     func testHealthIsBlockedGracefully() {

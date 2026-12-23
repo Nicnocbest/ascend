@@ -26,3 +26,8 @@ shot 25-journey4 4 -tab 2 -y 2000
 shot 26-report2 4 -tab 3 -y 560
 shot 27-training2 4 -tab 1 -y 330
 shot 28-push-end 4 -tab 1 -open push-end
+shot 29-home-both 3 -tab 0 -both 1 -ask 1
+shot 30-training-both 3 -tab 1 -both 1
+shot 31-dad 3 -tab 0 -open dad
+shot 32-day 3 -tab 1 -both 1 -open day
+shot 33-side 3 -fresh 1 -tab 2 -angle left

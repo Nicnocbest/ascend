@@ -13,6 +13,7 @@ struct TrainingView: View {
     @State private var detail: Exercise?
     @State private var running: WorkoutStart?
     @State private var extra = false
+    @State private var dad = false
 
     private var plan: DayPlan { store.plan }
     private var focus: Focus? { plan.focus ?? (extra ? Planner.nextFocus(store.data, before: store.today + 1) : nil) }
@@ -20,7 +21,12 @@ struct TrainingView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenTitle("Training")
+                ScreenTitle(text: "Training") {
+                    Button { dad = true } label: {
+                        Label("Papa-Tage", systemImage: "house.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(Ink.fill, in: .capsule)
+                    }
+                    .buttonStyle(RowButton())
+                }
                 week.padding(.top, 12)
                 if let f = focus { session(f).padding(.top, 24) } else { off.padding(.top, 34) }
             }
@@ -33,10 +39,12 @@ struct TrainingView: View {
         .background(.black)
         .safeAreaInset(edge: .bottom) { start }
         .sheet(item: $editing) { DaySheet(plan: $0).presentationDetents([.medium]) }
+        .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .sheet(item: $detail) { ExerciseView(exercise: $0) }
         .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
         .onAppear {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
+            if Demo.value("-open") == "day" { editing = plan }
             if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" ? .push : .pull, place: .home) }
         }
     }
@@ -62,18 +70,18 @@ struct TrainingView: View {
                 if d.done { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(now ? .black : Ink.gain) }
                 else {
                     switch d.kind {
-                    case .training: Image(systemName: "dumbbell").font(.system(size: 17)).foregroundStyle(ink)
+                    case .training, .both: Image(systemName: "dumbbell").font(.system(size: 17)).foregroundStyle(ink)
                     case .football: Image(systemName: "soccerball").font(.system(size: 18)).foregroundStyle(ink)
                     case .rest: Capsule().fill(now ? .black : Ink.faint).frame(width: 12, height: 2)
                     }
                 }
             }
             .frame(height: 46)
-            Image(systemName: "house.fill").font(.system(size: 9)).foregroundStyle(Ink.soft).opacity(d.place == .dad ? 1 : 0)
+            DayMarks(plan: d)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(d.day.longName), \(d.focus?.title ?? d.kind.label)\(d.place == .dad ? ", bei Papa" : "")\(d.done ? ", geschafft" : "")")
+        .accessibilityLabel("\(d.day.longName), \(d.focus?.title ?? d.kind.label)\(d.kind == .both ? ", auch Fußball" : "")\(d.place == .dad ? ", bei Papa" : "")\(d.done ? ", geschafft" : "")")
         .accessibilityHint("Tag ändern")
     }
 
@@ -97,6 +105,9 @@ struct TrainingView: View {
                 }
             }
             .padding(.top, 4)
+            if plan.kind == .both, !plan.done {
+                Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            }
             VStack(spacing: 0) {
                 ForEach(list) { e in
                     Button { detail = e } label: { row(e) }.buttonStyle(RowButton())
@@ -151,43 +162,39 @@ struct TrainingView: View {
     }
 }
 
-/// Was an diesem Wochentag ansteht
+/// Was an diesem Tag ansteht
 struct DaySheet: View {
     var plan: DayPlan
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let i = plan.day.weekday
-        VStack(alignment: .leading, spacing: 22) {
-            Text(plan.day.longName).font(.title2.weight(.semibold)).padding(.top, 30)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Was steht an?").foregroundStyle(Ink.soft)
-                Picker("Was steht an?", selection: Binding(get: { store.data.week[i] }, set: { v in store.update { $0.week[i] = v } })) {
+        let day = plan.day
+        VStack(alignment: .leading, spacing: 24) {
+            Text("\(day.longName), \(day.dayMonth)").font(.title2.weight(.semibold)).padding(.top, 30)
+            part("Was steht an?", "Gilt jeden \(day.longName).") {
+                Picker("Was steht an?", selection: Binding(get: { store.data.week[day.weekday] }, set: { v in store.update { $0.week[day.weekday] = v } })) {
                     ForEach(DayKind.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                .pickerStyle(.segmented)
             }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Wo bist du?").foregroundStyle(Ink.soft)
-                Picker("Wo bist du?", selection: Binding(get: { store.data.dadDays[i] }, set: { v in
-                    store.update { d in
-                        d.dadDays[i] = v
-                        // Alte Ausnahmen für diesen Wochentag gelten nicht mehr
-                        d.placeFor = d.placeFor.filter { k, _ in Day(iso: k)?.weekday != i }
-                    }
-                })) {
-                    Text("Zuhause").tag(false)
-                    Text("Bei Papa").tag(true)
+            part("Wo bist du?", "Gilt nur für den \(day.dayMonth).") {
+                Picker("Wo bist du?", selection: Binding(get: { store.data.place(on: day) }, set: { v in if v != store.data.place(on: day) { store.toggleDad(day) } })) {
+                    Text("Zuhause").tag(Place.home)
+                    Text("Bei Papa").tag(Place.dad)
                 }
-                .pickerStyle(.segmented)
             }
-            Text("Gilt ab jetzt jeden \(plan.day.longName). Bist du nur heute woanders, änder es direkt beim Training.")
-                .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.bottom, 12)
         }
         .padding(.horizontal, 24)
+    }
+
+    private func part(_ title: String, _ note: String, @ViewBuilder _ picker: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.body.weight(.semibold))
+            picker().pickerStyle(.segmented)
+            Text(note).font(.footnote).foregroundStyle(Ink.soft)
+        }
     }
 }
 

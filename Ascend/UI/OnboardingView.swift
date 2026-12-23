@@ -20,10 +20,10 @@ struct OnboardingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: page == 3 || page == 4 ? 34 : 0) } }
+                .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: (2...4).contains(page) ? 34 : 0) } }
                 .transition(.opacity)
                 Button(page == 0 ? "Los geht's" : page == 5 ? "Fertig" : "Weiter") {
-                    if page == 5 { store.update { $0.settings.onboarded = true; $0.startDay = store.today } } else { withAnimation(.snappy) { page += 1 } }
+                    if page == 5 { store.update { $0.settings.onboarded = true; $0.startDay = store.today; $0.dadWeek = store.today.weekStart } } else { withAnimation(.snappy) { page += 1 } }
                 }
                 .buttonStyle(SolidButton())
                 if page > 0 {
@@ -80,64 +80,9 @@ struct OnboardingView: View {
     }
 
     private var week: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            head("Deine Woche", "Brust und Rücken kommen je zweimal dran, Arme und Bauch sind immer dabei.")
-            days("Wann ist Fußball?", { store.data.week[$0] == .football }) { i in
-                store.update { d in d.week[i] = d.week[i] == .football ? .rest : .football; d.week = Self.fill(d.week) }
-            }
-            days("Wann bist du bei Papa?", { store.data.dadDays[$0] }) { i in store.update { $0.dadDays[i].toggle() } }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("So sieht sie aus").font(.body.weight(.semibold))
-                HStack(spacing: 0) {
-                    ForEach(Planner.days(store.data, from: store.today.weekStart + 7, count: 7, today: store.today.weekStart + 7)) { d in
-                        VStack(spacing: 4) {
-                            Text(d.day.shortName).font(.footnote).foregroundStyle(Ink.soft)
-                            Text(d.focus?.short ?? d.kind.label).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(d.focus == nil ? Ink.soft : .white)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-        }
-    }
-
-    /// Verteilt vier Trainings auf die freien Tage, mit möglichst viel Abstand
-    static func fill(_ w: [DayKind]) -> [DayKind] {
-        let free = w.indices.filter { w[$0] != .football }
-        var out = w
-        for i in free { out[i] = .rest }
-        let best = free.count <= 4 ? free : pick(free)
-        for i in best { out[i] = .training }
-        return out
-    }
-
-    private static func pick(_ free: [Int]) -> [Int] {
-        var best: [Int] = [], score = -1.0
-        for m in 0..<(1 << free.count) where m.nonzeroBitCount == 4 {
-            let c = free.indices.filter { m & (1 << $0) != 0 }.map { free[$0] }
-            // Nie drei Tage am Stück, Sonntag lieber frei
-            var run = 1, longest = 1
-            for k in 1..<4 { run = c[k] == c[k - 1] + 1 ? run + 1 : 1; longest = max(longest, run) }
-            let pairs = Double((c[2] - c[0]) + (c[3] - c[1]))
-            let s = pairs - (longest > 2 ? 10 : 0) - (c.contains(6) ? 1.5 : 0)
-            if s > score { score = s; best = c }
-        }
-        return best
-    }
-
-    private func days(_ t: String, _ on: @escaping (Int) -> Bool, _ tap: @escaping (Int) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(t).font(.body.weight(.semibold))
-            HStack(spacing: 6) {
-                ForEach(0..<7, id: \.self) { i in
-                    Button { tap(i) } label: {
-                        Text(Day.shortNames[i]).font(.subheadline.weight(.semibold)).foregroundStyle(on(i) ? .black : .white)
-                            .frame(maxWidth: .infinity, minHeight: 46).background(on(i) ? Color.white : Ink.fill, in: .rect(cornerRadius: 14))
-                    }
-                    .buttonStyle(RowButton())
-                    .accessibilityLabel(Day.longNames[i]).accessibilityAddTraits(on(i) ? .isSelected : [])
-                }
-            }
+        VStack(alignment: .leading, spacing: 24) {
+            head("Deine Woche", "Brust und Rücken wechseln sich ab, Arme und Bauch sind immer dabei.")
+            ScrollView { WeekEditor().padding(.bottom, 24) }.scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
         }
     }
 

@@ -31,7 +31,7 @@ enum Planner {
                 return DayPlan(day: day, kind: kind, focus: s.focus, place: s.place, done: true)
             }
             if day < today { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
-            guard kind == .training else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
+            guard kind.trains else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
             let f = next
             next = f.other
             return DayPlan(day: day, kind: kind, focus: f, place: place, done: false)
@@ -208,7 +208,7 @@ enum Ascent {
     }
 
     static func planned(_ data: AppData, _ day: Day) -> Int {
-        2 + (data.week[day.weekday] == .training ? 1 : 0)
+        2 + (data.week[day.weekday].trains ? 1 : 0)
     }
 
     static func ticks(_ data: AppData, _ day: Day) -> Int {

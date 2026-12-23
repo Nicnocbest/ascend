@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var camera = false
     @State private var body_ = false
     @State private var settings = false
+    @State private var dad = false
 
     private var today: Day { store.today }
     private var left: Int { max(0, store.data.goalDay - today) }
@@ -42,9 +43,10 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $camera) { FaceCaptureView(angles: sunday ? Angle.allCases.filter { !store.data.hasFace(on: today, $0) }.ifEmpty(Angle.allCases) : [.front]) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .task { await health.refresh(store) }
         .sensoryFeedback(.success, trigger: store.creatineDone) { _, new in new }
-        .onAppear { if Demo.value("-open") == "settings" { settings = true }; if Demo.value("-open") == "face" { camera = true }; if Demo.value("-open") == "body" { body_ = true } }
+        .onAppear { if Demo.value("-open") == "dad" { dad = true }; if Demo.value("-open") == "settings" { settings = true }; if Demo.value("-open") == "face" { camera = true }; if Demo.value("-open") == "body" { body_ = true } }
     }
 
     // MARK: Zahl und Linie
@@ -84,11 +86,16 @@ struct HomeView: View {
         let p = store.plan
         return VStack(spacing: 0) {
             Hairline()
+            // Die Papa-Tage sind jede Woche anders, deshalb einmal pro Woche fragen
+            if store.data.dadWeek != today.weekStart {
+                row("Papa-Tage", "Wann bist du diese Woche dort?", nil) { dad = true }
+                Hairline()
+            }
             row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone) { camera = true }
             Hairline()
             if let f = p.focus {
                 let list = Planner.exercises(store.data, f, p.place)
-                row(f.title, p.done ? "Geschafft" : "\(p.place.label), etwa \(Planner.minutes(list, store.data)) Minuten", p.done, openTraining)
+                row(f.title, p.done ? "Geschafft" : "\(p.place.label), etwa \(Planner.minutes(list, store.data)) Minuten\(p.kind == .both ? ", auch Fußball" : "")", p.done, openTraining)
             } else {
                 row(p.kind == .football ? "Fußball" : "Pause", p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil, openTraining)
             }

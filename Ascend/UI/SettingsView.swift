@@ -22,6 +22,9 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Deine Woche") {
+                        ScrollView { WeekEditor().padding(24) }.scrollIndicators(.hidden).background(.black).navigationTitle("Deine Woche").navigationBarTitleDisplayMode(.inline)
+                    }
                     NavigationLink("Fitbit verbinden") { FitbitView() }
                     Button("Altes Foto von 2025") { oldPhoto = true }.foregroundStyle(.white)
                 }
@@ -88,7 +91,7 @@ struct SettingsView: View {
     }
 }
 
-/// Fitbit über Apple Health. Wenn das gesperrt ist: Kurzbefehl oder von Hand.
+/// Fitbit über Apple Health. Wenn das gesperrt ist: von Hand.
 struct FitbitView: View {
     var embedded = false
     @Environment(AppStore.self) private var store
@@ -119,8 +122,7 @@ struct FitbitView: View {
                 case .empty:
                     Text("Apple Health hat noch keine Werte für Schlaf und Ruhepuls. Prüf Schritt 1 und 2 und gib Ascend in Apple Health unter „Teilen“ alle Leserechte.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
                 case .blocked:
-                    Text("Apple Health ist für diese Installation gesperrt. Das liegt am Programm, mit dem du die App installiert hast. Mit Impactor oder Xcode geht es, oder du nimmst den Kurzbefehl:").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
-                    shortcut.padding(.top, 14)
+                    Text("Apple Health ist für diese Installation noch nicht freigeschaltet. Spiel Ascend am PC mit „Ascend installieren“ neu auf, dann klappt es. Deine Daten bleiben dabei erhalten.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
                 default: EmptyView()
                 }
                 hand.padding(.top, 36)
@@ -133,16 +135,6 @@ struct FitbitView: View {
         .background(.black)
         .navigationTitle("Fitbit")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var shortcut: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            step(1, "Kurzbefehle-App, neuer Kurzbefehl: „Health-Messungen suchen“, Typ Ruheherzfrequenz, letzte 60 Tage.")
-            step(2, "Dahinter „Messwerte übernehmen“ von Ascend: Art Ruhepuls, Werte „Wert“, Beginn „Startdatum“.")
-            step(3, "Das Gleiche für Schlafanalyse: Art Schlaf, Beginn „Startdatum“, Ende „Enddatum“.")
-            step(4, "Unter Automation: Wenn Ascend geöffnet wird, diesen Kurzbefehl sofort ausführen.")
-        }
-        .font(.subheadline)
     }
 
     private var hand: some View {

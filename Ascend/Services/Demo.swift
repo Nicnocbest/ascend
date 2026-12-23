@@ -40,7 +40,9 @@ enum Demo {
         d.goalDay = today + 160
         d.height = 174
         d.heightDay = today - 12
-        d.dadDays = [false, false, false, false, true, true, false]
+        for i in 0..<70 where [4, 5].contains((start + i).weekday) { d.placeFor[(start + i).iso] = .dad }
+        if value("-ask") == nil { d.dadWeek = today.weekStart }
+        if value("-both") != nil { d.week[today.weekday] = .both }
         d.settings.onboarded = true
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29

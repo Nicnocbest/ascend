@@ -24,7 +24,7 @@ enum Report {
         let end = min(monday + 7, today + 1)
         let span = max(0, end - monday)
         let done = data.sessions.filter { $0.day >= monday && $0.day < monday + 7 }.count
-        let want = max(done, data.week.filter { $0 == .training }.count)
+        let want = max(done, data.week.filter(\.trains).count)
         let photos = (0..<span).filter { data.hasFace(on: monday + $0) }.count
         let creatine = (0..<span).filter { data.checks[(monday + $0).iso]?.creatine == true }.count
 

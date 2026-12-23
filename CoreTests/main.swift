@@ -48,12 +48,34 @@ let mon = Day(2026, 12, 28)
 var w = Planner.week(d, containing: mon)
 check(w.map(\.kind) == [.football, .training, .training, .rest, .training, .training, .rest], "Woche")
 check(w.compactMap(\.focus) == [.push, .pull, .push, .pull], "Jeder Bereich zweimal")
-d.dadDays[4] = true
+d.placeFor[(mon + 4).iso] = .dad
 w = Planner.week(d, containing: mon)
 check(w[4].place == .dad && w[4].focus == .push, "Papa-Tag behält Brust")
 check(Planner.exercises(d, .push, .dad).allSatisfy { Library.available($0.id, at: .dad) }, "Bei Papa nur, was da ist")
 d.placeFor[(mon + 4).iso] = .home
 check(Planner.week(d, containing: mon)[4].place == .home, "Einzelner Tag anders")
+d.placeFor[(mon + 5).iso] = .dad
+check(Planner.week(d, containing: mon)[5].place == .dad && Planner.week(d, containing: mon + 7)[5].place == .home, "Papa-Tag gilt nur in dieser Woche")
+d.placeFor = [:]
+// Fußball und Training am selben Tag
+var both = d
+both.week[0] = .both
+let bw = Planner.week(both, containing: mon)
+check(bw[0].kind.trains && bw[0].kind.plays && bw[0].focus == .push, "An Fußballtagen wird auch trainiert")
+check(bw.compactMap(\.focus) == [.push, .pull, .push, .pull, .push], "Reihenfolge bleibt abwechselnd")
+check(Ascent.planned(both, mon) == 3 && Ascent.planned(d, mon) == 2, "Beides zählt als Trainingstag")
+for t in [true, false] { for p in [true, false] { let k = DayKind.of(trains: t, plays: p); check(k.trains == t && k.plays == p, "Tagesart \(t) \(p)") } }
+// Daten aus Version 1.0 laden: alte Papa-Tage stehen noch drin, die neuen Felder fehlen
+do {
+    var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(d)) as! [String: Any]
+    old["dadDays"] = [false, false, true, false, false, false, false]
+    old["dadWeek"] = nil
+    old["week"] = ["football", "training", "training", "rest", "training", "training", "rest"]
+    let back = try JSONDecoder().decode(AppData.self, from: JSONSerialization.data(withJSONObject: old))
+    check(back.week == d.week && back.dadWeek == nil && back.place(on: mon + 2) == .home, "Daten aus 1.0 bleiben lesbar")
+    var neu = d; neu.week[0] = .both; neu.dadWeek = mon
+    check(try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(neu)) == neu, "Neue Felder werden gespeichert")
+} catch { check(false, "Laden: \(error)") }
 // Dienstag ausgefallen: Mittwoch ist trotzdem Brust dran
 let wed = Planner.plan(d, on: mon + 2, today: mon + 2)
 check(wed.focus == .push, "Nachgeholt")

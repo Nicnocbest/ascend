@@ -90,6 +90,10 @@ final class AppStore {
         }
     }
 
+    func toggleDad(_ day: Day) {
+        update { $0.placeFor[day.iso] = $0.place(on: day) == .dad ? nil : .dad }
+    }
+
     var creatineDone: Bool { data.checks[today.iso]?.creatine == true }
 
     func mergeHealth(_ days: [Day: HealthDay]) {

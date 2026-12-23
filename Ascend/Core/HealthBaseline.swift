@@ -84,7 +84,7 @@ enum HealthBaseline {
         var also: [String] = []
         if let b = h.respiration, let br = respirationRange(data, before: day), (b - br.mid) / br.spread >= 2 { also.append("du atmest schneller") }
         if let s = h.sleep, let sr = sleepRange(data, before: day), s < sr.mid - 1 { also.append("du hast weniger geschlafen") }
-        let why = data.week[(day - 1).weekday] == .football ? " Gestern war Fußball, das kann der Grund sein." : ""
+        let why = data.week[(day - 1).weekday].plays ? " Gestern war Fußball, das kann der Grund sein." : ""
         let extra = also.isEmpty ? "" : " Außerdem: \(also.joined(separator: " und "))."
         switch level(data, on: day) {
         case .alert:
