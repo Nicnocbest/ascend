@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// Schwarz, Weiß und eine Farbe. Die Farbe gehört nur dem, was gewachsen ist.
+/// Schwarz, Weiß und erstes Licht. Das Licht gehört nur dem, was gewachsen ist.
 enum Ink {
     static let soft = Color.white.opacity(0.62)
     static let faint = Color.white.opacity(0.34)
     static let line = Color.white.opacity(0.16)
     static let fill = Color.white.opacity(0.11)
     static let gain = Color(red: 254 / 255, green: 195 / 255, blue: 148 / 255)
+    // Der Himmel dahinter, von hell nach dunkel
+    static let glow = Color(red: 250 / 255, green: 160 / 255, blue: 104 / 255)
+    static let ember = Color(red: 226 / 255, green: 104 / 255, blue: 66 / 255)
+    static let dusk = Color(red: 118 / 255, green: 48 / 255, blue: 66 / 255)
+    static let deep = Color(red: 46 / 255, green: 26 / 255, blue: 58 / 255)
 }
 
 extension Font {
@@ -24,11 +29,40 @@ struct SolidButton: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(quiet ? Color.white : Color.black)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(quiet ? Ink.fill : Color.white, in: .capsule)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .modifier(Pill(solid: !quiet))
+            .contentShape(.capsule)
             .opacity(on ? 1 : 0.35)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+/// Weiß für das Wichtige, Glas für den Rest
+struct Pill: ViewModifier {
+    var solid = false
+    func body(content: Content) -> some View {
+        if solid { content.background(.white, in: .capsule) } else { content.glassEffect(.regular.interactive(), in: .capsule) }
+    }
+}
+
+/// Kleiner Knopf aus Glas neben einer Überschrift
+struct GlassLabel: View {
+    var text: String
+    var icon: String
+    var body: some View {
+        Label(text, systemImage: icon).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+            .glassEffect(.regular.interactive(), in: .capsule).contentShape(.capsule)
+    }
+}
+
+/// Runder Knopf aus Glas, nur mit Zeichen
+struct GlassIcon: View {
+    var name: String
+    var size: CGFloat = 17
+    var body: some View {
+        Image(systemName: name).font(.system(size: size, weight: .semibold)).frame(width: 44, height: 44)
+            .glassEffect(.regular.interactive(), in: .circle).contentShape(.circle)
     }
 }
 
@@ -70,10 +104,10 @@ struct Tick: View {
         ZStack {
             Circle().strokeBorder(Color.white.opacity(done ? 0 : 0.38), lineWidth: 1.8)
             Circle().fill(.white).scaleEffect(done ? 1 : 0.2).opacity(done ? 1 : 0)
-            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.black).opacity(done ? 1 : 0)
+            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.black).scaleEffect(done ? 1 : 0.4).opacity(done ? 1 : 0)
         }
-        .frame(width: 30, height: 30)
-        .animation(.snappy(duration: 0.28), value: done)
+        .frame(width: 34, height: 34)
+        .animation(.spring(duration: 0.35, bounce: 0.4), value: done)
         .accessibilityHidden(true)
     }
 }
@@ -151,30 +185,116 @@ struct Section_: View {
 struct Stepper_: View {
     var text: String
     var label: String
-    var size: CGFloat = 96
+    var size: CGFloat = 100
+    var side: HorizontalAlignment = .leading
     var minus: () -> Void
     var plus: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: side, spacing: 10) {
+            VStack(alignment: side, spacing: 0) {
                 Text(text).font(.tall(size)).lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText()).animation(.snappy, value: text)
                 Text(label).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 key("minus", "Weniger", minus)
+                Rectangle().fill(Ink.line).frame(width: 1, height: 20)
                 key("plus", "Mehr", plus)
             }
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
+        .sensoryFeedback(.selection, trigger: text)
     }
 
     private func key(_ icon: String, _ name: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 60, height: 44).background(Ink.fill, in: .capsule)
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 66, height: 48).contentShape(.rect)
         }
         .buttonStyle(RowButton())
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel("\(name), \(label)")
+    }
+}
+
+/// Maßband mit Zeiger
+struct Ruler: View, Animatable {
+    /// 0…1
+    var value: Double
+    var color: Color = .white
+    var ticks = 60
+    var every = 20
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Canvas { c, size in
+            let base = size.height - 5, w = size.width - 4
+            for i in 0...ticks {
+                let t = Double(i) / Double(ticks)
+                let tall = i % every == 0 ? 22.0 : 14.0
+                let x = 2 + w * t
+                let on = t <= value + 0.001
+                let p = Path { p in p.move(to: CGPoint(x: x, y: base - tall)); p.addLine(to: CGPoint(x: x, y: base)) }
+                c.stroke(p, with: .color(.white.opacity(on ? 1 : 0.26)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            }
+            let x = 2 + w * min(1, max(0, value))
+            let hand = Path { p in p.move(to: CGPoint(x: x, y: base - 28)); p.addLine(to: CGPoint(x: x, y: base)) }
+            var lit = c
+            lit.addFilter(.shadow(color: color.opacity(0.9), radius: 7))
+            lit.stroke(hand, with: .color(color), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+        }
+        .frame(height: 40)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Auswahl aus wenigen Möglichkeiten, die weiße Fläche rutscht mit
+struct Segments<T: Hashable>: View {
+    var options: [T]
+    var selected: T?
+    var name: (T) -> String
+    var tap: (T) -> Void
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { v in
+                let on = v == selected
+                Button { tap(v) } label: {
+                    Text(name(v)).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background { if on { Capsule().fill(.white).matchedGeometryEffect(id: "on", in: space) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
+        .animation(.snappy(duration: 0.28), value: selected)
+        .sensoryFeedback(.selection, trigger: selected)
+    }
+}
+
+/// Dunkelt hinter Uhrzeit und Akku ab, sobald etwas darunter durchscrollt
+struct ClockFade: ViewModifier {
+    var height: CGFloat
+    @State private var dark = 0.0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Double.self) { g in
+                let y = Double(g.contentOffset.y + g.contentInsets.top)
+                return (min(1, max(0, (y - 40) / 70)) * 20).rounded() / 20
+            } action: { _, v in dark = v }
+            .overlay(alignment: .top) {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.92), location: 0.72), .init(color: .black.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: height).opacity(dark).allowsHitTesting(false)
+            }
     }
 }

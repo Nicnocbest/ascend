@@ -8,6 +8,7 @@ struct OnboardingView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            if page == 0 { Rising().ignoresSafeArea().transition(.opacity) }
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     switch page {
@@ -46,10 +47,9 @@ struct OnboardingView: View {
     private var hello: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Rising().frame(height: 260)
-            Text("Ascend").font(.tall(120)).padding(.leading, -4).padding(.top, 10)
-            Text("Noch \(max(0, store.data.goalDay - store.today)) Tage bis zum \(store.data.goalDay.full). Jeder Haken hebt die Linie.").font(.title3).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Spacer()
+            Text("Ascend").font(.tall(124)).padding(.leading, -4)
+            Text("Noch \(max(0, store.data.goalDay - store.today)) Tage bis zum \(store.data.goalDay.full). Jeder Haken bringt dich höher.").font(.title3).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 34)
         }
     }
 
@@ -162,21 +162,30 @@ struct OnboardingView: View {
     }
 }
 
-/// Die steigende Linie als Begrüßung
+/// Der ganze Weg bis nach oben als Begrüßung
 private struct Rising: View {
-    @State private var on = false
+    @State private var on = 0.0
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    /// So könnte es aussehen, wenn du oben ankommst
+    private let way: Ascent.Shape = {
+        var line: [(x: Double, y: Double)] = [(0, 0)]
+        var y = 0.0
+        for i in 1...120 {
+            y += (i * 7) % 11 < 8 ? 0.0083 : 0.0032
+            line.append((x: Double(i) / 150, y: min(0.86, y)))
+        }
+        return Ascent.Shape(done: line, todayX: 0.8, share: 1, ticks: 300)
+    }()
+
     var body: some View {
         GeometryReader { g in
-            let p = Path { p in
-                let w = g.size.width, h = g.size.height
-                p.move(to: CGPoint(x: 0, y: h - 4))
-                p.addCurve(to: CGPoint(x: w - 6, y: 8), control1: CGPoint(x: w * 0.5, y: h - 4), control2: CGPoint(x: w * 0.55, y: h * 0.2))
+            VStack(spacing: 0) {
+                DawnView(shape: way, stars: Array(20_800..<20_860), top: 170, reveal: on).frame(height: max(300, g.size.height * 0.62))
+                Spacer(minLength: 0)
             }
-            p.stroke(Color.white.opacity(0.2), lineWidth: 1.5)
-            p.trimmedPath(from: 0, to: on ? 1 : 0).stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            Circle().fill(Ink.gain).frame(width: 14, height: 14).position(x: g.size.width - 6, y: 8).opacity(on ? 1 : 0)
         }
-        .onAppear { withAnimation(.easeInOut(duration: 1.4)) { on = true } }
+        .onAppear { if calm { on = 1 } else { withAnimation(.easeInOut(duration: 2.4)) { on = 1 } } }
         .accessibilityHidden(true)
     }
 }

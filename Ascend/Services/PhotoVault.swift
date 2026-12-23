@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import UIKit
 
 /// Fotos liegen verschlüsselt im App-Ordner und sind nur bei entsperrtem iPhone lesbar.
@@ -34,8 +35,32 @@ enum PhotoVault {
         return i
     }
 
+    private static let small: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 400
+        return c
+    }()
+
+    /// Kleines Vorschaubild für den Filmstreifen
+    static func thumb(_ file: String) async -> UIImage? {
+        if let c = small.object(forKey: file as NSString) { return c }
+        let full = Demo.isOn ? Demo.portrait(file)?.cgImage : nil
+        let path = url(file)
+        let cut = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            if let full { return Img.fit(full, 170) }
+            guard let s = CGImageSourceCreateWithURL(path as CFURL, nil) else { return nil }
+            let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 180] as [CFString: Any]
+            return CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary)
+        }.value
+        guard let cut else { return nil }
+        let i = UIImage(cgImage: cut)
+        small.setObject(i, forKey: file as NSString)
+        return i
+    }
+
     static func delete(_ file: String) {
         cache.removeObject(forKey: file as NSString)
+        small.removeObject(forKey: file as NSString)
         try? FileManager.default.removeItem(at: url(file))
     }
 }

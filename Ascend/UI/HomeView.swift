@@ -3,12 +3,27 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
+    @Environment(\.accessibilityReduceMotion) private var calm
     var openTraining: () -> Void
 
     @State private var camera = false
     @State private var body_ = false
     @State private var settings = false
+    @State private var fitbit = false
     @State private var dad = false
+
+    // Der Berg läuft den Daten kurz hinterher, bis der Funke oben ankommt
+    @State private var shown: Ascent.Shape?
+    @State private var stars: [Int] = []
+    @State private var ticked: Set<Goal> = []
+    @State private var spark: Spark?
+    @State private var reveal = 0.0
+    @State private var flare = 0.0
+    @State private var visible = false
+    @State private var landed = 0
+
+    private enum Goal: String { case face, training, creatine }
+    private struct Spark { var goal: Goal; var key = UUID() }
 
     private var today: Day { store.today }
     private var left: Int { max(0, store.data.goalDay - today) }
@@ -18,51 +33,130 @@ struct HomeView: View {
         sunday ? Angle.allCases.allSatisfy { store.data.hasFace(on: today, $0) } : store.data.hasFace(on: today)
     }
 
+    private var done: Set<Goal> {
+        var s = Set<Goal>()
+        if store.data.hasFace(on: today) { s.insert(.face) }
+        if store.data.session(on: today) != nil { s.insert(.training) }
+        if store.creatineDone { s.insert(.creatine) }
+        return s
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("\(today.longName), \(today.dayMonth)").font(.subheadline).foregroundStyle(Ink.soft)
-                    Spacer()
-                    Button { settings = true } label: {
-                        Image(systemName: "slider.horizontal.3").font(.system(size: 19)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect)
+        GeometryReader { screen in
+            let top = screen.safeAreaInsets.top
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    hero(top)
+                    VStack(alignment: .leading, spacing: 0) {
+                        warning
+                        FormCard { fitbit = true }
+                        tasks.padding(.top, 22)
                     }
-                    .accessibilityLabel("Einstellungen")
+                    .padding(.horizontal, 24)
                 }
-                hero
-                warning
-                tasks.padding(.top, 20)
-                night.padding(.top, 26)
+                .padding(.bottom, 28)
+                .overlayPreferenceValue(Spots.self) { spots in flight(spots) }
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 32)
+            .scrollIndicators(.hidden)
+            .modifier(DemoScroll())
+            .modifier(ClockFade(height: top + 16))
+            .ignoresSafeArea(edges: .top)
         }
-        .scrollIndicators(.hidden)
-        .modifier(TopEdge())
         .background(.black)
         .fullScreenCover(isPresented: $camera) { FaceCaptureView(angles: sunday ? Angle.allCases.filter { !store.data.hasFace(on: today, $0) }.ifEmpty(Angle.allCases) : [.front]) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }
         .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: $fitbit) { NavigationStack { FitbitView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { fitbit = false } } } } }
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .task { await health.refresh(store) }
-        .sensoryFeedback(.success, trigger: store.creatineDone) { _, new in new }
-        .onAppear { if Demo.value("-open") == "dad" { dad = true }; if Demo.value("-open") == "settings" { settings = true }; if Demo.value("-open") == "face" { camera = true }; if Demo.value("-open") == "body" { body_ = true } }
+        .sensoryFeedback(.success, trigger: landed)
+        .onAppear { visible = true; arrive() }
+        .onDisappear { visible = false }
+        .onChange(of: done) { sync() }
+        .onChange(of: camera) { _, open in if !open { Task { try? await Task.sleep(for: .milliseconds(500)); sync() } } }
+        .onChange(of: today) { ticked = done; settle() }
+        .onAppear { demo() }
     }
 
-    // MARK: Zahl und Linie
+    private func demo() {
+        switch Demo.value("-open") {
+        case "dad": dad = true
+        case "settings": settings = true
+        case "face": camera = true
+        case "body": body_ = true
+        default: break
+        }
+    }
 
-    private var hero: some View {
-        let shape = Ascent.shape(store.data, today: today)
+    // MARK: Berg
+
+    private func hero(_ top: CGFloat) -> some View {
+        let shape = shown ?? Ascent.shape(store.data, today: today)
         return ZStack(alignment: .topLeading) {
-            AscentLine(shape: shape).frame(height: 196).frame(maxHeight: .infinity, alignment: .bottom)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(left)").font(.tall(136)).tracking(-1).lineLimit(1).padding(.leading, -4).frame(height: 112)
-                Text(left == 1 ? "Tag bis zum \(store.data.goalDay.dayMonth)" : "Tage bis zum \(store.data.goalDay.dayMonth)").foregroundStyle(Ink.soft)
+            DawnView(shape: shape, stars: stars, top: Double(top) + 84, goal: store.data.goalDay.dayMonth, reveal: reveal, flare: flare)
+                .visualEffect { c, p in
+                    let pull = max(0, p.frame(in: .scrollView).minY)
+                    return c.scaleEffect(1 + pull / 380, anchor: .bottom)
+                }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("\(today.longName), \(today.dayMonth)").font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    Spacer()
+                    Button { settings = true } label: { GlassIcon(name: "slider.horizontal.3", size: 16) }.buttonStyle(.plain).accessibilityLabel("Einstellungen")
+                }
+                .frame(height: 44)
+                Text("\(left)").font(.tall(132)).tracking(-1).lineLimit(1).contentTransition(.numericText(countsDown: true)).padding(.leading, -4).frame(height: 116)
+                    .accessibilityHidden(true)
+                Text(left == 1 ? "Tag" : "Tage").font(.body.weight(.semibold)).padding(.top, 2).accessibilityHidden(true)
+            }
+            .padding(.top, top - 4)
+            .padding(.horizontal, 24)
+        }
+        .frame(height: top + 312)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Noch \(left) Tage bis zum \(store.data.goalDay.dayMonth). \(shape.ticks) Haken und \(stars.count) Sterne gesammelt.")
+    }
+
+    @ViewBuilder private func flight(_ spots: [String: Anchor<CGPoint>]) -> some View {
+        GeometryReader { g in
+            if let s = spark, let a = spots[s.goal.rawValue], let b = spots["dot"] {
+                SparkView(from: g[a], to: g[b]) { spark = nil; land() }.id(s.key)
             }
         }
-        .frame(height: 270)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Noch \(left) Tage bis zum \(store.data.goalDay.dayMonth). \(shape.ticks) Haken gesammelt.")
+        .allowsHitTesting(false)
+    }
+
+    /// Beim ersten Öffnen läuft der Punkt den Weg hoch. Kommst du vom Training zurück, fliegt der Funke.
+    private func arrive() {
+        guard shown != nil else {
+            shown = Ascent.shape(store.data, today: today)
+            stars = Ascent.stars(store.data)
+            ticked = done
+            if calm { reveal = 1 } else { withAnimation(.easeInOut(duration: 1.7)) { reveal = 1 } }
+            return
+        }
+        Task { try? await Task.sleep(for: .milliseconds(350)); sync() }
+    }
+
+    private func sync() {
+        guard visible, !camera, !body_ else { return }
+        let now = done, fresh = now.subtracting(ticked)
+        ticked = now
+        if let g = fresh.first, !calm { spark = Spark(goal: g) } else { settle() }
+    }
+
+    private func land() {
+        landed += 1
+        withAnimation(.easeOut(duration: 0.16)) { flare = 1 }
+        withAnimation(.easeOut(duration: 1.4).delay(0.18)) { flare = 0 }
+        settle()
+    }
+
+    private func settle() {
+        withAnimation(.spring(duration: 0.75, bounce: 0.35)) {
+            shown = Ascent.shape(store.data, today: today)
+            stars = Ascent.stars(store.data)
+        }
     }
 
     // MARK: Heute
@@ -77,25 +171,24 @@ struct HomeView: View {
             .foregroundStyle(r.level == .alert ? Color.black : Color.white)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
-            .background(r.level == .alert ? Color.white : Ink.fill, in: .rect(cornerRadius: 22))
-            .padding(.top, 18)
+            .background(r.level == .alert ? Color.white : Ink.fill, in: .rect(cornerRadius: 24))
+            .padding(.bottom, 20)
         }
     }
 
     private var tasks: some View {
         let p = store.plan
-        return VStack(spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             Hairline()
             // Die Papa-Tage sind jede Woche anders, deshalb einmal pro Woche fragen
             if store.data.dadWeek != today.weekStart {
                 row("Papa-Tage", "Wann bist du diese Woche dort?", nil) { dad = true }
                 Hairline()
             }
-            row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone) { camera = true }
+            row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { camera = true }
             Hairline()
             if let f = p.focus {
-                let list = Planner.exercises(store.data, f, p.place)
-                row(f.title, p.done ? "Geschafft" : "\(p.place.label), etwa \(Planner.minutes(list, store.data)) Minuten\(p.kind == .both ? ", auch Fußball" : "")", p.done, openTraining)
+                row(f.title, p.done ? "Geschafft" : workout(f, p), p.done, .training, openTraining)
             } else {
                 row(p.kind == .football ? "Fußball" : "Pause", p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil, openTraining)
             }
@@ -104,79 +197,52 @@ struct HomeView: View {
                 row("Körper-Scan", "Alle zwei Wochen, dauert zwei Minuten", false) { body_ = true }
                 Hairline()
             }
-            row("Kreatin", "\(Num.de(store.data.settings.creatineGrams)) g", store.creatineDone) { store.toggleCreatine() }
+            row("Kreatin", "\(Num.de(store.data.settings.creatineGrams)) g", store.creatineDone, .creatine) { store.toggleCreatine() }
             Hairline()
+            if Ascent.full(store.data, today) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Image(systemName: "sparkle").foregroundStyle(Ink.gain)
+                    Text("Alles drin. Über deinem Berg leuchtet ein neuer Stern.").fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline).padding(.top, 16).transition(.opacity)
+            }
         }
+        .animation(.snappy, value: Ascent.full(store.data, today))
     }
 
-    private func row(_ title: String, _ detail: String, _ done: Bool?, _ run: @escaping () -> Void) -> some View {
+    /// "Bei Papa, zwei Sätze mehr, etwa 45 Minuten"
+    private func workout(_ f: Focus, _ p: DayPlan) -> String {
+        let list = Planner.exercises(store.data, f, p.place), doses = store.doses(list)
+        var out: [String] = []
+        if p.place == .dad { out.append("bei Papa") }
+        let change = Dosing.short(doses, list)
+        if !change.isEmpty { out.append(change.prefix(1).lowercased() + change.dropFirst()) }
+        out.append("etwa \(Planner.minutes(list, store.data, doses)) Minuten")
+        let t = out.joined(separator: ", ")
+        return t.prefix(1).uppercased() + t.dropFirst()
+    }
+
+    private func row(_ title: String, _ detail: String, _ done: Bool?, _ goal: Goal? = nil, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body.weight(.semibold))
-                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft)
+                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                Spacer()
-                if let done { Tick(done: done) }
+                Spacer(minLength: 12)
+                if let done {
+                    Tick(done: done).anchorPreference(key: Spots.self, value: .center) { a in goal.map { [$0.rawValue: a] } ?? [:] }
+                } else {
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                }
             }
-            .frame(minHeight: 68)
+            .frame(minHeight: 72)
         }
         .buttonStyle(RowButton())
         .accessibilityValue(done.map { $0 ? "Erledigt" : "Offen" } ?? "")
-    }
-
-    // MARK: Nacht
-
-    @ViewBuilder private var night: some View {
-        let r = HealthBaseline.reading(store.data, today: today)
-        let h = store.data.health[today.iso] ?? store.data.health[(today - 1).iso]
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(r.level == .alert || r.level == .watch ? "Letzte Nacht" : r.title).font(.body.weight(.semibold))
-                if r.level == .learning { Text(r.detail).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true) }
-            }
-            if let h, !h.isEmpty {
-                HStack(spacing: 34) {
-                    if let v = h.sleep { Figures(value: Num.hours(v), label: "Schlaf") }
-                    if let v = h.restingHR { Figures(value: Num.de(v, 0), label: "Ruhepuls") }
-                    if let v = h.respiration { Figures(value: Num.de(v, 1), label: "Atemzüge") }
-                }
-            } else {
-                Button("Fitbit verbinden") { settings = true }.buttonStyle(SolidButton(quiet: true)).padding(.top, 4)
-            }
-        }
     }
 }
 
 extension Array {
     func ifEmpty(_ other: [Element]) -> [Element] { isEmpty ? other : self }
-}
-
-/// Jeder Haken hebt die Linie. Die dünne Linie zeigt, wo du mit allen Haken wärst.
-struct AscentLine: View {
-    var shape: Ascent.Shape
-
-    var body: some View {
-        GeometryReader { g in
-            let w = g.size.width, h = g.size.height
-            let at = { (x: Double, y: Double) in CGPoint(x: w * x, y: h - 8 - (h - 24) * y) }
-            Path { p in p.move(to: at(0, 0)); p.addLine(to: at(1, 1)) }.stroke(Color.white.opacity(0.26), lineWidth: 1.5)
-            Circle().strokeBorder(Color.white.opacity(0.55), lineWidth: 1.5).background(Circle().fill(.black)).frame(width: 9, height: 9).position(at(1, 1))
-            let last = shape.done.last ?? (x: 0, y: 0)
-            Rise(points: shape.done.dropLast().map { at($0.x, $0.y) }, tip: at(last.x, last.y))
-                .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                .animation(.spring(duration: 0.6, bounce: 0.3), value: shape)
-            Circle().fill(Ink.gain).frame(width: 12, height: 12).position(at(last.x, last.y)).animation(.spring(duration: 0.6, bounce: 0.3), value: shape)
-        }
-    }
-
-    private struct Rise: SwiftUI.Shape {
-        var points: [CGPoint]
-        var tip: CGPoint
-        var animatableData: AnimatablePair<CGFloat, CGFloat> {
-            get { AnimatablePair(tip.x, tip.y) }
-            set { tip = CGPoint(x: newValue.first, y: newValue.second) }
-        }
-        func path(in rect: CGRect) -> Path { Path { $0.addLines(points + [tip]) } }
-    }
 }

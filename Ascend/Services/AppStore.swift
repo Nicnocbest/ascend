@@ -54,7 +54,16 @@ final class AppStore {
     }
 
     func update(_ change: (inout AppData) -> Void) {
-        change(&data)
+        var next = data
+        change(&next)
+        // Ist heute alles drin, geht ein Stern auf
+        let full = Ascent.full(next, today)
+        if (next.checks[today.iso]?.star == true) != full {
+            var c = next.checks[today.iso] ?? DayChecks()
+            c.star = full ? true : nil
+            next.checks[today.iso] = c
+        }
+        data = next
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
@@ -81,6 +90,20 @@ final class AppStore {
     // MARK: Kurze Wege
 
     var plan: DayPlan { Planner.plan(data, on: today, today: today) }
+    var form: DayForm { Readiness.of(data, on: today) }
+    var phase: Block.Phase { Block.phase(data, on: today) }
+
+    func doses(_ list: [Exercise]) -> [Dose] { Dosing.doses(data, list, form: form.form, phase: phase) }
+
+    /// Selbst wählen, wie hart es heute wird. Das Gleiche wie vorgeschlagen heißt wieder automatisch.
+    func choose(_ f: Form) {
+        let advice = form.advice, known = form.score != nil
+        update { d in
+            var m = d.formFor ?? [:]
+            m[today.iso] = known && f == advice ? nil : f
+            d.formFor = m
+        }
+    }
 
     func toggleCreatine() {
         update { d in

@@ -53,11 +53,11 @@ struct FaceCaptureView: View {
             .ignoresSafeArea()
             VStack(spacing: 0) {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).background(.black.opacity(0.45), in: .circle) }
+                    Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }
                         .accessibilityLabel("Abbrechen")
                     Spacer()
                     if angles.count > 1 {
-                        Text("\(angle.label), \(step + 1) von \(angles.count)").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.45), in: .capsule)
+                        Text("\(angle.label), \(step + 1) von \(angles.count)").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).glassEffect(.regular, in: .capsule)
                     }
                 }
                 Spacer()
@@ -122,7 +122,7 @@ struct FaceCaptureView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
             if let s = saved.first(where: { $0.angle == .front }) ?? saved.last, let i = PhotoVault.image(s.file) {
-                Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 26)).frame(maxWidth: .infinity, maxHeight: 420)
+                Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 28)).frame(maxWidth: .infinity, maxHeight: 420)
             }
             Text("Gespeichert").font(.title.weight(.bold)).padding(.top, 24)
             if front.filter(\.guided).count < 3 || list.isEmpty {
@@ -183,7 +183,7 @@ struct BodyCaptureView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44, alignment: .leading) }
+            Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }
                 .buttonStyle(RowButton()).accessibilityLabel("Abbrechen")
             Text("Körper-Scan").font(.largeTitle.weight(.bold)).padding(.top, 12)
             VStack(alignment: .leading, spacing: 16) {
@@ -229,10 +229,10 @@ struct BodyCaptureView: View {
             CameraPreview(session: cam.session).ignoresSafeArea()
             VStack {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).background(.black.opacity(0.45), in: .circle) }
+                    Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }
                         .buttonStyle(RowButton()).accessibilityLabel("Abbrechen")
                     Spacer()
-                    Text(cam.step == .front ? "Von vorne" : "Von der Seite").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.45), in: .capsule)
+                    Text(cam.step == .front ? "Von vorne" : "Von der Seite").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).glassEffect(.regular, in: .capsule)
                 }
                 Spacer()
                 // Groß, damit du es aus zwei Metern lesen kannst

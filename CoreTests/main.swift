@@ -162,19 +162,30 @@ func possible(_ e: Exercise, _ st: ExerciseState, _ set: Int, _ form: Double) ->
         return max(0, Int(30 * ((1 + Double(e.start + 2) / 30) * grown * form / pow(jump, Double(st.level)) - 1)) - set)
     }
 }
+var forms: [Form: Int] = [:], phases = Set<Int>(), longest = 0, lightWeeks = Set<Int>()
 while day < sim.goalDay {
+    // Nächte wie bei dir: im Schnitt 7,6 Stunden, mal besser, mal schlechter
+    let night = gauss(&g)
+    sim.health[day.iso] = HealthDay(sleep: 7.6 + night * 0.8, restingHR: (58 - night * 0.8 + gauss(&g) * 1.4).rounded(), respiration: 15.5 + gauss(&g) * 0.4, hrv: nil, steps: 9000)
     let p = Planner.plan(sim, on: day, today: day)
     if let f = p.focus, Double.random(in: 0..<1, using: &g) < 0.85 {
-        let form = 1 + gauss(&g) * 0.02
+        let form = 1 + gauss(&g) * 0.02 + night * 0.01
+        let ready = Readiness.of(sim, on: day), phase = Block.phase(sim, on: day)
+        let list = Planner.exercises(sim, f, p.place), doses = Dosing.doses(sim, list, form: ready.form, phase: phase)
+        forms[ready.form, default: 0] += 1; phases.insert(phase.index); if phase.light { lightWeeks.insert(day.weekStart.index) }
+        longest = max(longest, Planner.minutes(list, sim, doses))
         var logs: [ExerciseLog] = []
-        for e in Planner.exercises(sim, f, p.place) {
+        for (e, q) in zip(list, doses) {
             let st = sim.state(e.id)
-            let r = (0..<e.sets).map { min(st.target, possible(e, st, $0, form)) }
-            let lg = log(e, r, st); logs.append(lg)
+            var with = st; with.load = q.load
+            let r = (0..<q.sets).map { k in q.open && k == q.sets - 1 ? max(1, possible(e, with, k, form)) : min(st.target, possible(e, with, k, form)) }
+            var lg = ExerciseLog(id: e.id, target: st.target, sets: r.map { SetLog(reps: $0, load: q.load, level: st.level) })
+            lg.planned = q.sets; lg.light = q.light ? true : nil
+            logs.append(lg)
             sim.states[e.id] = Progression.next(e, st, lg).state
             count[e.id, default: 0] += 1
         }
-        sim.sessions.append(Session(day: day, focus: f, place: p.place, minutes: 40, logs: logs))
+        sim.sessions.append(Session(day: day, focus: f, place: p.place, minutes: 40, logs: logs, light: doses.contains(where: \.light)))
     }
     if Double.random(in: 0..<1, using: &g) < 0.9 { sim.checks[day.iso] = DayChecks(creatine: true) }
     day = day + 1
@@ -185,9 +196,98 @@ for id in ["bench", "row", "curl", "pushUpFeet", "dips", "pullUp", "plank"] {
     let e = Library.get(id), st = sim.state(id)
     print("   \(e.name): \(e.kind == .weight ? Num.de(e.load) + " → " + Num.de(st.load) + " kg" : "\(e.start) → \(st.target), \(e.levels[st.level])"), Kraft \(Num.change(Strength.change(sim, id) ?? 0))")
 }
+print("  Tagesform an Trainingstagen: voll \(forms[.strong] ?? 0), normal \(forms[.normal] ?? 0), locker \(forms[.easy] ?? 0). Leichte Wochen: \(lightWeeks.count). Längstes Training \(longest) Minuten")
+check(phases == Set(0..<5), "Alle Wochen im Block kommen vor")
+check((3...7).contains(lightWeeks.count), "Leichte Woche alle fünf Wochen: \(lightWeeks.count)")
+check(longest <= 65, "Kein Training über 65 Minuten: \(longest)")
 check(abs((n[.push] ?? 0) - (n[.pull] ?? 0)) <= 1, "Brust und Rücken gleich oft")
 check(sim.state("bench").load >= 21.25 && sim.state("row").load >= 13.75, "Gewicht wächst mit der Kraft")
 check((10...40).contains(Strength.overall(sim)!), "Kraft steigt plausibel: \(Strength.overall(sim)!)")
+
+// MARK: Tagesform
+do {
+    let t = Day(2026, 12, 23)
+    var a = AppData(startDay: Day(2026, 10, 1)); a.week = Array(repeating: .rest, count: 7)
+    check(Readiness.of(a, on: t).score == nil && Readiness.of(a, on: t).form == .normal, "Ohne Werte: normal")
+    a.health[t.iso] = HealthDay(sleep: 8.8)
+    check(Readiness.of(a, on: t).form == .strong, "Ausgeschlafen ohne Normalwerte")
+    a.health[t.iso] = HealthDay(sleep: 5.2)
+    check(Readiness.of(a, on: t).form == .easy, "Kurze Nacht ohne Normalwerte")
+    for i in 1...50 { a.health[(t - i).iso] = HealthDay(sleep: 7.6 + Double(i % 5 - 2) * 0.3, restingHR: 58 + Double(i % 3 - 1), respiration: 15.4) }
+    func form(_ s: Double, _ hr: Double) -> DayForm { a.health[t.iso] = HealthDay(sleep: s, restingHR: hr, respiration: 15.4); return Readiness.of(a, on: t) }
+    check(form(8.6, 57).form == .strong, "Gute Nacht: voll (\(form(8.6, 57).score!))")
+    check(form(7.5, 58).form == .normal, "Normale Nacht: normal (\(form(7.5, 58).score!))")
+    check(form(5.8, 60).form == .easy, "Schlechte Nacht: locker (\(form(5.8, 60).score!))")
+    let ill = form(7.5, 68)
+    check(ill.sick && ill.form == .easy && ill.score! <= 25, "Kranker Puls: Pause")
+    a.formFor = [t.iso: .strong]
+    check(Readiness.of(a, on: t).form == .strong && !Readiness.of(a, on: t).sick && Readiness.of(a, on: t).chosen, "Deine Wahl gilt")
+    a.formFor = nil
+    a.week = Array(repeating: .both, count: 7); let tired = form(7.5, 58).score!; a.week = Array(repeating: .rest, count: 7)
+    check(tired < form(7.5, 58).score!, "Fußball gestern senkt die Tagesform")
+
+    // Block aus fünf Wochen
+    var b = AppData(startDay: mon)
+    check(Block.phase(b, on: mon).index == 0, "Start bei Woche 1")
+    func train(_ week: Int, _ times: Int) { for i in 0..<times { b.sessions.append(Session(day: mon + week * 7 + i * 2, focus: .push, place: .home, minutes: 40, logs: [])) } }
+    for w in 0..<5 { check(Block.phase(b, on: mon + w * 7 + 1).index == w, "Woche \(w + 1)"); train(w, 3) }
+    check(Block.phase(b, on: mon + 35).index == 0, "Nach der leichten Woche von vorn")
+    train(5, 1)
+    check(Block.phase(b, on: mon + 42).index == 0, "Eine Woche mit nur einem Training zählt nicht")
+    train(6, 2)
+    check(Block.phase(b, on: mon + 49).index == 1 && Block.phase(b, on: mon + 56).index == 0, "Nach einer Woche Pause von vorn")
+
+    // Dosis
+    let c = AppData(startDay: mon), list = Planner.exercises(c, .push, .home)
+    let base = Dosing.doses(c, list, form: .normal, phase: .init(index: 0)), third = Dosing.doses(c, list, form: .normal, phase: .init(index: 2))
+    check(zip(base, list).allSatisfy { $0.0.sets == $0.1.sets && !$0.0.open }, "Woche 1 normal")
+    check(third.map(\.sets).reduce(0, +) == base.map(\.sets).reduce(0, +) + (c.state("bench").hold > 0 ? 1 : 2), "Woche 3 hat mehr Sätze")
+    var ready = c; ready.states["bench"] = ExerciseState(load: 20, target: 8)
+    let full = Dosing.doses(ready, list, form: .strong, phase: .init(index: 1))
+    check(full[0].sets == list[0].sets + 2 && full[1].open && !full[4].open, "Voll: mehr Sätze und offener letzter Satz")
+    check(!full[0].open && !full[2].open && !Dosing.mayOpen(Library.get("floorPress")), "Unter der Stange und bei der Schulter nie bis ans Limit")
+    let soft = Dosing.doses(ready, list, form: .easy, phase: .init(index: 1))
+    check(soft[0].light && soft[0].sets == 3 && soft[0].load == 17.5, "Locker: weniger Sätze und Gewicht (\(soft[0]))")
+    check(Dosing.doses(ready, list, form: .strong, phase: .init(index: 4)).allSatisfy(\.light), "In der leichten Woche bleibt es leicht")
+    check(!Dosing.doses(c, list, form: .strong, phase: .init(index: 1))[0].open == (c.state("bench").hold > 0), "Gereizte Schulter bekommt nichts dazu")
+    print("  \(Dosing.summary(full, list)) | \(Dosing.summary(soft, list)) | \(Dosing.summary(third, list)) | \(Dosing.summary(base, list))")
+
+    // Ausblick bis zum Zieltag
+    let bars = Block.outlook(b, today: mon + 49)
+    check(bars.filter(\.now).count == 1 && bars[7].now && bars.last!.height > bars.first!.height, "Ausblick zeigt diese Woche")
+    check(bars.count == (b.goalDay.weekStart - mon) / 7 + 1, "Ausblick geht bis zum Zieltag: \(bars.count) Wochen")
+    check(bars.allSatisfy { $0.height > 0 && $0.height <= 1.0001 }, "Balken passen ins Bild: \(bars.map(\.height).max()!)")
+    check(bars[7].light == Block.phase(b, on: mon + 49).light, "Leichte Woche stimmt überein")
+    check(Block.outlook(AppData(startDay: mon), today: mon).first!.now, "Ausblick am ersten Tag")
+
+    // Sterne
+    var sky = AppData(startDay: mon)
+    sky.faces.append(FaceEntry(day: mon, angle: .front, guided: true, file: "a")); sky.checks[mon.iso] = DayChecks(creatine: true)
+    check(Ascent.full(sky, mon) == !sky.week[0].trains, "Ohne Training reicht Foto und Kreatin")
+    sky.week[0] = .training; check(!Ascent.full(sky, mon), "Am Trainingstag fehlt noch das Training")
+    sky.sessions.append(Session(day: mon, focus: .push, place: .home, minutes: 40, logs: [])); check(Ascent.full(sky, mon), "Alles drin")
+    sky.checks[mon.iso]!.star = true; check(Ascent.stars(sky) == [mon.index], "Ein Stern")
+
+    // Zuletzt, erstes Mal, Sätze pro Woche
+    var hist = AppData(startDay: mon)
+    func bench(_ load: Double, _ reps: [Int], light: Bool? = nil) -> ExerciseLog { ExerciseLog(id: "bench", target: 8, sets: reps.map { SetLog(reps: $0, load: load, level: 0) }, light: light) }
+    hist.sessions = [Session(day: mon, focus: .push, place: .home, minutes: 40, logs: [bench(18.75, [8, 8, 7, 6])]), Session(day: mon + 3, focus: .push, place: .home, minutes: 40, logs: [bench(16.25, [8, 8, 8], light: true)], light: true)]
+    check(Strength.last(hist, "bench", before: mon + 3)!.sets.map(\.reps) == [8, 8, 7, 6] && Strength.last(hist, "bench", before: mon) == nil, "Letztes Mal")
+    check(Strength.milestone(hist, bench(20, [8, 8, 8, 8])) == "Zum ersten Mal mit 20 kg pro Seite", "Neues Gewicht")
+    check(Strength.milestone(hist, bench(18.75, [9, 9, 9, 9])) == nil && Strength.milestone(hist, bench(20, [5, 4])) == nil, "Kein falscher Rekord")
+    check(Volume.weeks(hist, until: mon + 8).map(\.sets) == [7, 0], "Sätze pro Woche")
+
+    // Steigerung mit Tagesform
+    let e = Library.get("curl"), st = ExerciseState(load: 12.5, target: 9)
+    func lg(_ r: [Int], planned: Int? = nil, light: Bool? = nil) -> ExerciseLog { ExerciseLog(id: "curl", target: 9, sets: r.map { SetLog(reps: $0, load: 12.5, level: 0) }, planned: planned, light: light) }
+    check(Progression.next(e, st, lg([9, 9, 9])).state.target == 10, "Ein Schritt")
+    check(Progression.next(e, st, lg([9, 9, 12])).state.target == 11, "Viel Luft: zwei Schritte")
+    check(Progression.next(e, st, lg([9, 9, 9], planned: 4)).state.target == 9, "Ein geplanter Satz fehlt")
+    check(Progression.next(e, st, lg([5, 5], light: true)).state == st, "Locker ist kein Rückschritt")
+    let top = ExerciseState(load: 12.5, target: e.hi)
+    let jump = Progression.next(e, top, lg(Array(repeating: e.hi + 3, count: 3)))
+    check(jump.state.load == 12.5 + e.step && jump.state.target == e.lo + 1, "Zwei Schritte über die Gewichtsgrenze: \(jump.state)")
+}
 
 // MARK: Frühwarnung
 func healthy(_ g: inout Rng, days: Int) -> AppData {

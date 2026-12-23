@@ -53,10 +53,11 @@ enum Planner {
         }
     }
 
-    static func minutes(_ list: [Exercise], _ data: AppData) -> Int {
-        let sec = list.reduce(0) { sum, e in
+    static func minutes(_ list: [Exercise], _ data: AppData, _ doses: [Dose]? = nil) -> Int {
+        let sec = list.enumerated().reduce(0) { sum, x in
+            let e = x.element, sets = doses?[x.offset].sets ?? e.sets
             let work = e.kind == .hold ? data.state(e.id).target : 40
-            return sum + e.sets * work + (e.sets - 1) * e.rest + 60
+            return sum + sets * work + (sets - 1) * e.rest + 60
         }
         return Int((Double(sec) / 60 / 5).rounded()) * 5
     }
@@ -75,8 +76,20 @@ enum Progression {
         e.note.isEmpty ? "\(Num.de(load)) kg" : "\(Num.de(load)) kg \(e.note)"
     }
 
-    /// Erst mehr Wiederholungen, dann mehr Gewicht.
+    /// Erst mehr Wiederholungen, dann mehr Gewicht. Hattest du am Ende noch viel Luft, geht es gleich zwei Schritte hoch.
     static func next(_ e: Exercise, _ s: ExerciseState, _ log: ExerciseLog) -> Outcome {
+        if log.light == true, log.pain != true, !log.sets.isEmpty {
+            return Outcome(state: s, message: "Locker trainiert, nächstes Mal geht es normal weiter", better: false)
+        }
+        let one = step(e, s, log)
+        guard one.better, e.kind != .hold, let last = log.sets.last?.reps, last >= s.target + 3 else { return one }
+        var l = log
+        l.sets = l.sets.map { SetLog(reps: max($0.reps, one.state.target), load: $0.load, level: $0.level) }
+        let two = step(e, one.state, l)
+        return two.better ? Outcome(state: two.state, message: two.message + ", zwei Schritte auf einmal", better: true) : one
+    }
+
+    private static func step(_ e: Exercise, _ s: ExerciseState, _ log: ExerciseLog) -> Outcome {
         var n = s
         let reps = log.sets.map(\.reps)
         guard !reps.isEmpty else { return Outcome(state: s, message: "Ausgelassen, bleibt gleich", better: false) }
@@ -94,7 +107,7 @@ enum Progression {
             return Outcome(state: n, message: "Nächstes Mal \(what), bis es zweimal ruhig bleibt", better: false)
         }
 
-        let all = reps.count >= e.sets && reps.allSatisfy { $0 >= s.target }
+        let all = reps.count >= (log.planned ?? e.sets) && reps.allSatisfy { $0 >= s.target }
         if all {
             n.stall = 0
             if s.hold > 0 {
@@ -169,7 +182,8 @@ enum Strength {
     static func series(_ data: AppData, _ id: String) -> [Point] {
         let e = Library.get(id)
         return data.sessions.sorted { $0.day < $1.day }.compactMap { s in
-            guard let log = s.logs.first(where: { $0.id == id }),
+            // Lockere Tage sind Absicht und kein Rückschritt
+            guard let log = s.logs.first(where: { $0.id == id }), log.light != true,
                   let best = log.sets.compactMap({ score(e, $0) }).max() else { return nil }
             return Point(day: s.day, value: best)
         }
@@ -184,6 +198,24 @@ enum Strength {
 
     static func changes(_ data: AppData) -> [(exercise: Exercise, change: Double)] {
         Library.all.compactMap { e in change(data, e.id).map { (e, $0) } }
+    }
+
+    /// Was du beim letzten Mal geschafft hast
+    static func last(_ data: AppData, _ id: String, before day: Day) -> ExerciseLog? {
+        data.sessions.filter { $0.day < day }.sorted { $0.day < $1.day }
+            .compactMap { s in s.logs.first { $0.id == id && !$0.sets.isEmpty } }.last
+    }
+
+    /// Zum ersten Mal mit diesem Gewicht oder auf dieser Stufe
+    static func milestone(_ data: AppData, _ log: ExerciseLog) -> String? {
+        let e = Library.get(log.id), old = data.sessions.flatMap(\.logs).filter { $0.id == log.id }.flatMap(\.sets)
+        guard log.light != true, !old.isEmpty else { return nil }
+        if e.kind == .weight {
+            guard let now = log.sets.filter({ $0.reps >= e.lo }).map(\.load).max(), let top = old.map(\.load).max(), now > top + 0.01 else { return nil }
+            return "Zum ersten Mal mit \(Progression.loadText(e, now))"
+        }
+        guard let now = log.sets.map(\.level).max(), let top = old.map(\.level).max(), now > top, e.levels.indices.contains(now) else { return nil }
+        return "Zum ersten Mal: \(e.levels[now])"
     }
 
     static func overall(_ data: AppData) -> Double? {
@@ -217,6 +249,16 @@ enum Ascent {
             + (data.session(on: day) != nil ? 1 : 0)
     }
 
+    /// Foto, Kreatin und Training, falls eins dran war
+    static func full(_ data: AppData, _ day: Day) -> Bool {
+        data.hasFace(on: day) && data.checks[day.iso]?.creatine == true && ticks(data, day) >= planned(data, day)
+    }
+
+    /// Jeder volle Tag wird ein Stern über dem Berg
+    static func stars(_ data: AppData) -> [Int] {
+        data.checks.compactMap { k, v in v.star == true ? Day(iso: k)?.index : nil }.sorted()
+    }
+
     static func shape(_ data: AppData, today: Day) -> Shape {
         let first = data.startDay
         let span = max(1, data.goalDay - first)
@@ -235,5 +277,25 @@ enum Ascent {
         let before = sum - ticks(data, today)
         return Shape(done: line, todayX: Double(end - first) / Double(span),
                      share: should == 0 ? 1 : min(1, Double(before) / Double(should)), ticks: sum)
+    }
+}
+
+/// Wie viele Sätze pro Woche zusammenkommen
+enum Volume {
+    struct Week: Equatable, Identifiable {
+        var monday: Day
+        var sets: Int
+        var light: Bool
+        var id: Int { monday.index }
+    }
+
+    static func weeks(_ data: AppData, until today: Day, count: Int = 8) -> [Week] {
+        let here = today.weekStart, first = data.sessions.map(\.day).min()?.weekStart ?? here
+        return (0..<count).reversed().compactMap { i in
+            let m = here - 7 * i
+            guard m >= first else { return nil }
+            let s = data.sessions.filter { $0.day >= m && $0.day < m + 7 }
+            return Week(monday: m, sets: s.flatMap(\.logs).reduce(0) { $0 + $1.sets.count }, light: !s.isEmpty && s.allSatisfy { $0.light == true })
+        }
     }
 }

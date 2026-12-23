@@ -68,8 +68,12 @@ struct RootView: View {
     private var cover: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            GeometryReader { g in
+                DawnView(shape: Ascent.shape(store.data, today: store.today), stars: Ascent.stars(store.data), top: Double(g.size.height) * 0.30).frame(height: g.size.height * 0.66)
+            }
+            .ignoresSafeArea()
             VStack(spacing: 26) {
-                Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath").font(.system(size: 54, weight: .light))
+                Spacer()
                 if guarded, !lock.open, phase == .active {
                     Button("Entsperren") { Task { await lock.unlock(enabled: true, tapped: true) } }.buttonStyle(SolidButton()).frame(width: 190)
                 }

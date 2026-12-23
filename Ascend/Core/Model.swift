@@ -39,6 +39,10 @@ struct ExerciseLog: Codable, Equatable {
     var sets: [SetLog]
     /// nil = nicht gefragt
     var pain: Bool? = nil
+    /// Geplante Sätze, falls es nicht die üblichen waren
+    var planned: Int? = nil
+    /// Locker trainiert: zählt nicht als Rückschritt
+    var light: Bool? = nil
 }
 
 struct Session: Codable, Identifiable, Equatable {
@@ -48,6 +52,7 @@ struct Session: Codable, Identifiable, Equatable {
     var place: Place
     var minutes: Int
     var logs: [ExerciseLog]
+    var light: Bool? = nil
 }
 
 struct HealthDay: Codable, Equatable {
@@ -126,10 +131,13 @@ struct Draft: Codable, Equatable {
     var started: Date
     var index: Int
     var logs: [ExerciseLog]
+    var doses: [Dose]? = nil
 }
 
 struct DayChecks: Codable, Equatable {
     var creatine = false
+    /// An diesem Tag war alles drin
+    var star: Bool? = nil
 }
 
 struct Settings: Codable, Equatable {
@@ -157,6 +165,8 @@ struct AppData: Codable, Equatable {
     var placeFor: [String: Place] = [:]
     /// Montag der Woche, für die deine Papa-Tage eingetragen sind
     var dadWeek: Day? = nil
+    /// Tage, an denen du selbst gewählt hast, wie hart es wird
+    var formFor: [String: Form]? = nil
     var states: [String: ExerciseState] = [:]
     var swaps: [String: String] = [:]
     var sessions: [Session] = []

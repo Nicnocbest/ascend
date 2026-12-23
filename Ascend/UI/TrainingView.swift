@@ -14,6 +14,8 @@ struct TrainingView: View {
     @State private var running: WorkoutStart?
     @State private var extra = false
     @State private var dad = false
+    @State private var path = false
+    @State private var form = false
 
     private var plan: DayPlan { store.plan }
     private var focus: Focus? { plan.focus ?? (extra ? Planner.nextFocus(store.data, before: store.today + 1) : nil) }
@@ -22,13 +24,11 @@ struct TrainingView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle(text: "Training") {
-                    Button { dad = true } label: {
-                        Label("Papa-Tage", systemImage: "house.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(Ink.fill, in: .capsule)
-                    }
-                    .buttonStyle(RowButton())
+                    Button { dad = true } label: { GlassLabel(text: "Papa-Tage", icon: "house.fill") }.buttonStyle(.plain)
                 }
-                week.padding(.top, 12)
-                if let f = focus { session(f).padding(.top, 24) } else { off.padding(.top, 34) }
+                week.padding(.top, 14)
+                block.padding(.top, 18)
+                if let f = focus { session(f).padding(.top, 26) } else { off.padding(.top, 30) }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 28)
@@ -40,12 +40,15 @@ struct TrainingView: View {
         .safeAreaInset(edge: .bottom) { start }
         .sheet(item: $editing) { DaySheet(plan: $0).presentationDetents([.medium]) }
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
+        .sheet(isPresented: $path) { PathSheet() }
+        .sheet(isPresented: $form) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
         .sheet(item: $detail) { ExerciseView(exercise: $0) }
         .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
         .onAppear {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
             if Demo.value("-open") == "day" { editing = plan }
-            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" ? .push : .pull, place: .home) }
+            if Demo.value("-open") == "path" { path = true }
+            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: .home) }
         }
     }
 
@@ -66,7 +69,7 @@ struct TrainingView: View {
         return VStack(spacing: 6) {
             Text(d.day.shortName).font(.footnote.weight(.semibold)).foregroundStyle(now ? .white : Ink.soft)
             ZStack {
-                RoundedRectangle(cornerRadius: 14).fill(now ? Color.white : .clear)
+                RoundedRectangle(cornerRadius: 15).fill(now ? Color.white : .clear)
                 if d.done { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(now ? .black : Ink.gain) }
                 else {
                     switch d.kind {
@@ -85,43 +88,91 @@ struct TrainingView: View {
         .accessibilityHint("Tag ändern")
     }
 
+    // MARK: Wo du im Block stehst
+
+    private var block: some View {
+        let p = store.phase
+        return Button { path = true } label: {
+            HStack(spacing: 16) {
+                PhaseSteps(index: p.index).frame(width: 58, height: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.title).font(.body.weight(.semibold))
+                    Text(p.text).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+            }
+            .padding(.vertical, 14)
+            .overlay(alignment: .top) { Hairline() }
+            .overlay(alignment: .bottom) { Hairline() }
+        }
+        .buttonStyle(RowButton())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Zeigt den Weg bis zum Zieltag")
+    }
+
     // MARK: Heute
 
     private func session(_ f: Focus) -> some View {
         let place = plan.place
-        let list = Planner.exercises(store.data, f, place)
+        let list = Planner.exercises(store.data, f, place), doses = store.doses(list)
+        let start = store.data.sessions.last { $0.day == store.today }
         return VStack(alignment: .leading, spacing: 0) {
             Text(f.title).font(.title2.weight(.semibold))
             HStack {
-                Text(plan.done ? "Heute geschafft" : "\(list.count) Übungen, \(Planner.minutes(list, store.data)) Minuten").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
+                Text(plan.done ? "Heute geschafft" : "\(list.count) Übungen, \(Planner.minutes(list, store.data, doses)) Minuten").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 12)
                 if !plan.done {
-                    Picker("Ort", selection: Binding(get: { place }, set: { p in store.update { $0.placeFor[$0.key(store.today)] = p } })) {
-                        Text("Zuhause").tag(Place.home)
-                        Text("Papa").tag(Place.dad)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 158)
+                    Segments(options: [Place.home, .dad], selected: place, name: { $0 == .home ? "Zuhause" : "Papa" }) { p in store.update { $0.placeFor[$0.key(store.today)] = p } }
+                        .frame(width: 172)
                 }
             }
             .padding(.top, 4)
+            if !plan.done { today(doses, list).padding(.top, 14) }
             if plan.kind == .both, !plan.done {
                 Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             VStack(spacing: 0) {
-                ForEach(list) { e in
-                    Button { detail = e } label: { row(e) }.buttonStyle(RowButton())
+                ForEach(Array(zip(list, doses)), id: \.0.id) { e, d in
+                    Button { detail = e } label: { row(e, plan.done ? nil : d, start) }.buttonStyle(RowButton())
                     if e != list.last { Hairline(inset: 76) }
                 }
             }
-            .padding(.top, 12)
+            .padding(.top, 10)
             .animation(.snappy, value: place)
+            .animation(.snappy, value: doses)
         }
     }
 
-    private func row(_ e: Exercise) -> some View {
+    /// Was die Tagesform heute ändert
+    private func today(_ doses: [Dose], _ list: [Exercise]) -> some View {
+        let f = store.form, more = zip(doses, list).contains { $0.sets > $1.sets }
+        let light = doses.contains(where: \.light)
+        return Button { form = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: f.sick ? "bed.double.fill" : light ? "arrow.down.right" : more ? "arrow.up.right" : "equal")
+                    .font(.system(size: 15, weight: .bold)).foregroundStyle(more ? Color.black : .white)
+                    .frame(width: 38, height: 38).background(more ? Ink.gain : Ink.fill, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(f.sick ? f.title : "Tagesform: \(f.form.label)").font(.subheadline.weight(.semibold))
+                    Text(Dosing.summary(doses, list)).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowButton())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Tagesform ändern")
+    }
+
+    private func row(_ e: Exercise, _ d: Dose?, _ done: Session?) -> some View {
         let s = store.data.state(e.id)
-        let under = e.kind == .weight ? Progression.loadText(e, s.load) : s.level > 0 ? e.levels[s.level] : e.note
+        let load = d?.load ?? s.load
+        let made = done?.logs.first { $0.id == e.id }.map(\.sets.count)
+        let sets = d?.sets ?? made ?? e.sets
+        let under = e.kind == .weight ? Progression.loadText(e, load) : s.level > 0 ? e.levels[s.level] : e.note
+        let more = d.map { $0.sets > e.sets } ?? false
         return HStack(spacing: 16) {
             FigureView(id: e.id, weight: 4, cropped: true).frame(width: 60, height: 56)
             VStack(alignment: .leading, spacing: 1) {
@@ -129,7 +180,11 @@ struct TrainingView: View {
                 if !under.isEmpty { Text(under).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8) }
             }
             Spacer(minLength: 8)
-            Text(e.kind == .hold ? "\(e.sets) × \(s.target) s" : "\(e.sets) × \(s.target)").font(.tall(29))
+            HStack(spacing: 0) {
+                Text("\(sets)").foregroundStyle(more ? Ink.gain : .white).contentTransition(.numericText())
+                Text(" × \(s.target)\(d?.open == true ? "+" : "")\(e.kind == .hold ? " s" : "")")
+            }
+            .font(.tall(29))
         }
         .frame(minHeight: 76)
         .accessibilityElement(children: .combine)
@@ -173,15 +228,10 @@ struct DaySheet: View {
         VStack(alignment: .leading, spacing: 24) {
             Text("\(day.longName), \(day.dayMonth)").font(.title2.weight(.semibold)).padding(.top, 30)
             part("Was steht an?", "Gilt jeden \(day.longName).") {
-                Picker("Was steht an?", selection: Binding(get: { store.data.week[day.weekday] }, set: { v in store.update { $0.week[day.weekday] = v } })) {
-                    ForEach(DayKind.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
+                Segments(options: DayKind.allCases, selected: store.data.week[day.weekday], name: { $0.label }) { v in store.update { $0.week[day.weekday] = v } }
             }
             part("Wo bist du?", "Gilt nur für den \(day.dayMonth).") {
-                Picker("Wo bist du?", selection: Binding(get: { store.data.place(on: day) }, set: { v in if v != store.data.place(on: day) { store.toggleDad(day) } })) {
-                    Text("Zuhause").tag(Place.home)
-                    Text("Bei Papa").tag(Place.dad)
-                }
+                Segments(options: [Place.home, .dad], selected: store.data.place(on: day), name: { $0.label }) { v in if v != store.data.place(on: day) { store.toggleDad(day) } }
             }
             Spacer(minLength: 0)
             Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.bottom, 12)
@@ -192,7 +242,7 @@ struct DaySheet: View {
     private func part(_ title: String, _ note: String, @ViewBuilder _ picker: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.body.weight(.semibold))
-            picker().pickerStyle(.segmented)
+            picker()
             Text(note).font(.footnote).foregroundStyle(Ink.soft)
         }
     }
@@ -211,7 +261,7 @@ struct ExerciseView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    FigureView(id: e.id, moving: true, cropped: true).frame(height: 230).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    FigureView(id: e.id, moving: true, cropped: true, stage: true).frame(height: 230).frame(maxWidth: .infinity).padding(.vertical, 12)
                     Text(e.name).font(.title.weight(.bold))
                     HStack(spacing: 8) {
                         Circle().fill(Ink.gain).frame(width: 8, height: 8)
@@ -311,7 +361,7 @@ struct ExerciseView: View {
                     }
                 }
             } label: {
-                Text("Gegen eine andere Übung tauschen").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 54).background(Ink.fill, in: .capsule)
+                Text("Gegen eine andere Übung tauschen").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 56).glassEffect(.regular.interactive(), in: .capsule)
             }
             .buttonStyle(RowButton())
         }

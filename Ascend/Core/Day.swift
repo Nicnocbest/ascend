@@ -112,6 +112,12 @@ enum Num {
         return s.replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−")
     }
 
+    /// Kleine Zahlen als Wort
+    static func words(_ n: Int) -> String {
+        let w = ["Null", "Ein", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn"]
+        return n >= 0 && n < w.count ? w[n] : "\(n)"
+    }
+
     /// "+6 %" / "−3 %"
     static func change(_ v: Double, digits: Int = 0, unit: String = "%") -> String {
         let r = (v * pow(10, Double(digits))).rounded() / pow(10, Double(digits))

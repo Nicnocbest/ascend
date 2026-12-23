@@ -44,6 +44,12 @@ enum Img {
         draw(image, width: image.width, height: image.height, CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: CGFloat(image.width), ty: 0))
     }
 
+    /// Verkleinert auf höchstens side Pixel
+    static func fit(_ image: CGImage, _ side: Int) -> CGImage? {
+        let k = CGFloat(side) / CGFloat(max(image.width, image.height, 1))
+        return draw(image, width: max(1, Int(CGFloat(image.width) * k)), height: max(1, Int(CGFloat(image.height) * k)), CGAffineTransform(scaleX: k, y: k))
+    }
+
     static func cg(_ p: PixelImage) -> CGImage? {
         guard let d = CGDataProvider(data: Data(p.px) as CFData) else { return nil }
         return CGImage(width: p.w, height: p.h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.w * 4, space: rgb,

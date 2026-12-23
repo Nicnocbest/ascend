@@ -10,6 +10,8 @@ struct JourneyView: View {
     @State private var film = false
     @State private var scan = false
     @State private var allLifts = false
+    /// Im Filmstreifen gewähltes Foto
+    @State private var picked: UUID?
 
     private var today: Day { store.today }
     private var shots: [FaceEntry] { store.data.faces(angle) }
@@ -17,16 +19,14 @@ struct JourneyView: View {
     private var firstApp: FaceEntry? { shots.first(where: \.guided) }
     private var start: FaceEntry? { fromOld ? old ?? firstApp : firstApp ?? old }
     private var last: FaceEntry? { shots.last }
+    private var after: FaceEntry? { shots.first { $0.id == picked } ?? last }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle(text: "Journey") {
                     if shots.count > 2 {
-                        Button { film = true } label: {
-                            Label("Zeitraffer", systemImage: "play.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(Ink.fill, in: .capsule)
-                        }
-                        .buttonStyle(RowButton())
+                        Button { film = true } label: { GlassLabel(text: "Zeitraffer", icon: "play.fill") }.buttonStyle(.plain)
                     }
                 }
                 face
@@ -51,16 +51,17 @@ struct JourneyView: View {
     // MARK: Gesicht
 
     @ViewBuilder private var face: some View {
-        Picker("Blickwinkel", selection: $angle.animation(.snappy)) { ForEach(Angle.allCases) { Text($0.label).tag($0) } }
-            .pickerStyle(.segmented).padding(.top, 12)
+        Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in withAnimation(.snappy) { angle = a; picked = nil } }
+            .padding(.top, 14)
         Group {
-            if let a = start, let b = last, a.id != b.id {
+            if let a = start, let b = after, a.id != b.id || shots.count > 3 {
                 CompareView(before: a, after: b)
             } else {
                 empty
             }
         }
         .padding(.top, 16)
+        if shots.count > 3 { Filmstrip(faces: shots, picked: $picked).id(angle).padding(.horizontal, -24).padding(.top, 10) }
         HStack {
             if old != nil, firstApp != nil {
                 Menu {
@@ -100,7 +101,7 @@ struct JourneyView: View {
         .padding(28)
         .frame(maxWidth: .infinity)
         .aspectRatio(512 / 680, contentMode: .fit)
-        .background(Ink.fill, in: .rect(cornerRadius: 26))
+        .background(Ink.fill, in: .rect(cornerRadius: 28))
     }
 
     // MARK: Was sich getan hat
@@ -148,16 +149,12 @@ struct JourneyView: View {
 
     private var hair: some View {
         let s = store.data.settings, p = FaceTrend.modCut(s, today: today), left = s.modCut - today
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Section_(title: "Mod Cut")
                 Text("\(Int((p * 100).rounded())) %").font(.tall(34))
             }
-            GeometryReader { g in
-                Capsule().fill(Color.white.opacity(0.2))
-                Capsule().fill(Ink.gain).frame(width: max(6, g.size.width * p))
-            }
-            .frame(height: 6)
+            Strands(length: p).frame(height: 118)
             Text(left > 0 ? "Seiten wachsen lassen. Ab dem \(s.modCut.dayMonth) reicht die Länge ungefähr für den Friseur." : "Lang genug. Du kannst zum Friseur.")
                 .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
@@ -296,6 +293,110 @@ struct CompareView: View {
     }
 }
 
+/// Alle Fotos zum Durchwischen. Das Bild in der Mitte steht oben rechts im Vergleich.
+struct Filmstrip: View {
+    var faces: [FaceEntry]
+    @Binding var picked: UUID?
+    private let wide: CGFloat = 42, high: CGFloat = 56
+
+    var body: some View {
+        GeometryReader { g in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 5) {
+                    ForEach(faces) { f in
+                        Thumb(file: f.file).frame(width: wide, height: high).clipShape(.rect(cornerRadius: 9))
+                            .opacity(f.id == (picked ?? faces.last?.id) ? 1 : 0.5)
+                            .onTapGesture { withAnimation(.snappy) { picked = f.id } }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, max(0, (g.size.width - wide) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $picked, anchor: .center)
+            .defaultScrollAnchor(.trailing)
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2.5).frame(width: wide + 8, height: high + 8).allowsHitTesting(false) }
+        }
+        .frame(height: high + 10)
+        .sensoryFeedback(.selection, trigger: picked)
+        .accessibilityElement()
+        .accessibilityLabel("Fotos durchblättern")
+        .accessibilityValue(faces.first { $0.id == picked }?.day.full ?? faces.last?.day.full ?? "")
+        .accessibilityAdjustableAction { d in
+            let now = faces.firstIndex { $0.id == picked } ?? faces.count - 1
+            let next = min(faces.count - 1, max(0, now + (d == .increment ? 1 : -1)))
+            picked = faces[next].id
+        }
+    }
+}
+
+/// Kleines Vorschaubild, lädt nebenbei
+struct Thumb: View {
+    var file: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Ink.fill)
+            if let image { Image(uiImage: image).resizable().scaledToFill() }
+        }
+        .task(id: file) { image = await PhotoVault.thumb(file) }
+    }
+}
+
+/// Haare, die bis zur Ziellinie wachsen
+struct Strands: View {
+    /// 0…1
+    var length: Double
+    @State private var grown = 0.0
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    var body: some View {
+        Field(length: grown)
+            .onScrollVisibilityChange(threshold: 0.4) { v in
+                guard v, grown != length else { return }
+                if calm { grown = length } else { withAnimation(.easeOut(duration: 1.3)) { grown = length } }
+            }
+            .onChange(of: length) { _, n in withAnimation(.snappy) { grown = n } }
+            .accessibilityHidden(true)
+    }
+
+    private struct Field: View, Animatable {
+        var length: Double
+        var animatableData: Double {
+            get { length }
+            set { length = newValue }
+        }
+
+        var body: some View {
+            Canvas { c, size in
+                let base = size.height - 1, full = size.height - 12, n = 88
+                let goal = Path { p in p.move(to: CGPoint(x: 0, y: base - full)); p.addLine(to: CGPoint(x: size.width, y: base - full)) }
+                c.stroke(goal, with: .color(.white.opacity(0.42)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                for i in 0..<n {
+                    // Jedes Haar ist etwas anders, aber immer gleich
+                    let r1 = Self.noise(i, 12.9), r2 = Self.noise(i, 78.2)
+                    let h = full * max(0.03, length) * (0.86 + 0.18 * r1)
+                    let sway = (4 + 20 * length) * (0.75 + 0.5 * r2)
+                    let x = 2 + (size.width - 28) * Double(i) / Double(n - 1)
+                    let hair = Path { p in
+                        p.move(to: CGPoint(x: x, y: base))
+                        p.addQuadCurve(to: CGPoint(x: x + sway, y: base - h), control: CGPoint(x: x + sway * 0.18, y: base - h * 0.62))
+                    }
+                    let tone = Gradient(stops: [.init(color: Ink.gain, location: 0), .init(color: .white.opacity(0.95), location: 0.34), .init(color: .white.opacity(0.16), location: 1)])
+                    c.stroke(hair, with: .linearGradient(tone, startPoint: CGPoint(x: 0, y: base - h), endPoint: CGPoint(x: 0, y: base)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            }
+        }
+
+        private static func noise(_ i: Int, _ k: Double) -> Double {
+            let v = sin(Double(i) * k + 4.1) * 43_758.5453
+            return v - v.rounded(.down)
+        }
+    }
+}
+
 extension Day {
     /// "9. März 2025"
     var day2: String { full }
@@ -323,11 +424,16 @@ struct OutlineView: View {
             }
             if after.count > 4 {
                 let now = path(after)
+                let skin = Gradient(colors: [.white.opacity(0.13), .white.opacity(0.03)])
+                c.fill(now, with: .linearGradient(skin, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                 if before.count > 4 {
                     // Zuwachs: neuer Umriss minus alter
                     var grown = now
                     grown.addPath(path(before))
-                    c.fill(grown, with: .color(Ink.gain.opacity(0.9)), style: FillStyle(eoFill: true))
+                    var warm = c
+                    warm.addFilter(.blur(radius: 5))
+                    warm.fill(grown, with: .color(Ink.glow), style: FillStyle(eoFill: true))
+                    c.fill(grown, with: .color(Ink.gain), style: FillStyle(eoFill: true))
                     c.stroke(path(before), with: .color(.white.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
                 c.stroke(now, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
@@ -471,7 +577,7 @@ struct FilmView: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 20) {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44, alignment: .leading) }.accessibilityLabel("Schließen")
+                    Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.accessibilityLabel("Schließen")
                     Spacer()
                     if let v = video {
                         ShareLink(item: v) { Text("Video sichern").font(.body.weight(.semibold)) }
@@ -490,7 +596,7 @@ struct FilmView: View {
                 Spacer(minLength: 0)
                 Slider(value: $i, in: 0...Double(max(1, n - 1))) { if $0 { playing = false } }
                 Button { if Int(i) >= n - 1 { i = 0 }; playing.toggle() } label: {
-                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 26)).frame(width: 64, height: 64).background(Ink.fill, in: .circle)
+                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 24)).contentTransition(.symbolEffect(.replace)).frame(width: 66, height: 66).glassEffect(.regular.interactive(), in: .circle)
                 }
                 .accessibilityLabel(playing ? "Anhalten" : "Abspielen")
             }

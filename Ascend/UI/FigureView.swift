@@ -9,6 +9,8 @@ struct FigureView: View {
     /// Schneidet auf die Figur zu statt immer das ganze Quadrat zu zeigen
     var cropped = false
     var still: Double = 0.75
+    /// Bühnenlicht: Die Muskeln, die arbeiten, leuchten
+    var stage = false
 
     @Environment(\.accessibilityReduceMotion) private var calm
 
@@ -17,7 +19,14 @@ struct FigureView: View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: !moving || calm)) { t in
             Canvas { c, size in
                 let time = moving && !calm ? t.date.timeIntervalSinceReferenceDate : f.go * still
-                FigureView.draw(f, f.bones(at: time), in: &c, size, weight, cropped ? FigureView.bounds(f) : CGRect(x: 0, y: 0, width: 120, height: 120))
+                FigureView.draw(f, f.bones(at: time), in: &c, size, weight, cropped ? FigureView.bounds(f) : CGRect(x: 0, y: 0, width: 120, height: 120), stage)
+            }
+        }
+        .background {
+            if stage {
+                RadialGradient(stops: [.init(color: Ink.ember.opacity(0.30), location: 0), .init(color: Ink.dusk.opacity(0.20), location: 0.42), .init(color: Ink.deep.opacity(0), location: 1)],
+                               center: .center, startRadius: 0, endRadius: 215)
+                    .frame(width: 430, height: 430).allowsHitTesting(false)
             }
         }
         .accessibilityHidden(true)
@@ -36,7 +45,7 @@ struct FigureView: View {
         return r
     }
 
-    static func draw(_ f: Figure, _ b: Figure.Bones, in c: inout GraphicsContext, _ size: CGSize, _ w: Double, _ view: CGRect) {
+    static func draw(_ f: Figure, _ b: Figure.Bones, in c: inout GraphicsContext, _ size: CGSize, _ w: Double, _ view: CGRect, _ stage: Bool = false) {
         let s = min(size.width / view.width, size.height / view.height)
         let dx = (size.width - view.width * s) / 2 - view.minX * s, dy = (size.height - view.height * s) / 2 - view.minY * s
         func P(_ p: Pt) -> CGPoint { CGPoint(x: p.x * s + dx, y: p.y * s + dy) }
@@ -55,11 +64,32 @@ struct FigureView: View {
             c.stroke(Path(ellipseIn: CGRect(x: q.x - r * s, y: q.y - r * s, width: 2 * r * s, height: 2 * r * s)), with: .color(color), lineWidth: width * s)
         }
         func mix(_ a: Pt, _ e: Pt, _ t: Double) -> Pt { a + (e - a) * t }
+        func works(_ a: Pt, _ e: Pt) {
+            if stage {
+                var g = c
+                g.addFilter(.blur(radius: 4 * s))
+                g.blendMode = .plusLighter
+                var p = Path()
+                p.move(to: P(a)); p.addLine(to: P(e))
+                g.stroke(p, with: .color(Ink.glow), style: StrokeStyle(lineWidth: w * 1.9 * s, lineCap: .round))
+            }
+            line(a, e, Ink.gain, w)
+        }
 
         let prop = Color.white.opacity(0.24), far = Color(white: 0.42)
         for p in f.props {
             switch p {
             case let .line(a, e) where a.y == e.y && e.x - a.x > 100:
+                if stage {
+                    // Licht am Boden statt einer Linie
+                    var g = c
+                    let m = P(Pt(x: 60, y: a.y + 0.5)), flat = 6.0 * s, wide = size.width / 2
+                    g.translateBy(x: m.x, y: m.y)
+                    g.scaleBy(x: 1, y: flat / wide)
+                    let pool = Gradient(stops: [.init(color: .white.opacity(0.30), location: 0), .init(color: .white.opacity(0.11), location: 0.45), .init(color: .white.opacity(0), location: 1)])
+                    g.fill(Path(ellipseIn: CGRect(x: -wide, y: -wide, width: 2 * wide, height: 2 * wide)), with: .radialGradient(pool, center: .zero, startRadius: 0, endRadius: wide))
+                    continue
+                }
                 // Der Boden läuft über die ganze Breite
                 var q = Path()
                 q.move(to: CGPoint(x: 0, y: P(a).y)); q.addLine(to: CGPoint(x: size.width, y: P(a).y))
@@ -75,10 +105,10 @@ struct FigureView: View {
         if let k = b.elbow2, let e = b.hand2 { chain([b.shoulder, k, e], far) }
         chain([b.neck, b.shoulder, b.hip, b.knee, b.foot], .white)
         chain([b.shoulder, b.elbow, b.hand], .white)
-        if f.parts.contains(.chest) { line(mix(b.shoulder, b.hip, 0.05), mix(b.shoulder, b.hip, 0.48), Ink.gain, w) }
-        if f.parts.contains(.belly) { line(mix(b.shoulder, b.hip, 0.5), mix(b.shoulder, b.hip, 0.95), Ink.gain, w) }
-        if f.parts.contains(.upperArm) { line(b.shoulder, b.elbow, Ink.gain, w) }
-        if f.parts.contains(.forearm) { line(b.elbow, b.hand, Ink.gain, w) }
+        if f.parts.contains(.chest) { works(mix(b.shoulder, b.hip, 0.05), mix(b.shoulder, b.hip, 0.48)) }
+        if f.parts.contains(.belly) { works(mix(b.shoulder, b.hip, 0.5), mix(b.shoulder, b.hip, 0.95)) }
+        if f.parts.contains(.upperArm) { works(b.shoulder, b.elbow) }
+        if f.parts.contains(.forearm) { works(b.elbow, b.hand) }
         ring(b.head, Figure.headRadius - w / 2, w)
         for p in f.props { if case let .bar(m) = p { c.fill(Path(ellipseIn: CGRect(x: P(m).x - 2.8 * s, y: P(m).y - 2.8 * s, width: 5.6 * s, height: 5.6 * s)), with: .color(.white)) } }
 

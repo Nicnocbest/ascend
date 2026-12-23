@@ -35,9 +35,10 @@ enum Demo {
         }
         var g = Rng(s: 11)
         func n(_ s: Double) -> Double { (0..<6).reduce(0) { a, _ in a + Double.random(in: -1...1, using: &g) } / 2.45 * s }
-        let start = today - 62
+        // Je nach Länge steht der Block in einer anderen Woche
+        let span = Int(value("-days") ?? "48") ?? 48, start = today - span
         var d = AppData(startDay: start)
-        d.goalDay = today + 160
+        d.goalDay = today + (Int(value("-left") ?? "160") ?? 160)
         d.height = 174
         d.heightDay = today - 12
         for i in 0..<70 where [4, 5].contains((start + i).weekday) { d.placeFor[(start + i).iso] = .dad }
@@ -51,28 +52,36 @@ enum Demo {
             d.health[(today - i).iso] = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))
         }
         d.faces.append(FaceEntry(day: Day(2025, 3, 9), angle: .front, guided: false, file: "demo-0", metrics: FaceMetrics(eyes: 9.4, skin: 2.9)))
-        for i in 0..<62 where i % 9 != 5 {
-            let t = Double(i) / 62
+        for i in 0...span {
+            let t = Double(i) / Double(span)
             let day = start + i
-            if i < 61 || value("-done") != nil {
+            if i % 9 != 5, i < span || value("-done") != nil {
                 d.faces.append(FaceEntry(day: day, angle: .front, guided: true, file: "demo-\(i + 1)",
                                          metrics: FaceMetrics(eyes: 9 - 2.2 * t + n(0.5), skin: 2.7 - 0.55 * t + n(0.12), hair: 2.2 + 2.1 * t + n(0.1))))
                 d.checks[day.iso] = DayChecks(creatine: i % 11 != 3)
             }
+            if i == span, value("-done") == nil { break }
             let p = Planner.plan(d, on: day, today: day)
-            if let f = p.focus, i % 13 != 6, day < today {
+            if let f = p.focus, i % 13 != 6, day < today || value("-done") != nil {
                 var logs: [ExerciseLog] = []
-                for e in Planner.exercises(d, f, p.place) {
+                let list = Planner.exercises(d, f, p.place)
+                let doses = Dosing.doses(d, list, form: Readiness.of(d, on: day).form, phase: Block.phase(d, on: day))
+                for (e, q) in zip(list, doses) {
                     let s = d.state(e.id)
                     let ok = Double.random(in: 0..<1, using: &g) < 0.8
-                    let l = ExerciseLog(id: e.id, target: s.target, sets: (0..<e.sets).map { SetLog(reps: ok ? s.target : max(e.lo, s.target - $0), load: s.load, level: s.level) })
+                    var l = ExerciseLog(id: e.id, target: s.target, sets: (0..<q.sets).map { SetLog(reps: ok ? s.target : max(e.lo, s.target - $0), load: q.load, level: s.level) })
+                    if q.light { l.light = true }
+                    if q.sets != e.sets { l.planned = q.sets }
                     logs.append(l)
                     d.states[e.id] = Progression.next(e, s, l).state
                 }
-                d.sessions.append(Session(day: day, focus: f, place: p.place, minutes: 41, logs: logs))
+                d.sessions.append(Session(day: day, focus: f, place: p.place, minutes: 41, logs: logs, light: doses.contains(where: \.light) ? true : nil))
             }
+            if Ascent.full(d, day) { d.checks[day.iso]?.star = true }
         }
-        for (k, day) in [start + 1, start + 15, start + 29, start + 43, start + 57].enumerated() {
+        if value("-night") == "none" { d.health[today.iso] = nil }
+        if let h = value("-night").flatMap(Double.init) { d.health[today.iso]?.sleep = h; d.health[today.iso]?.restingHR = h < 6 ? 61 : 56 }
+        for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
             let t = Double(k)
             d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),
                                       spread: 0.4, front: outline(41.8 + 0.42 * t, 28.6 + 0.25 * t, 8.3 + 0.12 * t), side: []))
