@@ -11,38 +11,37 @@ struct ReportView: View {
 
     var body: some View {
         let r = Report.week(store.data, monday: monday, today: shown)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("Woche \(monday.isoWeek), \(monday.short) bis \((monday + 6).short)").foregroundStyle(Ink.soft)
-                        Spacer()
-                        arrow("chevron.left", "Woche davor", monday > earliest) { back += 1 }
-                        arrow("chevron.right", "Woche danach", back > 0) { back -= 1 }
-                    }
-                    Text(r.lead).font(.title2.weight(.semibold)).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
-
-                    if back == 0 { early.padding(.top, 26) }
-                    sleep.padding(.top, 34)
-                    pulse.padding(.top, 34)
-
-                    if !r.changed.isEmpty {
-                        Section_(title: "Das hat sich getan").padding(.top, 38)
-                        lines(r.changed)
-                    }
-                    if back == 0, !r.next.isEmpty {
-                        Section_(title: "Was ansteht").padding(.top, 34)
-                        lines(r.next)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenTitle("Report")
+                HStack {
+                    Text("Woche \(monday.isoWeek), \(monday.short) bis \((monday + 6).short)").foregroundStyle(Ink.soft)
+                    Spacer()
+                    arrow("chevron.left", "Woche davor", monday > earliest) { back += 1 }
+                    arrow("chevron.right", "Woche danach", back > 0) { back -= 1 }
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 32)
-                .animation(.snappy, value: back)
+                Text(r.lead).font(.title2.weight(.semibold)).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
+
+                if back == 0 { early.padding(.top, 26) }
+                sleep.padding(.top, 34)
+                pulse.padding(.top, 34)
+
+                if !r.changed.isEmpty {
+                    Section_(title: "Das hat sich getan").padding(.top, 38)
+                    lines(r.changed)
+                }
+                if back == 0, !r.next.isEmpty {
+                    Section_(title: "Was ansteht").padding(.top, 34)
+                    lines(r.next)
+                }
             }
-            .scrollIndicators(.hidden)
-            .background(.black)
-            .navigationTitle("Report")
+            .padding(.horizontal, 24)
+            .padding(.bottom, 32)
+            .animation(.snappy, value: back)
         }
+        .scrollIndicators(.hidden)
+        .modifier(DemoScroll())
+        .background(.black)
     }
 
     private func arrow(_ icon: String, _ name: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
@@ -110,7 +109,7 @@ struct ReportView: View {
                         .foregroundStyle(n.day >= monday ? Color.white : Color.white.opacity(0.36)).clipShape(.capsule)
                     RuleMark(y: .value("Ziel", 8)).foregroundStyle(Color.white.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
                 }
-                .chartYScale(domain: 0...10.5)
+                .chartYScale(domain: 0...max(8.6, (v.map(\.value).max() ?? 8) + 0.3))
                 .chartYAxis { AxisMarks(position: .leading, values: [0, 4, 8]) { a in AxisValueLabel { if let d = a.as(Double.self) { Text("\(Int(d)) h") } } } }
                 .chartXAxis { AxisMarks(values: .stride(by: .day, count: 3)) { a in AxisValueLabel(centered: true) { if let d = a.as(Date.self) { Text(Day(d).shortName) } } } }
                 .frame(height: 150)

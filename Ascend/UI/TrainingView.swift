@@ -18,26 +18,25 @@ struct TrainingView: View {
     private var focus: Focus? { plan.focus ?? (extra ? Planner.nextFocus(store.data, before: store.today + 1) : nil) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    week.padding(.top, 8)
-                    if let f = focus { session(f).padding(.top, 26) } else { off.padding(.top, 34) }
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 28)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenTitle("Training")
+                week.padding(.top, 12)
+                if let f = focus { session(f).padding(.top, 24) } else { off.padding(.top, 34) }
             }
-            .scrollIndicators(.hidden)
-            .background(.black)
-            .navigationTitle("Training")
-            .safeAreaInset(edge: .bottom) { start }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 28)
         }
+        .scrollIndicators(.hidden)
+        .modifier(DemoScroll())
+        .background(.black)
+        .safeAreaInset(edge: .bottom) { start }
         .sheet(item: $editing) { DaySheet(plan: $0).presentationDetents([.medium]) }
         .sheet(item: $detail) { ExerciseView(exercise: $0) }
         .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
         .onAppear {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
-            if let w = Demo.value("-open"), w.hasPrefix("workout") { running = WorkoutStart(focus: .pull, place: .home) }
+            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" ? .push : .pull, place: .home) }
         }
     }
 
@@ -85,7 +84,7 @@ struct TrainingView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(f.title).font(.title2.weight(.semibold))
             HStack {
-                Text(plan.done ? "Heute geschafft" : "\(list.count) Übungen, etwa \(Planner.minutes(list, store.data)) Minuten").font(.subheadline).foregroundStyle(Ink.soft)
+                Text(plan.done ? "Heute geschafft" : "\(list.count) Übungen, \(Planner.minutes(list, store.data)) Minuten").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 12)
                 if !plan.done {
                     Picker("Ort", selection: Binding(get: { place }, set: { p in store.update { $0.placeFor[$0.key(store.today)] = p } })) {
@@ -110,12 +109,12 @@ struct TrainingView: View {
 
     private func row(_ e: Exercise) -> some View {
         let s = store.data.state(e.id)
-        let under = [e.kind == .weight ? Progression.loadText(e, s.load) : e.note, s.level > 0 ? e.levels[s.level] : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let under = e.kind == .weight ? Progression.loadText(e, s.load) : s.level > 0 ? e.levels[s.level] : e.note
         return HStack(spacing: 16) {
             FigureView(id: e.id, weight: 4, cropped: true).frame(width: 60, height: 56)
             VStack(alignment: .leading, spacing: 1) {
-                Text(e.name).font(.body.weight(.semibold))
-                if !under.isEmpty { Text(under).font(.subheadline).foregroundStyle(Ink.soft) }
+                Text(e.name).font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                if !under.isEmpty { Text(under).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8) }
             }
             Spacer(minLength: 8)
             Text(e.kind == .hold ? "\(e.sets) × \(s.target) s" : "\(e.sets) × \(s.target)").font(.tall(29))

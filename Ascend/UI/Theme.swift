@@ -97,6 +97,38 @@ struct Spark: View {
     }
 }
 
+/// Titel eines Tabs, bündig mit dem Inhalt
+struct ScreenTitle<Trailing: View>: View {
+    var text: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack {
+            Text(text).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing
+        }
+        .frame(minHeight: 48)
+        .padding(.top, 10)
+    }
+}
+
+extension ScreenTitle where Trailing == EmptyView {
+    init(_ text: String) { self.init(text: text) { EmptyView() } }
+}
+
+/// Nur für Screenshots im Simulator: startet weiter unten
+struct DemoScroll: ViewModifier {
+    @State private var at = ScrollPosition()
+    func body(content: Content) -> some View {
+        if let y = Demo.value("-y").flatMap(Double.init) {
+            content.scrollPosition($at).task { try? await Task.sleep(for: .milliseconds(500)); at.scrollTo(y: y) }
+        } else {
+            content
+        }
+    }
+}
+
 struct Section_: View {
     var title: String
     var body: some View {

@@ -20,6 +20,7 @@ struct OnboardingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: page == 3 || page == 4 ? 34 : 0) } }
                 .transition(.opacity)
                 Button(page == 0 ? "Los geht's" : page == 5 ? "Fertig" : "Weiter") {
                     if page == 5 { store.update { $0.settings.onboarded = true; $0.startDay = store.today } } else { withAnimation(.snappy) { page += 1 } }

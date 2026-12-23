@@ -32,9 +32,9 @@ enum Report {
         if done == 0 {
             lead = today - monday < 6 ? "Diese Woche ist noch kein Training drin." : "Diese Woche war kein Training drin."
         } else if done >= want {
-            lead = done == 1 ? "Dein Training diese Woche ist drin." : "Alle \(done) Trainings diese Woche sind drin."
+            lead = done == 1 ? "Dein Training diese Woche ist drin." : "Alle \(done) Trainings dieser Woche sind drin."
         } else {
-            lead = "\(done) von \(want) Trainings diese Woche sind drin."
+            lead = "\(done) von \(want) Trainings \(done == 1 ? "ist" : "sind") diese Woche drin."
         }
         if span > 0 { lead += " Dazu \(photos) \(photos == 1 ? "Foto" : "Fotos") und \(creatine) Mal Kreatin." }
 

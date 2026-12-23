@@ -36,7 +36,7 @@ enum HealthBaseline {
 
     private static func values(_ data: AppData, before day: Day, _ key: KeyPath<HealthDay, Double?>) -> [Double] {
         // Die letzten zwei Tage zählen nicht mit, sonst verschiebt eine beginnende Erkältung den Normalwert
-        data.healthDays.filter { $0.day < day - 1 && $0.day >= day - 1 - window }.compactMap { $0.value[keyPath: key] }
+        (2...(window + 1)).compactMap { data.health[(day - $0).iso]?[keyPath: key] }
     }
 
     static func restingRange(_ data: AppData, before day: Day) -> Range? { range(values(data, before: day, \.restingHR), floor: 1.5) }

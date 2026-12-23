@@ -13,12 +13,14 @@ final class LockService {
     private(set) var open = false
     @ObservationIgnored private var left: Date?
     @ObservationIgnored private var asking = false
+    @ObservationIgnored private var asked = Date.distantPast
 
-    func unlock(enabled: Bool) async {
+    /// tapped: du hast selbst auf Entsperren getippt
+    func unlock(enabled: Bool, tapped: Bool = false) async {
         guard enabled, !Demo.isOn else { open = true; return }
-        guard !open, !asking else { return }
+        guard !open, !asking, tapped || Date().timeIntervalSince(asked) > 2 else { return }
         asking = true
-        defer { asking = false }
+        defer { asking = false; asked = Date() }
         let c = LAContext()
         var e: NSError?
         guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &e) else { open = true; return }

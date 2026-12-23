@@ -18,29 +18,28 @@ struct JourneyView: View {
     private var last: FaceEntry? { shots.last }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    face
-                    if angle == .front { changes.padding(.top, 26) }
-                    hair.padding(.top, 38)
-                    body_.padding(.top, 38)
-                    strength.padding(.top, 38)
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 32)
-            }
-            .scrollIndicators(.hidden)
-            .background(.black)
-            .navigationTitle("Journey")
-            .toolbar {
-                if shots.count > 2 {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { film = true } label: { Image(systemName: "play.fill") }.accessibilityLabel("Zeitraffer abspielen")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenTitle(text: "Journey") {
+                    if shots.count > 2 {
+                        Button { film = true } label: {
+                            Label("Zeitraffer", systemImage: "play.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(Ink.fill, in: .capsule)
+                        }
+                        .buttonStyle(RowButton())
                     }
                 }
+                face
+                if angle == .front { changes.padding(.top, 14) }
+                hair.padding(.top, 38)
+                body_.padding(.top, 38)
+                strength.padding(.top, 38)
             }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 32)
         }
+        .scrollIndicators(.hidden)
+        .modifier(DemoScroll())
+        .background(.black)
         .sheet(isPresented: $importing) { ImportView(angle: angle) }
         .fullScreenCover(isPresented: $film) { FilmView(faces: shots) }
         .fullScreenCover(isPresented: $scan) { BodyCaptureView() }
@@ -51,7 +50,7 @@ struct JourneyView: View {
 
     @ViewBuilder private var face: some View {
         Picker("Blickwinkel", selection: $angle.animation(.snappy)) { ForEach(Angle.allCases) { Text($0.label).tag($0) } }
-            .pickerStyle(.segmented).padding(.top, 6)
+            .pickerStyle(.segmented).padding(.top, 12)
         Group {
             if let a = start, let b = last, a.id != b.id {
                 CompareView(before: a, after: b)
@@ -74,7 +73,7 @@ struct JourneyView: View {
                 }
             }
             Spacer()
-            Button(old == nil ? "Altes Foto wählen" : "Altes Foto ändern") { importing = true }.frame(minHeight: 44)
+            if shots.count > 1 { Button(old == nil ? "Altes Foto wählen" : "Altes Foto ändern") { importing = true }.frame(minHeight: 44) }
         }
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Ink.soft)
@@ -96,7 +95,8 @@ struct JourneyView: View {
     // MARK: Was sich getan hat
 
     @ViewBuilder private var changes: some View {
-        let list = start.map { s in FaceTrend.Kind.allCases.compactMap { FaceTrend.change($0, from: s, faces: shots) } } ?? []
+        // Haare immer gegen das erste App-Foto, dort misst die Kamera sie genau
+        let list = FaceTrend.Kind.allCases.compactMap { k in (k == .hair ? firstApp : start).flatMap { FaceTrend.change(k, from: $0, faces: shots) } }
         if !list.isEmpty {
             VStack(spacing: 0) {
                 ForEach(list, id: \.kind) { c in

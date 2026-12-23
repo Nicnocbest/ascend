@@ -177,7 +177,7 @@ enum FaceTrend {
             switch kind {
             case .eyes: return value > 0 ? "heller als am Start" : "dunkler als am Start"
             case .skin: return value > 0 ? "ruhiger als am Start" : "unruhiger als am Start"
-            case .hair: return value > 0 ? "länger als am Start" : "kürzer als am Start"
+            case .hair: return value > 0 ? "länger als auf dem ersten App-Foto" : "kürzer als auf dem ersten App-Foto"
             }
         }
     }

@@ -59,6 +59,11 @@ struct FigureView: View {
         let prop = Color.white.opacity(0.24), far = Color(white: 0.42)
         for p in f.props {
             switch p {
+            case let .line(a, e) where a.y == e.y && e.x - a.x > 100:
+                // Der Boden läuft über die ganze Breite
+                var q = Path()
+                q.move(to: CGPoint(x: 0, y: P(a).y)); q.addLine(to: CGPoint(x: size.width, y: P(a).y))
+                c.stroke(q, with: .color(prop), lineWidth: s)
             case let .line(a, e): line(a, e, prop, 1)
             case let .box(x, y, bw, bh):
                 let o = P(Pt(x: x, y: y))

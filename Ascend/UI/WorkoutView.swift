@@ -159,12 +159,13 @@ struct WorkoutView: View {
                 let n = Workout(store.data, day: store.today, focus: focus, place: place)
                 if let o = Demo.value("-open") {
                     if o == "workout-rest" { n.completeSet(); n.completeSet() }
-                    if o == "workout-end" { while n.phase != .finish { n.completeSet(); if case .rest = n.phase { n.endRest() } } }
+                    if o == "workout-end" || o == "push-end" { while n.phase != .finish { n.completeSet(); if case .rest = n.phase { n.endRest() } } }
                     if o == "workout" { for _ in 0..<9 { n.completeSet(); n.endRest() } }
                 }
                 w = n
             }
             UIApplication.shared.isIdleTimerDisabled = true
+            if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
         .sheet(item: $help) { ExerciseView(exercise: $0) }

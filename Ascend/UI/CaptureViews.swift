@@ -34,6 +34,7 @@ struct FaceCaptureView: View {
         let good = cam.hint == .hold || cam.hint == .saving
         return ZStack {
             CameraPreview(session: cam.session).ignoresSafeArea()
+            if Demo.isOn, let i = Demo.portrait("demo-40") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
             GeometryReader { g in
                 let w = g.size.width * (angle == .front ? 0.66 : 0.74), h = w * 1.36
                 let oval = CGRect(x: (g.size.width - w) / 2, y: g.size.height * 0.44 - h / 2, width: w, height: h)
@@ -41,9 +42,6 @@ struct FaceCaptureView: View {
                 Path { p in p.addRect(CGRect(origin: .zero, size: g.size).insetBy(dx: -200, dy: -200)); p.addEllipse(in: oval) }
                     .fill(.black.opacity(0.5), style: FillStyle(eoFill: true))
                 Ellipse().path(in: oval).stroke(.white.opacity(good ? 0.35 : 0.8), style: StrokeStyle(lineWidth: 2, dash: good ? [] : [7, 7]))
-                Ellipse().path(in: oval).trimmedPath(from: 0, to: cam.hold).stroke(Ink.gain, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                    .rotationEffect(.degrees(-90), anchor: UnitPoint(x: 0.5, y: oval.midY / g.size.height))
-                    .opacity(0)
                 Ring(rect: oval, amount: cam.hold).stroke(Ink.gain, style: StrokeStyle(lineWidth: 5, lineCap: .round)).animation(.linear(duration: 0.1), value: cam.hold)
             }
             .ignoresSafeArea()
@@ -172,7 +170,7 @@ struct BodyCaptureView: View {
             default: result
             }
         }
-        .onAppear { height = store.data.height ?? 170 }
+        .onAppear { height = store.data.height ?? 170; if Demo.value("-stage") == "live" { stage = 1; Task { await cam.begin() } } }
         .onDisappear { cam.end() }
         .sensoryFeedback(.success, trigger: stage) { _, n in n == 2 }
     }
@@ -184,7 +182,7 @@ struct BodyCaptureView: View {
             Text("Körper-Scan").font(.largeTitle.weight(.bold)).padding(.top, 12)
             VStack(alignment: .leading, spacing: 16) {
                 step(1, "Stell das iPhone aufrecht hin, etwa auf Hüfthöhe, Bildschirm zu dir.")
-                step(2, "Geh zweieinhalb Meter zurück, bis man dich von Kopf bis Fuß sieht.")
+                step(2, "Geh etwa zwei Meter zurück, bis man dich von Kopf bis Fuß sieht.")
                 step(3, "Hör auf die Ansagen: erst von vorne, dann von der Seite.")
             }
             .padding(.top, 20)
@@ -230,7 +228,7 @@ struct BodyCaptureView: View {
                     Text(cam.step == .front ? "Von vorne" : "Von der Seite").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.45), in: .capsule)
                 }
                 Spacer()
-                // Groß, damit du es aus zweieinhalb Metern lesen kannst
+                // Groß, damit du es aus zwei Metern lesen kannst
                 if case let .still(n) = cam.hint { Text("\(n)").font(.tall(220)) }
                 Text(cam.hint.text).font(.system(size: 34, weight: .bold)).multilineTextAlignment(.center).minimumScaleFactor(0.6)
                     .padding(20).frame(maxWidth: .infinity).background(.black.opacity(0.6), in: .rect(cornerRadius: 26))

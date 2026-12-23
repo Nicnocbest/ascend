@@ -18,4 +18,11 @@ shot 17-first-home 3 -fresh 1 -tab 0
 shot 18-first-journey 3 -fresh 1 -tab 2
 shot 19-face 3 -tab 0 -open face
 shot 20-body 3 -tab 0 -open body
+shot 22-bodylive 3 -tab 0 -open body -stage live
 shot 21-film 3 -tab 2 -open film
+shot 23-journey2 4 -tab 2 -y 620
+shot 24-journey3 4 -tab 2 -y 1330
+shot 25-journey4 4 -tab 2 -y 2000
+shot 26-report2 4 -tab 3 -y 560
+shot 27-training2 4 -tab 1 -y 330
+shot 28-push-end 4 -tab 1 -open push-end

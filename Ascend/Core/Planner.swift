@@ -117,7 +117,7 @@ enum Progression {
                 n.target = e.lo
                 return Outcome(state: n, message: "Nächste Stufe: \(e.levels[n.level])", better: true)
             }
-            return Outcome(state: n, message: "Obergrenze erreicht, halt das Niveau", better: true)
+            return Outcome(state: n, message: "Obergrenze erreicht. Tausch die Übung, dann geht es weiter hoch.", better: false)
         }
 
         if (reps.min() ?? 0) < e.lo {

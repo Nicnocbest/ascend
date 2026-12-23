@@ -71,7 +71,7 @@ struct RootView: View {
             VStack(spacing: 26) {
                 Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath").font(.system(size: 54, weight: .light))
                 if guarded, !lock.open, phase == .active {
-                    Button("Entsperren") { Task { await lock.unlock(enabled: true) } }.buttonStyle(SolidButton()).frame(width: 190)
+                    Button("Entsperren") { Task { await lock.unlock(enabled: true, tapped: true) } }.buttonStyle(SolidButton()).frame(width: 190)
                 }
             }
         }

@@ -57,6 +57,7 @@ struct SettingsView: View {
                 }
                 .foregroundStyle(.white)
             }
+            .tint(Ink.gain)
             .scrollContentBackground(.hidden)
             .background(.black)
             .navigationTitle("Einstellungen")

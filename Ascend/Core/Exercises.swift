@@ -49,6 +49,7 @@ struct Exercise: Identifiable, Hashable {
 
 enum Library {
     static let slower = ["normal", "3 Sekunden runter", "mit Rucksack"]
+    static let slowerTop = ["normal", "3 Sekunden runter", "oben 2 Sekunden halten"]
 
     static let all: [Exercise] = [
         // MARK: Brust und Trizeps
@@ -124,7 +125,7 @@ enum Library {
         Exercise(
             id: "triceps", name: "Trizeps über Kopf", muscles: "Trizeps", kind: .reps,
             sets: 3, lo: 10, hi: 16, start: 12, note: "8-kg-Kettlebell", rest: 75, shoulder: true,
-            levels: ["normal", "3 Sekunden runter"],
+            levels: slowerTop,
             setup: "Steh stabil und halt die Kettlebell mit beiden Händen über dem Kopf.",
             steps: [
                 "Oberarme bleiben senkrecht neben dem Kopf.",
@@ -161,7 +162,7 @@ enum Library {
         Exercise(
             id: "rowDB", name: "Rudern mit einem Arm", muscles: "Breiter Rücken, Bizeps", kind: .reps,
             sets: 3, lo: 10, hi: 20, start: 10, note: "10 kg, je Arm", rest: 75,
-            levels: ["normal", "3 Sekunden runter"],
+            levels: slowerTop,
             setup: "Eine Hand auf einem Stuhl abstützen, Rücken gerade wie ein Tisch.",
             steps: [
                 "Lass die Hantel ganz aushängen.",
@@ -184,7 +185,7 @@ enum Library {
         Exercise(
             id: "curlDB", name: "Bizeps-Curls", muscles: "Bizeps", kind: .reps,
             sets: 3, lo: 8, hi: 16, start: 8, note: "10 kg, je Arm", rest: 60,
-            levels: ["normal", "3 Sekunden runter"],
+            levels: slowerTop,
             setup: "Steh gerade, Ellbogen fest am Körper.",
             steps: [
                 "Dreh die Handfläche beim Hochgehen nach oben.",
@@ -196,7 +197,7 @@ enum Library {
         Exercise(
             id: "hammer", name: "Hammer Curls", muscles: "Oberarm außen, Unterarm", kind: .reps,
             sets: 3, lo: 8, hi: 14, start: 10, note: "Kurzhanteln, je Arm", rest: 60,
-            levels: ["normal", "3 Sekunden runter"],
+            levels: slowerTop,
             setup: "Handflächen zeigen zueinander, wie beim Hämmern.",
             steps: [
                 "Beug einen Arm nach dem anderen.",
@@ -210,7 +211,7 @@ enum Library {
         // MARK: Bauch
         Exercise(
             id: "dragon", name: "Dragon Flags", muscles: "Ganzer Bauch", kind: .reps,
-            sets: 3, lo: 5, hi: 12, start: 8, rest: 90, abs: true, levels: ["normal", "4 Sekunden runter"],
+            sets: 3, lo: 5, hi: 12, start: 8, rest: 90, abs: true, levels: ["normal", "4 Sekunden runter", "unten 2 Sekunden halten"],
             setup: "Leg dich hin und halt dich hinter dem Kopf an etwas Festem fest.",
             steps: [
                 "Heb den Körper als gerades Brett an, nur die Schultern liegen auf.",
@@ -221,7 +222,7 @@ enum Library {
             swaps: ["plank", "flutter"]),
         Exercise(
             id: "flutter", name: "Butterfly Kicks", muscles: "Unterer Bauch", kind: .hold,
-            sets: 3, lo: 30, hi: 60, start: 30, step: 5, rest: 45, abs: true,
+            sets: 3, lo: 30, hi: 60, start: 30, step: 5, rest: 45, abs: true, levels: ["normal", "Schultern angehoben"],
             setup: "Leg dich auf den Rücken, Hände unter den Po.",
             steps: [
                 "Drück den unteren Rücken in den Boden.",
@@ -232,7 +233,7 @@ enum Library {
             swaps: ["dragon", "plank"]),
         Exercise(
             id: "plank", name: "Plank", muscles: "Bauch, unterer Rücken", kind: .hold,
-            sets: 3, lo: 40, hi: 90, start: 45, step: 5, rest: 45, abs: true,
+            sets: 3, lo: 40, hi: 90, start: 45, step: 5, rest: 45, abs: true, levels: ["normal", "ein Bein angehoben", "mit Rucksack"],
             setup: "Ellbogen unter den Schultern, Körper gerade.",
             steps: [
                 "Spann Bauch und Po an.",

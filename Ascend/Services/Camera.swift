@@ -105,7 +105,7 @@ struct CameraPreview: UIViewRepresentable {
 
 /// Führt dich zum immer gleichen Gesichtsfoto und löst selbst aus.
 @Observable
-final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate {
+final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
     enum Hint: Equatable {
         case starting, denied, noFace, closer, farther, center, straight, level, dark, bright, uneven, turn, hold, saving
 
@@ -142,6 +142,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate {
     @ObservationIgnored private var paused = false
 
     func begin() async {
+        if Demo.isOn { await MainActor.run { hint = .hold; hold = 0.62 }; return }
         let ok = await start(photo: true)
         await MainActor.run { hint = ok ? .noFace : .denied }
     }
@@ -208,9 +209,16 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate {
     }
 
     private func checkSide(_ buffer: CVPixelBuffer) -> Hint {
-        let r = VNDetectHumanBodyPoseRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([r])
-        guard let o = r.results?.first, let p = try? o.recognizedPoints(.all) else { tone.quiet(); return .noFace }
+        let r = VNDetectHumanBodyPoseRequest(), face = VNDetectFaceRectanglesRequest()
+        try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([r, face])
+        let yaw = abs(face.results?.max(by: { $0.boundingBox.height < $1.boundingBox.height })?.yaw?.doubleValue ?? 0) * 180 / .pi
+        guard let o = r.results?.first, let p = try? o.recognizedPoints(.all) else {
+            // Ohne Körpererkennung hilft wenigstens der Drehwinkel des Gesichts
+            if yaw >= 70 { tone.locked(); return .hold }
+            if yaw > 12 { tone.far(yaw / 85); return .turn }
+            tone.quiet()
+            return .noFace
+        }
         func at(_ n: VNHumanBodyPoseObservation.JointName) -> VNRecognizedPoint? {
             guard let q = p[n], q.confidence > 0.3 else { return nil }
             return q
@@ -218,7 +226,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate {
         let near = angle == .left ? at(.leftEar) : at(.rightEar)
         let farEye = angle == .left ? at(.rightEye) : at(.leftEye)
         let nearEye = angle == .left ? at(.leftEye) : at(.rightEye)
-        guard let nose = at(.nose), let ear = near else { tone.far(0.1); return .turn }
+        guard let nose = at(.nose), let ear = near else { tone.far(yaw / 85); return yaw >= 70 ? .hold : .turn }
         let w = abs(nose.location.x - ear.location.x)
         // Je weiter gedreht, desto weiter liegen Nase und Ohr auseinander und desto näher rückt das hintere Auge an die Nase
         var turned = 1.0
@@ -295,10 +303,10 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate {
 
 /// Misst Schultern, Brust und Arme. Speichert kein Bild, nur Zentimeter und Umriss.
 @Observable
-final class BodyCamera: CameraCore {
+final class BodyCamera: CameraCore, @unchecked Sendable {
     enum Step: Equatable { case front, side, done }
     enum Hint: Equatable {
-        case starting, denied, nobody, back, feet, arms, turn, still(Int), measuring
+        case starting, denied, nobody, back, closer, feet, arms, turn, still(Int), measuring
 
         var text: String {
             switch self {
@@ -306,9 +314,10 @@ final class BodyCamera: CameraCore {
             case .denied: return "Ohne Kamera geht es nicht. Erlaub sie in den Einstellungen."
             case .nobody: return "Stell dich ganz ins Bild"
             case .back: return "Noch einen Schritt zurück"
+            case .closer: return "Einen Schritt näher"
             case .feet: return "Man muss Kopf und Füße sehen"
             case .arms: return "Arme ein Stück vom Körper weg"
-            case .turn: return "Dreh dich zur Seite, Arme nach hinten"
+            case .turn: return "Dreh dich zur Seite, Arme locker hängen lassen"
             case let .still(n): return "Stillhalten, \(n)"
             case .measuring: return "Misst"
             }
@@ -330,11 +339,12 @@ final class BodyCamera: CameraCore {
     @ObservationIgnored private var restUntil = 0.0
 
     func begin() async {
+        if Demo.isOn { await MainActor.run { hint = .still(2) }; return }
         pace = 0.12
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
         let ok = await start(photo: false)
         await MainActor.run { hint = ok ? .nobody : .denied }
-        if ok { say("Geh etwa zweieinhalb Meter zurück, bis man dich ganz sieht.", at: 0) }
+        if ok { say("Geh etwa zwei Meter zurück, bis man dich ganz sieht.", at: 0) }
     }
 
     func end() {
@@ -382,6 +392,11 @@ final class BodyCamera: CameraCore {
             show(.back, dots); say("Noch einen Schritt zurück.", at: time)
             return
         }
+        if tall < 0.34 {
+            goodSince = nil
+            show(.closer, dots); say("Komm einen Schritt näher.", at: time)
+            return
+        }
         let wide = abs((j.shoulderL?.x ?? sl.x) - (j.shoulderR?.x ?? sl.x)) * w / (tall * h)
         if stage == .front {
             if wide < 0.15 { goodSince = nil; show(.nobody, dots); say("Schau gerade in die Kamera.", at: time); return }
@@ -415,7 +430,7 @@ final class BodyCamera: CameraCore {
             }
             fronts = shots; shots = []; goodSince = nil; stage = .side; restUntil = time + 1.5
             DispatchQueue.main.async { self.step = .side; self.hint = .turn }
-            say("Super. Jetzt dreh dich zur Seite.", at: time)
+            say("Super. Jetzt dreh dich zur Seite und lass die Arme locker hängen.", at: time)
             return
         }
         stage = .done
