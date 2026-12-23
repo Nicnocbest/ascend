@@ -37,6 +37,7 @@ struct HomeView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
+        .modifier(TopEdge())
         .background(.black)
         .fullScreenCover(isPresented: $camera) { FaceCaptureView(angles: sunday ? Angle.allCases.filter { !store.data.hasFace(on: today, $0) }.ifEmpty(Angle.allCases) : [.front]) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }

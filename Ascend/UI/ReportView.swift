@@ -41,6 +41,7 @@ struct ReportView: View {
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
+        .modifier(TopEdge())
         .background(.black)
     }
 

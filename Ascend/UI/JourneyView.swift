@@ -9,6 +9,7 @@ struct JourneyView: View {
     @State private var importing = false
     @State private var film = false
     @State private var scan = false
+    @State private var allLifts = false
 
     private var today: Day { store.today }
     private var shots: [FaceEntry] { store.data.faces(angle) }
@@ -39,6 +40,7 @@ struct JourneyView: View {
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
+        .modifier(TopEdge())
         .background(.black)
         .sheet(isPresented: $importing) { ImportView(angle: angle) }
         .fullScreenCover(isPresented: $film) { FilmView(faces: shots) }
@@ -206,18 +208,22 @@ struct JourneyView: View {
                 Text("Rechnet die App aus deinen Sätzen aus. Ab dem zweiten Training steht hier, um wie viel du stärker bist.")
                     .foregroundStyle(Ink.soft).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
             } else {
-                ForEach(list, id: \.exercise.id) { i in
+                let few = allLifts ? list : Array(list.prefix(5))
+                ForEach(few, id: \.exercise.id) { i in
                     HStack(spacing: 16) {
-                        Text(i.exercise.name)
+                        Text(i.exercise.name).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 8)
                         Spark(values: Strength.series(store.data, i.exercise.id).map(\.value), color: i.change > 0 ? Ink.gain : .white).frame(width: 64, height: 26)
                         Text(Num.change(i.change)).font(.tall(26)).frame(minWidth: 62, alignment: .trailing)
                     }
                     .frame(minHeight: 52)
                     .accessibilityElement(children: .combine)
-                    if i.exercise != list.last?.exercise { Hairline() }
+                    if i.exercise != few.last?.exercise { Hairline() }
                 }
-                .padding(.top, 6)
+                if list.count > 5 {
+                    Button(allLifts ? "Weniger zeigen" : "Alle \(list.count) Übungen zeigen") { withAnimation(.snappy) { allLifts.toggle() } }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton())
+                }
             }
         }
     }

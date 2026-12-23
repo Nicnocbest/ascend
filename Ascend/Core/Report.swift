@@ -54,13 +54,15 @@ enum Report {
         if let r = average(data, 0..<7, from: monday, \.restingHR), let b = average(data, 0..<28, from: monday - 28, \.restingHR), abs(r - b) >= 1.5 {
             changed.append(.init(tone: r < b ? .better : .attention, text: "Dein Ruhepuls lag bei \(Num.de(r, 0)), sonst bei \(Num.de(b, 0))."))
         }
-        // Kraft: letzte Woche gegen davor
+        // Kraft: diese Woche gegen das Mal davor
+        var stronger: [String] = []
         for e in Library.all where e.kind != .hold {
             let p = Strength.series(data, e.id)
             guard let now = p.last(where: { $0.day >= monday && $0.day < monday + 7 }), let old = p.last(where: { $0.day < monday }), old.value > 0 else { continue }
             let c = (now.value / old.value - 1) * 100
-            if c >= 1.5 { changed.append(.init(tone: .better, text: "\(e.name): \(Num.change(c)) Kraft gegenüber dem letzten Mal davor.")) }
+            if c >= 1.5 { stronger.append("\(e.name) \(Num.change(c))") }
         }
+        if !stronger.isEmpty { changed.append(.init(tone: .better, text: "Stärker als letztes Mal: \(stronger.joined(separator: ", ")).")) }
         // Gesicht seit dem Start
         let front = data.faces(.front)
         if let start = front.first(where: \.guided) {

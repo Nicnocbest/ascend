@@ -117,6 +117,17 @@ extension ScreenTitle where Trailing == EmptyView {
     init(_ text: String) { self.init(text: text) { EmptyView() } }
 }
 
+/// Hält den Bereich hinter Uhrzeit und Akku frei, wenn der Inhalt hochscrollt
+struct TopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18).allowsHitTesting(false)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.black) }
+    }
+}
+
 /// Nur für Screenshots im Simulator: startet weiter unten
 struct DemoScroll: ViewModifier {
     @State private var at = ScrollPosition()

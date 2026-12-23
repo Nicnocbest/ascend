@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		A5CE4D000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A5CE4D00000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5CE4D000000000000000009;
+			remoteInfo = Ascend;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		A5CE4D00000000000000001E /* AscendUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AscendUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5CE4D000000000000000001 /* Ascend.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ascend.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5CE4D000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A5CE4D000000000000000003 /* Ascend.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ascend.entitlements; sourceTree = "<group>"; };
@@ -16,6 +27,11 @@
 		A5CE4D000000000000000004 /* Ascend */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Ascend;
+			sourceTree = "<group>";
+		};
+		A5CE4D00000000000000001F /* AscendUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AscendUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +51,7 @@
 			isa = PBXGroup;
 			children = (
 				A5CE4D000000000000000004 /* Ascend */,
+				A5CE4D00000000000000001F /* AscendUITests */,
 				A5CE4D000000000000000007 /* Config */,
 				A5CE4D000000000000000008 /* Products */,
 			);
@@ -53,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				A5CE4D000000000000000001 /* Ascend.app */,
+				A5CE4D00000000000000001E /* AscendUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -82,6 +100,25 @@
 			productReference = A5CE4D000000000000000001 /* Ascend.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A5CE4D000000000000000020 /* AscendUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5CE4D000000000000000021 /* Build configuration list for PBXNativeTarget "AscendUITests" */;
+			buildPhases = (
+				A5CE4D000000000000000022 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A5CE4D000000000000000023 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A5CE4D00000000000000001F /* AscendUITests */,
+			);
+			name = AscendUITests;
+			productName = AscendUITests;
+			productReference = A5CE4D00000000000000001E /* AscendUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -107,6 +144,7 @@
 			projectRoot = "";
 			targets = (
 				A5CE4D000000000000000009 /* Ascend */,
+				A5CE4D000000000000000020 /* AscendUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -129,7 +167,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A5CE4D000000000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A5CE4D000000000000000023 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5CE4D000000000000000009 /* Ascend */;
+			targetProxy = A5CE4D000000000000000028 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A5CE4D00000000000000000D /* Debug */ = {
@@ -214,6 +267,36 @@
 			};
 			name = Release;
 		};
+		A5CE4D000000000000000024 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = de.nicnocc.ascend.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Ascend;
+			};
+			name = Debug;
+		};
+		A5CE4D000000000000000025 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = de.nicnocc.ascend.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Ascend;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -231,6 +314,15 @@
 			buildConfigurations = (
 				A5CE4D00000000000000000F /* Debug */,
 				A5CE4D000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A5CE4D000000000000000021 /* Build configuration list for PBXNativeTarget "AscendUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5CE4D000000000000000024 /* Debug */,
+				A5CE4D000000000000000025 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -183,7 +183,7 @@ enum Library {
             mistake: "Aus dem Rücken schwingen.",
             swaps: ["curlDB"]),
         Exercise(
-            id: "curlDB", name: "Bizeps-Curls", muscles: "Bizeps", kind: .reps,
+            id: "curlDB", name: "Kurzhantel-Curls", muscles: "Bizeps", kind: .reps,
             sets: 3, lo: 8, hi: 16, start: 8, note: "10 kg, je Arm", rest: 60,
             levels: slowerTop,
             setup: "Steh gerade, Ellbogen fest am Körper.",

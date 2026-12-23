@@ -29,6 +29,7 @@ struct TrainingView: View {
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
+        .modifier(TopEdge())
         .background(.black)
         .safeAreaInset(edge: .bottom) { start }
         .sheet(item: $editing) { DaySheet(plan: $0).presentationDetents([.medium]) }
