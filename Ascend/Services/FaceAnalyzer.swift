@@ -1,0 +1,151 @@
+import CoreGraphics
+import Foundation
+import Vision
+
+/// Findet das Gesicht, richtet es aus und misst. Läuft komplett auf dem iPhone.
+enum FaceAnalyzer {
+    enum Failure: LocalizedError {
+        case noFace
+        case broken
+        var errorDescription: String? {
+            switch self {
+            case .noFace: return "Auf dem Foto ist kein Gesicht zu erkennen. Nimm eins, auf dem du groß und gut beleuchtet drauf bist."
+            case .broken: return "Das Foto ließ sich nicht öffnen."
+            }
+        }
+    }
+
+    struct Result {
+        var aligned: CGImage
+        var metrics: FaceMetrics
+    }
+
+    /// Ausgabe doppelt so groß wie die Messfläche
+    static let scale = 2
+
+    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle) async throws -> Result {
+        try await Task.detached(priority: .userInitiated) {
+            angle == .front ? try front(image, hair: hair) : try profile(image, angle: angle)
+        }.value
+    }
+
+    private static func points(_ r: VNFaceLandmarkRegion2D?, _ size: CGSize) -> [CGPoint] {
+        (r?.pointsInImage(imageSize: size) ?? []).map { CGPoint(x: $0.x, y: size.height - $0.y) }
+    }
+
+    private static func center(_ p: [CGPoint]) -> CGPoint {
+        let n = CGFloat(max(1, p.count))
+        return CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
+    }
+
+    private static func front(_ image: CGImage, hair: CGImage?) throws -> Result {
+        let size = CGSize(width: image.width, height: image.height)
+        let request = VNDetectFaceLandmarksRequest()
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        let faces = (request.results ?? []).sorted { $0.boundingBox.height > $1.boundingBox.height }
+        guard let lm = faces.first?.landmarks else { throw Failure.noFace }
+        let eyes = [points(lm.leftEye, size), points(lm.rightEye, size)].filter { $0.count > 3 }.sorted { center($0).x < center($1).x }
+        guard eyes.count == 2 else { throw Failure.noFace }
+        let l = center(eyes[0]), r = center(eyes[1])
+        guard r.x - l.x > 40 else { throw Failure.noFace }
+
+        let k = CGFloat(scale)
+        let W = FaceMeasure.width, H = FaceMeasure.height
+        let big = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x * k, y: FaceMeasure.eyeL.y * k), CGPoint(x: FaceMeasure.eyeR.x * k, y: FaceMeasure.eyeR.y * k))
+        let small = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x, y: FaceMeasure.eyeL.y), CGPoint(x: FaceMeasure.eyeR.x, y: FaceMeasure.eyeR.y))
+        guard let aligned = Img.draw(image, width: W * scale, height: H * scale, big),
+              let flat = Img.draw(image, width: W, height: H, small),
+              let px = Img.pixels(flat, width: W, height: H) else { throw Failure.broken }
+
+        let lids = eyes.map { e in Double(e.map { $0.applying(small).y }.max() ?? 0) }
+        var m = FaceMetrics()
+        m.eyes = FaceMeasure.eyes(px, lids: (lids[0], lids[1]))
+        m.skin = FaceMeasure.skin(px)
+        if let hair {
+            // Die Haarmaske der Kamera ist kleiner als das Foto
+            let f = CGFloat(image.width) / CGFloat(hair.width)
+            if let h = Img.draw(hair, width: W, height: H, CGAffineTransform(scaleX: f, y: f).concatenating(small)), let mask = Img.mask(h, width: W, height: H) {
+                m.hair = FaceMeasure.hair(mask)
+            }
+        } else if let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
+            m.hair = FaceMeasure.hair(mask)
+        }
+        return Result(aligned: aligned, metrics: m)
+    }
+
+    /// Bildet zwei Punkte auf zwei andere ab, nur mit Drehen, Schieben und Größe
+    static func fit(_ a: CGPoint, _ b: CGPoint, to c: CGPoint, _ d: CGPoint) -> CGAffineTransform {
+        let s = CGPoint(x: b.x - a.x, y: b.y - a.y), t = CGPoint(x: d.x - c.x, y: d.y - c.y)
+        let k = hypot(t.x, t.y) / max(1, hypot(s.x, s.y))
+        let w = atan2(t.y, t.x) - atan2(s.y, s.x)
+        return CGAffineTransform(translationX: c.x, y: c.y).rotated(by: w).scaledBy(x: k, y: k).translatedBy(x: -a.x, y: -a.y)
+    }
+
+    private static func personMask(_ image: CGImage) -> Mask? {
+        let r = VNGeneratePersonSegmentationRequest()
+        r.qualityLevel = .balanced
+        r.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([r])
+        guard let b = r.results?.first?.pixelBuffer, let cg = Img.cg(b) else { return nil }
+        return Img.mask(cg, width: FaceMeasure.width, height: FaceMeasure.height)
+    }
+
+    /// Seitenprofil: Nase und Ohr landen immer an derselben Stelle
+    private static func profile(_ image: CGImage, angle: Angle) throws -> Result {
+        let size = CGSize(width: image.width, height: image.height)
+        let r = VNDetectHumanBodyPoseRequest()
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([r])
+        let W = CGFloat(FaceMeasure.width * scale), H = CGFloat(FaceMeasure.height * scale)
+        var t: CGAffineTransform?
+        if let o = r.results?.first, let p = try? o.recognizedPoints(.all) {
+            func at(_ n: VNHumanBodyPoseObservation.JointName) -> (CGPoint, Float)? {
+                guard let q = p[n], q.confidence > 0.25 else { return nil }
+                return (CGPoint(x: q.location.x * size.width, y: (1 - q.location.y) * size.height), q.confidence)
+            }
+            let ears = [at(.leftEar), at(.rightEar)].compactMap { $0 }.sorted { $0.1 > $1.1 }
+            if let nose = at(.nose)?.0, let ear = ears.first?.0, abs(ear.x - nose.x) > 30 {
+                let left = nose.x < ear.x // Nase zeigt im Bild nach links
+                let n = CGPoint(x: left ? W * 0.18 : W * 0.82, y: H * 0.52)
+                let e = CGPoint(x: left ? W * 0.67 : W * 0.33, y: H * 0.445)
+                t = fit(nose, ear, to: n, e)
+            }
+        }
+        let k = max(W / size.width, H / size.height)
+        let fallback = CGAffineTransform(translationX: (W - size.width * k) / 2, y: (H - size.height * k) / 2).scaledBy(x: k, y: k)
+        guard let out = Img.draw(image, width: Int(W), height: Int(H), t ?? fallback) else { throw Failure.broken }
+        return Result(aligned: out, metrics: FaceMetrics())
+    }
+}
+
+/// Misst den Körper aus einem Kamerabild. Das Bild selbst wird danach verworfen.
+enum BodyAnalyzer {
+    static func joints(_ o: VNHumanBodyPoseObservation, width: Double, height: Double) -> Joints {
+        guard let p = try? o.recognizedPoints(.all) else { return Joints() }
+        func at(_ n: VNHumanBodyPoseObservation.JointName) -> Pt? {
+            guard let q = p[n], q.confidence > 0.3 else { return nil }
+            return Pt(x: Double(q.location.x) * width, y: (1 - Double(q.location.y)) * height)
+        }
+        return Joints(eyes: Joints.mid(at(.leftEye), at(.rightEye)) ?? at(.nose),
+                      shoulderL: at(.leftShoulder), shoulderR: at(.rightShoulder), elbowL: at(.leftElbow), elbowR: at(.rightElbow),
+                      hipL: at(.leftHip), hipR: at(.rightHip), ankleL: at(.leftAnkle), ankleR: at(.rightAnkle))
+    }
+
+    struct Frame {
+        var metrics: BodyMetrics?
+        var depth: Double?
+        var outline: [Double]
+    }
+
+    static func measure(_ buffer: CVPixelBuffer, height: Double, side: Bool) -> Frame? {
+        let pose = VNDetectHumanBodyPoseRequest()
+        let seg = VNGeneratePersonSegmentationRequest()
+        seg.qualityLevel = .accurate
+        seg.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([pose, seg])
+        guard let o = pose.results?.first, let b = seg.results?.first?.pixelBuffer, let mask = Img.mask(b) else { return nil }
+        let j = joints(o, width: Double(mask.w), height: Double(mask.h))
+        let line = BodyMeasure.outline(mask, j, height: height)
+        if side { return Frame(metrics: nil, depth: BodyMeasure.side(mask, j, height: height), outline: line) }
+        return Frame(metrics: BodyMeasure.front(mask, j, height: height), depth: nil, outline: line)
+    }
+}

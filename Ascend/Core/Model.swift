@@ -1,0 +1,200 @@
+import Foundation
+
+enum DayKind: String, Codable, CaseIterable {
+    case training, football, rest
+    var label: String {
+        switch self {
+        case .training: return "Training"
+        case .football: return "Fußball"
+        case .rest: return "Pause"
+        }
+    }
+}
+
+struct ExerciseState: Codable, Equatable {
+    var load: Double
+    var target: Int
+    var level = 0
+    /// So viele Trainings wird nicht gesteigert (Schulter beruhigen)
+    var hold = 0
+    var stall = 0
+}
+
+struct SetLog: Codable, Equatable {
+    var reps: Int
+    var load: Double
+    var level: Int
+}
+
+struct ExerciseLog: Codable, Equatable {
+    var id: String
+    var target: Int
+    var sets: [SetLog]
+    /// nil = nicht gefragt
+    var pain: Bool? = nil
+}
+
+struct Session: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var day: Day
+    var focus: Focus
+    var place: Place
+    var minutes: Int
+    var logs: [ExerciseLog]
+}
+
+struct HealthDay: Codable, Equatable {
+    var sleep: Double? = nil        // Stunden
+    var restingHR: Double? = nil    // Schläge pro Minute
+    var respiration: Double? = nil  // Atemzüge pro Minute
+    var hrv: Double? = nil          // ms
+    var steps: Double? = nil
+
+    var isEmpty: Bool { sleep == nil && restingHR == nil && respiration == nil && hrv == nil && steps == nil }
+
+    /// Neue Werte gewinnen, fehlende bleiben stehen.
+    mutating func merge(_ o: HealthDay) {
+        sleep = o.sleep ?? sleep
+        restingHR = o.restingHR ?? restingHR
+        respiration = o.respiration ?? respiration
+        hrv = o.hrv ?? hrv
+        steps = o.steps ?? steps
+    }
+}
+
+enum Angle: String, Codable, CaseIterable, Identifiable {
+    case front, left, right
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .front: return "Vorne"
+        case .left: return "Links"
+        case .right: return "Rechts"
+        }
+    }
+}
+
+struct FaceMetrics: Codable, Equatable {
+    /// Wie viel dunkler die Haut unter den Augen ist als die Wange (Helligkeitsstufen)
+    var eyes: Double? = nil
+    /// Wie unruhig die Haut ist (Flecken und Rötungen), kleiner ist glatter
+    var skin: Double? = nil
+    /// Wie weit die Haare seitlich unter die Augenbraue reichen, in cm
+    var hair: Double? = nil
+}
+
+struct FaceEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var day: Day
+    var angle: Angle
+    /// true = mit der geführten Kamera der App aufgenommen
+    var guided: Bool
+    var file: String
+    var metrics = FaceMetrics()
+}
+
+struct BodyMetrics: Codable, Equatable {
+    var shoulders: Double? = nil
+    var chest: Double? = nil
+    var chestDepth: Double? = nil
+    var arm: Double? = nil
+}
+
+struct BodyEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var day: Day
+    var height: Double
+    var metrics: BodyMetrics
+    /// Streuung der Einzelbilder in cm
+    var spread: Double
+    /// Umriss in cm, x von der Körpermitte, y von den Füßen nach oben; abwechselnd x, y
+    var front: [Double]
+    var side: [Double]
+}
+
+struct Draft: Codable, Equatable {
+    var day: Day
+    var focus: Focus
+    var place: Place
+    var started: Date
+    var index: Int
+    var logs: [ExerciseLog]
+}
+
+struct DayChecks: Codable, Equatable {
+    var creatine = false
+}
+
+struct Settings: Codable, Equatable {
+    var creatineGrams: Double = 4
+    var faceLock = true
+    var morningReminder = false
+    var reminderHour = 7
+    var reminderMinute = 0
+    var sundayReminder = false
+    var lastCut = Day(2026, 12, 9)
+    var modCut = Day(2027, 2, 10)
+    var onboarded = false
+}
+
+struct AppData: Codable, Equatable {
+    var version = 1
+    var startDay: Day
+    var journeyStart = Day(2025, 1, 1)
+    var goalDay = Day(2027, 8, 2)
+    var height: Double? = nil
+    var heightDay: Day? = nil
+    /// Montag … Sonntag
+    var week: [DayKind] = [.football, .training, .training, .rest, .training, .training, .rest]
+    var dadDays: [Bool] = Array(repeating: false, count: 7)
+    /// Einzelne Tage, an denen es anders ist als sonst
+    var placeFor: [String: Place] = [:]
+    var states: [String: ExerciseState] = [:]
+    var swaps: [String: String] = [:]
+    var sessions: [Session] = []
+    var checks: [String: DayChecks] = [:]
+    var health: [String: HealthDay] = [:]
+    var faces: [FaceEntry] = []
+    var bodies: [BodyEntry] = []
+    var settings = Settings()
+    /// Angefangenes Training, falls die App zwischendurch zugeht
+    var draft: Draft? = nil
+
+    init(startDay: Day) { self.startDay = startDay }
+
+    // MARK: Kurze Wege
+
+    func key(_ day: Day) -> String { day.iso }
+
+    func place(on day: Day) -> Place {
+        placeFor[day.iso] ?? (dadDays[day.weekday] ? .dad : .home)
+    }
+
+    func state(_ id: String) -> ExerciseState {
+        if let s = states[id] { return s }
+        let e = Library.get(id)
+        return ExerciseState(load: e.load, target: e.start, hold: id == "bench" ? 2 : 0)
+    }
+
+    func session(on day: Day) -> Session? { sessions.last { $0.day == day } }
+
+    func faces(_ angle: Angle) -> [FaceEntry] {
+        faces.filter { $0.angle == angle }.sorted { ($0.day, $0.guided ? 1 : 0) < ($1.day, $1.guided ? 1 : 0) }
+    }
+
+    func hasFace(on day: Day, _ angle: Angle = .front) -> Bool {
+        faces.contains { $0.day == day && $0.angle == angle && $0.guided }
+    }
+
+    var healthDays: [(day: Day, value: HealthDay)] {
+        health.compactMap { k, v in Day(iso: k).map { ($0, v) } }.sorted { $0.0 < $1.0 }
+    }
+
+    var bodiesSorted: [BodyEntry] { bodies.sorted { $0.day < $1.day } }
+
+    /// Nächster Körper-Scan: alle zwei Wochen
+    func nextBodyScan(from today: Day) -> Day {
+        guard let last = bodiesSorted.last else { return today }
+        return max(last.day + 14, today)
+    }
+}

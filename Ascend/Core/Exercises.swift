@@ -1,0 +1,264 @@
+import Foundation
+
+enum Place: String, Codable, CaseIterable {
+    case home, dad
+    var label: String { self == .home ? "Zuhause" : "Bei Papa" }
+}
+
+enum Focus: String, Codable, CaseIterable {
+    case push, pull
+    var title: String { self == .push ? "Brust und Trizeps" : "Rücken und Bizeps" }
+    var short: String { self == .push ? "Brust" : "Rücken" }
+    var other: Focus { self == .push ? .pull : .push }
+}
+
+enum LoadKind: String, Codable { case weight, reps, hold }
+
+struct Exercise: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let muscles: String
+    let kind: LoadKind
+    let sets: Int
+    /// Wiederholungen oder Sekunden: von … bis
+    let lo: Int
+    let hi: Int
+    /// Startwert der Wiederholungen oder Sekunden
+    let start: Int
+    /// Startgewicht in kg (nur bei .weight)
+    var load: Double = 0
+    /// Kleinster Schritt nach oben (kg oder Sekunden)
+    var step: Double = 1
+    /// Was hinter dem Wert steht, z. B. "pro Seite"
+    var note: String = ""
+    var rest: Int = 90
+    var shoulder = false
+    var abs = false
+    /// Schwerer machen ohne Gewicht
+    var levels: [String] = ["normal"]
+    let setup: String
+    let steps: [String]
+    let mistake: String
+    var tip: String? = nil
+    /// Womit man tauschen kann
+    var swaps: [String] = []
+
+    static func == (l: Exercise, r: Exercise) -> Bool { l.id == r.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+enum Library {
+    static let slower = ["normal", "3 Sekunden runter", "mit Rucksack"]
+
+    static let all: [Exercise] = [
+        // MARK: Brust und Trizeps
+        Exercise(
+            id: "bench", name: "Bankdrücken", muscles: "Brust, Trizeps", kind: .weight,
+            sets: 4, lo: 8, hi: 12, start: 8, load: 18.75, step: 1.25, note: "pro Seite", rest: 120, shoulder: true,
+            setup: "Augen unter der Stange, Füße fest am Boden. Griff etwas breiter als die Schultern.",
+            steps: [
+                "Zieh die Schulterblätter nach hinten unten und lass sie da.",
+                "Senk die Stange langsam zur unteren Brust, Ellbogen etwa 45 Grad vom Körper weg.",
+                "Drück hoch, bis die Arme fast gestreckt sind.",
+            ],
+            mistake: "Ellbogen seitlich ganz raus. Das geht direkt auf die Schulter.",
+            tip: "Lass immer zwei Wiederholungen übrig, vor allem wenn niemand daneben steht.",
+            swaps: ["floorPress", "pushUp"]),
+        Exercise(
+            id: "floorPress", name: "Bodendrücken", muscles: "Brust, Trizeps", kind: .weight,
+            sets: 4, lo: 8, hi: 12, start: 8, load: 17.5, step: 1.25, note: "pro Seite", rest: 120,
+            setup: "Leg dich auf den Boden, Knie angewinkelt, Stange über der Brust.",
+            steps: [
+                "Senk die Stange, bis die Oberarme den Boden berühren.",
+                "Kurz ablegen, nicht aufprallen lassen.",
+                "Drück hoch, bis die Arme fast gestreckt sind.",
+            ],
+            mistake: "Die Ellbogen auf den Boden knallen lassen.",
+            tip: "Der Boden stoppt die Ellbogen, deshalb schont das die Schulter.",
+            swaps: ["bench", "pushUp"]),
+        Exercise(
+            id: "pushUpFeet", name: "Liegestütze, Füße hoch", muscles: "Obere Brust, Schulter, Trizeps", kind: .reps,
+            sets: 3, lo: 10, hi: 20, start: 12, rest: 90, levels: slower,
+            setup: "Füße aufs Bett oder einen stabilen Stuhl, Hände unter den Schultern.",
+            steps: [
+                "Spann Bauch und Po an, dein Körper bleibt ein Brett.",
+                "Geh runter, bis die Brust fast den Boden berührt.",
+                "Drück dich gerade wieder hoch.",
+            ],
+            mistake: "Die Hüfte hängt durch. Dann arbeitet der Rücken statt der Brust.",
+            tip: "Trifft die obere Brust, also genau die Stelle, die dir von der Seite fehlt.",
+            swaps: ["pushUp"]),
+        Exercise(
+            id: "pushUp", name: "Liegestütze", muscles: "Brust, Trizeps", kind: .reps,
+            sets: 4, lo: 12, hi: 25, start: 15, rest: 90, levels: slower,
+            setup: "Hände etwas breiter als die Schultern, Körper gerade.",
+            steps: [
+                "Spann Bauch und Po an.",
+                "Geh runter, bis die Brust fast den Boden berührt.",
+                "Drück dich gerade wieder hoch.",
+            ],
+            mistake: "Nur halb runtergehen. Lieber weniger, aber ganz.",
+            swaps: ["pushUpFeet"]),
+        Exercise(
+            id: "pushUpClose", name: "Enge Liegestütze", muscles: "Trizeps, innere Brust", kind: .reps,
+            sets: 3, lo: 8, hi: 15, start: 8, rest: 75, levels: slower,
+            setup: "Hände direkt unter der Brust, etwa schulterbreit oder enger.",
+            steps: [
+                "Ellbogen bleiben nah am Körper.",
+                "Langsam runter, Brust Richtung Hände.",
+                "Hochdrücken und den Trizeps oben kurz anspannen.",
+            ],
+            mistake: "Hände so eng, dass die Handgelenke wehtun. Dann ein Stück breiter.",
+            swaps: ["dips", "triceps"]),
+        Exercise(
+            id: "dips", name: "Dips", muscles: "Untere Brust, Trizeps", kind: .reps,
+            sets: 3, lo: 6, hi: 12, start: 8, rest: 105, shoulder: true, levels: slower,
+            setup: "Stütz dich auf die Holme, Arme gestreckt, Schultern weg von den Ohren.",
+            steps: [
+                "Lehn den Oberkörper leicht nach vorne.",
+                "Geh runter, bis die Oberarme waagerecht sind, nicht tiefer.",
+                "Drück dich hoch, ohne zu schwingen.",
+            ],
+            mistake: "Zu tief gehen. Unter waagerecht zieht es an der Schulter.",
+            swaps: ["pushUpClose"]),
+        Exercise(
+            id: "triceps", name: "Trizeps über Kopf", muscles: "Trizeps", kind: .reps,
+            sets: 3, lo: 10, hi: 16, start: 12, note: "8-kg-Kettlebell", rest: 75, shoulder: true,
+            levels: ["normal", "3 Sekunden runter"],
+            setup: "Steh stabil und halt die Kettlebell mit beiden Händen über dem Kopf.",
+            steps: [
+                "Oberarme bleiben senkrecht neben dem Kopf.",
+                "Senk die Kettlebell langsam hinter den Kopf.",
+                "Streck die Arme wieder ganz durch.",
+            ],
+            mistake: "Ins Hohlkreuz gehen. Spann den Bauch an.",
+            swaps: ["pushUpClose"]),
+
+        // MARK: Rücken und Bizeps
+        Exercise(
+            id: "pullUp", name: "Klimmzüge", muscles: "Breiter Rücken, Bizeps", kind: .reps,
+            sets: 4, lo: 5, hi: 12, start: 6, rest: 120, levels: slower,
+            setup: "Griff etwas breiter als die Schultern, ganz aushängen.",
+            steps: [
+                "Zieh zuerst die Schultern nach unten.",
+                "Zieh die Ellbogen Richtung Hosentasche, bis das Kinn über der Stange ist.",
+                "Lass dich langsam wieder ganz ab.",
+            ],
+            mistake: "Mit den Beinen Schwung holen.",
+            swaps: ["rowDB"]),
+        Exercise(
+            id: "row", name: "Langhantelrudern", muscles: "Oberer Rücken, hintere Schulter", kind: .weight,
+            sets: 4, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "pro Seite", rest: 105,
+            setup: "Knie leicht gebeugt, Oberkörper nach vorne geneigt, Rücken gerade.",
+            steps: [
+                "Zieh die Stange zum Bauchnabel, nicht zur Brust.",
+                "Drück oben kurz die Schulterblätter zusammen.",
+                "Lass sie langsam wieder runter.",
+            ],
+            mistake: "Runder Rücken. Dann Gewicht runter oder zur Kurzhantel wechseln.",
+            tip: "Meldet sich dein unterer Rücken, nimm heute das Rudern mit einem Arm.",
+            swaps: ["rowDB"]),
+        Exercise(
+            id: "rowDB", name: "Rudern mit einem Arm", muscles: "Breiter Rücken, Bizeps", kind: .reps,
+            sets: 3, lo: 10, hi: 20, start: 10, note: "10 kg, je Arm", rest: 75,
+            levels: ["normal", "3 Sekunden runter"],
+            setup: "Eine Hand auf einem Stuhl abstützen, Rücken gerade wie ein Tisch.",
+            steps: [
+                "Lass die Hantel ganz aushängen.",
+                "Zieh den Ellbogen eng am Körper nach hinten oben.",
+                "Langsam ablassen, dann die Seite wechseln.",
+            ],
+            mistake: "Den Oberkörper aufdrehen, um Schwung zu holen.",
+            swaps: ["pullUp"]),
+        Exercise(
+            id: "curl", name: "Bizeps-Curls", muscles: "Bizeps", kind: .weight,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "plus Stange", rest: 75,
+            setup: "Steh gerade, Ellbogen fest am Körper.",
+            steps: [
+                "Beug die Arme, ohne die Ellbogen nach vorne zu schieben.",
+                "Oben kurz anspannen.",
+                "Drei Sekunden runterlassen. Da wächst der Bizeps am meisten.",
+            ],
+            mistake: "Aus dem Rücken schwingen.",
+            swaps: ["curlDB"]),
+        Exercise(
+            id: "curlDB", name: "Bizeps-Curls", muscles: "Bizeps", kind: .reps,
+            sets: 3, lo: 8, hi: 16, start: 8, note: "10 kg, je Arm", rest: 60,
+            levels: ["normal", "3 Sekunden runter"],
+            setup: "Steh gerade, Ellbogen fest am Körper.",
+            steps: [
+                "Dreh die Handfläche beim Hochgehen nach oben.",
+                "Oben kurz anspannen.",
+                "Drei Sekunden runterlassen.",
+            ],
+            mistake: "Aus dem Rücken schwingen.",
+            swaps: ["hammer"]),
+        Exercise(
+            id: "hammer", name: "Hammer Curls", muscles: "Oberarm außen, Unterarm", kind: .reps,
+            sets: 3, lo: 8, hi: 14, start: 10, note: "Kurzhanteln, je Arm", rest: 60,
+            levels: ["normal", "3 Sekunden runter"],
+            setup: "Handflächen zeigen zueinander, wie beim Hämmern.",
+            steps: [
+                "Beug einen Arm nach dem anderen.",
+                "Die Handfläche dreht sich nicht mit.",
+                "Langsam ablassen.",
+            ],
+            mistake: "Die Schulter mit hochziehen.",
+            tip: "Macht den Arm von der Seite breiter.",
+            swaps: ["curlDB"]),
+
+        // MARK: Bauch
+        Exercise(
+            id: "dragon", name: "Dragon Flags", muscles: "Ganzer Bauch", kind: .reps,
+            sets: 3, lo: 5, hi: 12, start: 8, rest: 90, abs: true, levels: ["normal", "4 Sekunden runter"],
+            setup: "Leg dich hin und halt dich hinter dem Kopf an etwas Festem fest.",
+            steps: [
+                "Heb den Körper als gerades Brett an, nur die Schultern liegen auf.",
+                "Lass ihn langsam ab, ohne dass die Hüfte abknickt.",
+                "Kurz über dem Boden stoppen und wieder hoch.",
+            ],
+            mistake: "Hohlkreuz. Merkst du den unteren Rücken, zieh die Knie an.",
+            swaps: ["plank", "flutter"]),
+        Exercise(
+            id: "flutter", name: "Butterfly Kicks", muscles: "Unterer Bauch", kind: .hold,
+            sets: 3, lo: 30, hi: 60, start: 30, step: 5, rest: 45, abs: true,
+            setup: "Leg dich auf den Rücken, Hände unter den Po.",
+            steps: [
+                "Drück den unteren Rücken in den Boden.",
+                "Beine gestreckt anheben und klein auf und ab schlagen.",
+                "Ruhig weiteratmen.",
+            ],
+            mistake: "Der Rücken hebt ab. Dann die Beine höher nehmen.",
+            swaps: ["dragon", "plank"]),
+        Exercise(
+            id: "plank", name: "Plank", muscles: "Bauch, unterer Rücken", kind: .hold,
+            sets: 3, lo: 40, hi: 90, start: 45, step: 5, rest: 45, abs: true,
+            setup: "Ellbogen unter den Schultern, Körper gerade.",
+            steps: [
+                "Spann Bauch und Po an.",
+                "Zieh die Ellbogen gedanklich Richtung Füße.",
+                "Ruhig weiteratmen.",
+            ],
+            mistake: "Der Po steht hoch oder hängt durch.",
+            swaps: ["flutter"]),
+    ]
+
+    static let byID: [String: Exercise] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+
+    static func get(_ id: String) -> Exercise { byID[id] ?? all[0] }
+
+    /// Welche Übungen an welchem Ort zum Tag gehören
+    static func base(_ focus: Focus, _ place: Place) -> [String] {
+        switch (focus, place) {
+        case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter"]
+        case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank"]
+        case (.push, .dad): return ["pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank"]
+        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank"]
+        }
+    }
+
+    /// Geht die Übung auch bei Papa? Dort gibt es keine Langhantel, keine Kettlebell und keine Dip-Holme.
+    static func available(_ id: String, at place: Place) -> Bool {
+        place == .home || !["bench", "floorPress", "row", "curl", "triceps", "dips", "dragon"].contains(id)
+    }
+}
