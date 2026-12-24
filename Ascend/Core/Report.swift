@@ -67,10 +67,12 @@ enum Report {
 
     private static func lead(_ data: AppData, _ monday: Day, _ today: Day) -> String {
         let done = data.sessions.filter { $0.day >= monday && $0.day < monday + 7 }.count
-        // In der ersten Woche zählen nur die Tage ab dem Start
-        let days = (0..<7).filter { monday + $0 >= data.startDay && data.week[$0].trains }.count
+        // In der ersten Woche zählen nur die Tage ab dem Start. Kranke Tage zählen nie.
+        let ill = (0..<7).filter { Sick.on(data, monday + $0, today: today) }
+        let days = (0..<7).filter { monday + $0 >= data.startDay && data.week[$0].trains && !ill.contains($0) }.count
         let want = max(done, days), over = today - monday >= 6
         if done == 0 {
+            if !ill.isEmpty { return over ? "Diese Woche warst du krank." : "Diese Woche ruhst du dich aus." }
             if data.startDay >= monday, !over { return "Deine erste Woche läuft." }
             if want == 0 { return over ? "Diese Woche war kein Training geplant." : "Diese Woche ist kein Training geplant." }
             return over ? "Diese Woche war kein Training drin." : "Diese Woche ist noch kein Training drin."

@@ -206,6 +206,8 @@ struct AppData: Codable, Equatable {
     var anchor: [String: UUID]? = nil
     /// Tag, an dem du zuletzt gewarnt wurdest, dass du krank werden könntest
     var warned: Day? = nil
+    /// Wann du dich krank gemeldet hast, die ältesten zuerst
+    var ill: [Ill]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

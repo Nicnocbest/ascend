@@ -78,4 +78,98 @@ func testHealth() {
         for (d, n) in SleepMath.nights(l, cal) where !(3...16).contains(n.hours) || n.end <= at(d - 1) || n.end > at(d + 1, 6) { check(false, "Unmögliche Nacht \(d.iso) \(n)"); return }
     }
     check(true, "Zufällige Nächte")
+
+    warnRates()
+    warnCauses()
+    warnWords()
+    sickPlan()
+    sickBlock()
+    sickData()
 }
+
+// MARK: Werde ich krank?
+
+private let begin = Day(2026, 6, 1) // Montag
+
+/// Nächte von jemandem, der montags Fußball spielt und viermal trainiert. Nach dem Fußball schlägt das Herz nachts drei bis vier Schläge schneller, so wie bei den Spielerinnen in Costa 2019.
+private func sporty(_ g: inout Rng, days: Int, football: Double = 3.5) -> AppData {
+    var a = AppData(startDay: begin), drift = 0.0
+    for i in 0..<days {
+        let day = begin + i, eve = day - 1, sleep = 7.6 + gauss(&g) * 0.8
+        drift = drift * 0.85 + gauss(&g) * 0.7
+        var hr = 58 + drift + gauss(&g) * 1.2 - 0.9 * (sleep - 7.6)
+        if i > 0, a.week[eve.weekday].plays { hr += max(0, football + gauss(&g) * 2) }
+        if i > 0, a.week[eve.weekday].trains { hr += max(0, 1.2 + gauss(&g)) }
+        a.health[day.iso] = HealthDay(sleep: sleep, restingHR: hr.rounded(), respiration: 15.5 + gauss(&g) * 0.5)
+        if a.week[day.weekday].trains { a.sessions.append(Session(day: day, focus: i % 2 == 0 ? .push : .pull, place: .home, minutes: 40, logs: [])) }
+    }
+    return a
+}
+
+/// Ein Infekt: Der Puls steigt über vier Nächte, der Atem geht etwas mit
+private func infect(_ a: inout AppData, from day: Day, _ rise: [Double]) {
+    for (k, up) in rise.enumerated() {
+        a.health[(day + k).iso]!.restingHR! += up
+        a.health[(day + k).iso]!.respiration! += up * 0.15
+    }
+}
+
+private func warnRates() {
+    var g = Rng(s: 5)
+    // Die ersten 16 Nächte: Ab der sechsten gibt es eine Einschätzung, und die soll niemanden umsonst erschrecken
+    func early(_ people: Int, _ make: (inout Rng) -> AppData) -> (alert: Double, watch: Double, scared: Double) {
+        var alert = 0, watch = 0, scared = 0, nights = 0
+        for _ in 0..<people {
+            let a = make(&g), book = HealthBaseline.Book(a, to: begin + 15, back: 15), l = (0..<16).map { book.level(begin + $0) }
+            check(l.prefix(5).allSatisfy { $0 == .learning } && !l.dropFirst(5).contains(.learning), "Ab der sechsten Nacht gibt es eine Einschätzung")
+            nights += 11
+            alert += l.filter { $0 == .alert }.count
+            watch += l.filter { $0 == .watch }.count
+            if l.contains(.alert) { scared += 1 }
+        }
+        return (Double(alert) / Double(nights), Double(watch) / Double(nights), Double(scared) / Double(people))
+    }
+    let calm = early(400) { healthy(&$0, days: 16) }, busy = early(400) { sporty(&$0, days: 16) }, hard = early(400) { sporty(&$0, days: 16, football: 5) }
+    for (n, r) in [("ohne Sport", calm), ("mit Fußball und Training", busy), ("mit hartem Fußball", hard)] {
+        print(String(format: "  Erste 16 Nächte %@: Warnung an %.2f %% der Tage, Vielleicht an %.2f %%, umsonst gewarnt %.1f %% der Leute", n as NSString, 100 * r.alert, 100 * r.watch, 100 * r.scared))
+    }
+    check(calm.scared < 0.03 && busy.scared < 0.05 && hard.scared < 0.08, "Am Anfang kaum Fehlalarme")
+    check(busy.watch < 0.02, "Auch „Vielleicht“ bleibt selten")
+
+    // Ein echter Anstieg fällt trotzdem auf, der starke fast immer
+    func found(_ people: Int, days: Int, at: Int, _ rise: [Double]) -> (alert: Double, any: Double) {
+        var alert = 0, any = 0
+        for _ in 0..<people {
+            var a = sporty(&g, days: days)
+            infect(&a, from: begin + at, rise)
+            let book = HealthBaseline.Book(a, to: begin + at + 3, back: 5), l = (0..<4).map { book.level(begin + at + $0) }
+            if l.contains(.alert) { alert += 1 }
+            if l.contains(where: { $0.rawValue >= HealthBaseline.Level.watch.rawValue }) { any += 1 }
+        }
+        return (Double(alert) / Double(people), Double(any) / Double(people))
+    }
+    for (n, days, at, rise, want) in [("ab Nacht 7", 12, 6, [5.0, 10, 12, 10], 0.8), ("ab Nacht 11", 16, 10, [5.0, 10, 12, 10], 0.85), ("nach zwei Monaten", 70, 64, [5.0, 10, 12, 10], 0.95), ("leichter, nach zwei Monaten", 70, 64, [3.0, 6, 8, 7], 0.7)] {
+        let r = found(200, days: days, at: at, rise)
+        print(String(format: "  Infekt %@: gewarnt %.0f %%, mindestens Vielleicht %.0f %%", n as NSString, 100 * r.alert, 100 * r.any))
+        check(r.alert >= want, "Infekt \(n) wird erkannt: \(r)")
+    }
+
+    // Nach Monaten mit Fußball und Training
+    var alerts = 0, watches = 0, total = 0
+    for _ in 0..<30 {
+        let a = sporty(&g, days: 160), book = HealthBaseline.Book(a, to: begin + 159, back: 100)
+        for i in 60..<160 {
+            let l = book.level(begin + i)
+            total += 1
+            if l == .alert { alerts += 1 } else if l == .watch { watches += 1 }
+        }
+    }
+    print(String(format: "  Mit Fußball und Training nach zwei Monaten: Warnung an %.2f %% der Tage, Vielleicht an %.2f %%", 100 * Double(alerts) / Double(total), 100 * Double(watches) / Double(total)))
+    check(Double(alerts) / Double(total) < 0.01, "Fußball macht keine Fehlwarnungen")
+}
+
+private func warnCauses() {}
+private func warnWords() {}
+private func sickPlan() {}
+private func sickBlock() {}
+private func sickData() {}
