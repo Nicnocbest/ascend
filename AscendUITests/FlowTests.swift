@@ -252,6 +252,48 @@ final class FlowTests: XCTestCase {
         XCTAssert(row.waitForExistence(timeout: 5), "Zurück auf Home")
     }
 
+    /// Haltung: einmessen, messen, Pause, Übungen, und am Rückentag steht das Rudern dabei
+    func testPosture() {
+        launch(["-demo", "-tab", "0", "-posture", "fit", "-today", "2026-12-23"])
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Haltung'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 8), "Haltung steht auf Home")
+        app.swipeUp()
+        row.tap()
+        XCTAssert(app.staticTexts["Wie gerade sitzt du?"].waitForExistence(timeout: 5), "Lädt zum Einmessen ein")
+        shot("haltung-neu")
+        tap("Einmessen")
+        XCTAssert(app.staticTexts["AirPods sind da"].waitForExistence(timeout: 5), "Werte kommen an")
+        tap("Los")
+        XCTAssert(app.staticTexts["Jetzt krumm"].waitForExistence(timeout: 10), "Erst gerade, dann krumm")
+        XCTAssert(app.buttons["Nochmal"].waitForExistence(timeout: 10), "Eingemessen")
+        shot("haltung-eingemessen")
+        tap("Starten")
+        XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 6), "Misst")
+        shot("haltung-misst")
+        tap("Pause")
+        tap("15 Minuten")
+        tap("Weiter")
+        XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 6), "Nach der Pause geht es weiter")
+        tap("Beenden")
+        XCTAssert(app.buttons["Starten"].waitForExistence(timeout: 4), "Beendet")
+        app.swipeUp()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Warnung,'")).firstMatch.tap()
+        tap("Streng")
+        XCTAssert(app.buttons["Streng"].isSelected, "Strenge lässt sich ändern")
+        shot("haltung-warnung")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Drei Minuten'")).firstMatch.tap()
+        XCTAssert(app.staticTexts["Katze und Kuh"].waitForExistence(timeout: 5), "Übungen fangen an")
+        shot("haltung-uebung")
+        for _ in 0..<4 { tap("Weiter") }
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Heute schon gemacht'")).firstMatch.waitForExistence(timeout: 5), "Übungen zählen")
+        // Viel krumm gesessen: mehr Rudern am Rückentag
+        app.terminate()
+        launch(["-demo", "-tab", "1", "-share", "0.5", "-today", "2026-12-23"])
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Wegen deiner Haltung'")).firstMatch.waitForExistence(timeout: 8), "Steht im Training dabei")
+        shot("haltung-rudern")
+    }
+
     func testDadDaysEveryWeek() {
         // Die App fragt einmal pro Woche nach den Papa-Tagen
         launch(["-demo", "-tab", "0", "-ask", "1"])

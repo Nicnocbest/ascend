@@ -41,6 +41,14 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Core/Hair.swift`, `Core/ModCut.swift`: der gezeichnete Kopf, die Etappen und die Karte für den Friseur
 - `Core/Recap.swift`: der Rückblick am Monatsende
 
+**Haltung** (aus der eigenen App „Aufrecht“ übernommen, die braucht es nicht mehr)
+
+- `Core/Posture.swift`: Neigung aus der Messung, wann gewarnt wird, Werte pro Tag, Rudern extra. Gemessen wird nur, wie weit der Kopf nach vorn kippt, nicht der Rücken.
+- Grundlage sind die letzten 7 Tage, ab einer Stunde an zwei Tagen: ab 75 % gerade bleibt der Plan, darunter kommt am Rückentag ein Satz Rudern dazu, unter 60 % zwei. Nie mehr als 5 Sätze pro Übung, bei 5 Trainings pro Woche höchstens einer, gar keiner in leichten Trainings, bei Krankheit oder gereizter Schulter.
+- `Services/PostureService.swift`: Ablauf, `HeadSensor.swift`: AirPods, `EarTone.swift`: Töne, Stimme und die lautlose Spur, mit der es im Hintergrund weiterläuft. Während eines Trainings wird nicht gemessen.
+- `UI/BustView.swift` zeichnet `Bust.bin` (Büste mit sieben Knochen, aus dem Grundmodell von MakeHuman, CC0). `UI/PostureView.swift` und `PostureFitView.swift` sind die Seite und das Einmessen.
+- Studien: `Core/SciencePosture.swift`
+
 **Pflege und Essen**
 
 - `Core/Care.swift`: welche Schritte wann dran sind, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
