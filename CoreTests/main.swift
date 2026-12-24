@@ -267,6 +267,9 @@ do {
     sky.week[0] = .training; check(!Ascent.full(sky, mon), "Am Trainingstag fehlt noch das Training")
     sky.sessions.append(Session(day: mon, focus: .push, place: .home, minutes: 40, logs: [])); check(Ascent.full(sky, mon), "Alles drin")
     sky.checks[mon.iso]!.star = true; check(Ascent.stars(sky) == [mon.index], "Ein Stern")
+    sky.care = Care(from: mon); check(Ascent.planned(sky, mon) == 4 && Ascent.planned(sky, mon - 1) < 4 && !Ascent.full(sky, mon), "Mit Pflege fehlt noch ein Haken")
+    sky.checks[mon.iso]!.care = [.workout]; check(Ascent.full(sky, mon), "Mit Pflege ist alles drin")
+    check((try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(sky))) == sky, "Pflege wird gespeichert")
 
     // Zuletzt, erstes Mal, Sätze pro Woche
     var hist = AppData(startDay: mon)
