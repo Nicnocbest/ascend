@@ -29,6 +29,7 @@ struct RootView: View {
     @State private var tab = Int(Demo.value("-tab") ?? "0") ?? 0
     /// Anleitung zur Pflege, von Home oder aus einer Mitteilung
     @State private var router = CareRouter.shared
+    @State private var way = Way.shared
 
     private var guarded: Bool { store.data.settings.faceLock && store.data.settings.onboarded }
     /// Nur Vorhang für die App-Übersicht, nichts zum Entsperren
@@ -44,6 +45,12 @@ struct RootView: View {
         }
         .background(.black)
         .fullScreenCover(item: guide) { CareView(moment: $0) }
+        .sheet(item: page) { s in
+            switch s {
+            case .warn: WarnView()
+            case .sleep: SleepView()
+            }
+        }
         .onAppear { demo() }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store.data) }
@@ -77,6 +84,12 @@ struct RootView: View {
         })
     }
 
+    /// Genau wie bei der Anleitung: erst, wenn entsperrt ist
+    private var page: Binding<Way.Spot?> {
+        let now = (lock.open || !guarded) && store.data.settings.onboarded ? way.open : nil
+        return Binding(get: { now }, set: { v in if v == nil, lock.open || !guarded { way.open = nil } })
+    }
+
     /// Nur für Screenshots: -care on, ask, first, serum oder gym und -open care-morning
     private func demo() {
         guard Demo.isOn else { return }
@@ -89,6 +102,7 @@ struct RootView: View {
             store.update { $0.care = c }
         }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
+        if let s = Demo.value("-open").flatMap(Way.Spot.init) { way.open = s }
     }
 
     private var tabs: some View {

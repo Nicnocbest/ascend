@@ -80,7 +80,8 @@ struct HomeView: View {
                     hero(top, screen.size.width)
                     VStack(alignment: .leading, spacing: 0) {
                         FormCard { fitbit = true }
-                        tasks.padding(.top, 22)
+                        WarnRow().padding(.top, 12)
+                        tasks.padding(.top, 10)
                     }
                     .padding(.horizontal, 24)
                 }
@@ -308,6 +309,8 @@ struct HomeView: View {
                 .sensoryFeedback(.selection, trigger: store.creatineDone)
             Hairline()
             FoodRow()
+            Hairline()
+            SleepRow()
             Hairline()
             if complete {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {

@@ -59,7 +59,15 @@ enum Demo {
         if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2
-            d.health[(today - i).iso] = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))
+            var h = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))
+            // Am Wochenende wird es später. Eigene Formel statt n, sonst wären alle anderen Beispielwerte verschoben.
+            let s = h.sleep ?? 7.5, late = (today - i).weekday >= 5 ? 1.6 : 0, wobble = sin(Double(i) * 2.3) * 0.35
+            h.wake = 6.9 + late + wobble
+            h.awake = 0.45 + abs(wobble) * 0.6
+            h.bed = 6.9 + late + wobble - s - (h.awake ?? 0)
+            h.deep = s * (0.18 + 0.03 * cos(Double(i) * 1.7))
+            h.rem = s * (0.23 + 0.03 * sin(Double(i) * 1.1))
+            d.health[(today - i).iso] = h
         }
         d.faces.append(FaceEntry(day: Day(2025, 3, 9), angle: .front, guided: false, file: "demo-0", metrics: FaceMetrics(eyes: 9.4, skin: 2.9)))
         for i in 0...span {
@@ -91,7 +99,13 @@ enum Demo {
             if Ascent.full(d, day) { d.checks[day.iso]?.star = true }
         }
         if value("-night") == "none" { d.health[today.iso] = nil }
-        if let h = value("-night").flatMap(Double.init) { d.health[today.iso]?.sleep = h; d.health[today.iso]?.restingHR = h < 6 ? 61 : 56 }
+        if let h = value("-night").flatMap(Double.init) {
+            d.health[today.iso]?.sleep = h
+            d.health[today.iso]?.restingHR = h < 6 ? 61 : 56
+            d.health[today.iso]?.bed = (d.health[today.iso]?.wake ?? 7) - h - 0.4
+            d.health[today.iso]?.deep = h * 0.18
+            d.health[today.iso]?.rem = h * 0.22
+        }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
             let t = Double(k)
             d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),

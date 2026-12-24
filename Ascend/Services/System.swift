@@ -81,6 +81,20 @@ enum Install {
     }()
 }
 
+/// Seite, die gleich aufgehen soll, von Home aus oder nach dem Antippen einer Mitteilung
+@MainActor
+@Observable
+final class Way {
+    static let shared = Way()
+
+    enum Spot: String, Identifiable {
+        case warn, sleep
+        var id: String { rawValue }
+    }
+
+    var open: Spot?
+}
+
 enum Notifier {
     /// Ganz am Anfang aufrufen, sonst geht das Antippen verloren, wenn die App dafür erst starten muss
     static func listen() { UNUserNotificationCenter.current().delegate = gate }

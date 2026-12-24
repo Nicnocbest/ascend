@@ -61,8 +61,16 @@ struct HealthDay: Codable, Equatable {
     var respiration: Double? = nil  // Atemzüge pro Minute
     var hrv: Double? = nil          // ms
     var steps: Double? = nil
+    // Nur mit der Fitbit: wann und wie du geschlafen hast
+    /// Eingeschlafen und aufgewacht, in Stunden ab der Mitternacht vor dem Aufwachen. 22:30 am Abend davor ist −1,5.
+    var bed: Double? = nil
+    var wake: Double? = nil
+    /// Stunden im Tiefschlaf, im Traumschlaf und wach dazwischen
+    var deep: Double? = nil
+    var rem: Double? = nil
+    var awake: Double? = nil
 
-    var isEmpty: Bool { sleep == nil && restingHR == nil && respiration == nil && hrv == nil && steps == nil }
+    var isEmpty: Bool { self == HealthDay() }
 
     /// Neue Werte gewinnen, fehlende bleiben stehen.
     mutating func merge(_ o: HealthDay) {
@@ -71,6 +79,11 @@ struct HealthDay: Codable, Equatable {
         respiration = o.respiration ?? respiration
         hrv = o.hrv ?? hrv
         steps = o.steps ?? steps
+        bed = o.bed ?? bed
+        wake = o.wake ?? wake
+        deep = o.deep ?? deep
+        rem = o.rem ?? rem
+        awake = o.awake ?? awake
     }
 }
 
@@ -152,6 +165,10 @@ struct Settings: Codable, Equatable {
     var lastCut = Day(2026, 12, 9)
     var modCut = Day(2027, 2, 10)
     var onboarded = false
+    /// Meldung, sobald deine Nacht da ist. nil heißt: an
+    var nightNews: Bool? = nil
+    /// Abends ans Schlafengehen erinnern. nil heißt: aus
+    var bedtime: Bool? = nil
 }
 
 struct AppData: Codable, Equatable {
@@ -185,6 +202,10 @@ struct AppData: Codable, Equatable {
     var avoid: [FoodKind]? = nil
     /// Bei welcher Idee du nach „Andere Idee“ bist, zum Beispiel "2026-12-24-lunch": 2
     var foodTurn: [String: Int]? = nil
+    /// Startfoto je Blickwinkel, falls du selbst eins gewählt hast
+    var anchor: [String: UUID]? = nil
+    /// Tag, an dem du zuletzt gewarnt wurdest, dass du krank werden könntest
+    var warned: Day? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 
