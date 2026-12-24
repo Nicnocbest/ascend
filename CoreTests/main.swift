@@ -12,7 +12,7 @@ func gauss(_ g: inout Rng) -> Double { let u = Double.random(in: 1e-9..<1, using
 
 // ./t care prüft nur die Pflege, ohne die langen Simulationen
 let parts: [String: @MainActor () -> Void] = [
-    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "recap": { testRecap() },
+    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "recap": { testRecap() }, "records": testRecords,
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {
@@ -289,13 +289,11 @@ do {
     sky.checks[mon.iso]!.care = [.workout]; check(Ascent.full(sky, mon), "Mit Pflege ist alles drin")
     check((try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(sky))) == sky, "Pflege wird gespeichert")
 
-    // Zuletzt, erstes Mal, Sätze pro Woche
+    // Zuletzt und Sätze pro Woche
     var hist = AppData(startDay: mon)
     func bench(_ load: Double, _ reps: [Int], light: Bool? = nil) -> ExerciseLog { ExerciseLog(id: "bench", target: 8, sets: reps.map { SetLog(reps: $0, load: load, level: 0) }, light: light) }
     hist.sessions = [Session(day: mon, focus: .push, place: .home, minutes: 40, logs: [bench(18.75, [8, 8, 7, 6])]), Session(day: mon + 3, focus: .push, place: .home, minutes: 40, logs: [bench(16.25, [8, 8, 8], light: true)], light: true)]
     check(Strength.last(hist, "bench", before: mon + 3)!.sets.map(\.reps) == [8, 8, 7, 6] && Strength.last(hist, "bench", before: mon) == nil, "Letztes Mal")
-    check(Strength.milestone(hist, bench(20, [8, 8, 8, 8])) == "Zum ersten Mal mit 20\u{00A0}kg pro Seite", "Neues Gewicht")
-    check(Strength.milestone(hist, bench(18.75, [9, 9, 9, 9])) == nil && Strength.milestone(hist, bench(20, [5, 4])) == nil, "Kein falscher Rekord")
     check(Volume.weeks(hist, until: mon + 8).map(\.sets) == [7, 0], "Sätze pro Woche")
 
     // Steigerung mit Tagesform

@@ -161,7 +161,7 @@ struct WorkoutView: View {
                 .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330).padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
             Spacer(minLength: 0)
             title(w)
-            hint(w).padding(.top, 9)
+            hint(w, room).padding(.top, 9)
             HStack(alignment: .top) {
                 Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
                          minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
@@ -196,21 +196,42 @@ struct WorkoutView: View {
     }
 
     /// Was bei diesem Satz wichtig ist: offener Satz, Scheiben oder das letzte Mal
-    private func hint(_ w: Workout) -> some View {
-        let e = w.exercise
-        let plates = e.kind == .weight && e.note == "pro Seite" ? Progression.plates(w.load) ?? [] : []
-        return VStack(alignment: .leading, spacing: 3) {
+    private func hint(_ w: Workout, _ room: Room) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             if w.open {
                 Label("So viele, wie sauber gehen", systemImage: "arrow.up").foregroundStyle(Ink.gain).font(.subheadline.weight(.semibold))
             } else if w.dose.light {
                 Text("Heute locker, das ist so gewollt.").foregroundStyle(Ink.soft)
             }
-            if !plates.isEmpty { Text("Scheiben: \(plates.map { Num.de($0) }.joined(separator: " + "))").foregroundStyle(Ink.soft) }
+            if w.exercise.kind == .weight { rack(w, room) }
             if let t = before(w) { Text(t).foregroundStyle(Ink.soft) }
         }
         .font(.subheadline)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    /// Die Scheiben. Beim ersten Satz nach einer anderen Übung rutscht um, was sich ändert, und steht als Satz darunter.
+    private func rack(_ w: Workout, _ room: Room) -> some View {
+        let e = w.exercise, from = loaded(w)
+        let change: String? = from.flatMap { old in
+            guard let now = Rack.side(e, w.load), let a = Progression.plates(old), let b = Progression.plates(now) else { return nil }
+            return Rack.change(from: a, to: b)
+        }
+        return VStack(alignment: .leading, spacing: 3) {
+            Plates(exercise: e, load: w.load, from: from, tall: room.tight ? 40 : 48).id(e.id)
+            if let change { Text(change).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true).lineLimit(2) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// kg je Seite, die von der letzten Übung noch auf der Stange liegen. Nur vor dem ersten Satz.
+    private func loaded(_ w: Workout) -> Double? {
+        guard w.logs[w.index].sets.isEmpty else { return nil }
+        for i in (0..<w.index).reversed() {
+            if let s = w.logs[i].sets.last, let side = Rack.side(w.list[i], s.load) { return side }
+        }
+        return nil
     }
 
     // MARK: Halten
@@ -293,7 +314,7 @@ struct WorkoutView: View {
 
     private func finish(_ w: Workout, _ room: Room) -> some View {
         let out = w.outcomes(pain: pain)
-        let up = out.filter(\.outcome.better).count, firsts = w.milestones
+        let up = out.filter(\.outcome.better).count, records = w.records(pain: pain)
         return VStack(alignment: .leading, spacing: 0) {
             // Oben Himmel und Berg, alles andere steht darunter im Schwarzen
             Text(w.hasSets ? "Geschafft" : "Heute nichts gemacht").font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -302,6 +323,7 @@ struct WorkoutView: View {
                 .frame(height: room.sky, alignment: .top)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if !records.isEmpty { NewRecords(records: records).padding(.bottom, 28) }
                     if w.hasSets {
                         HStack(alignment: .top, spacing: 32) {
                             Figures(value: "\(w.minutes)", label: w.minutes == 1 ? "Minute" : "Minuten")
@@ -314,7 +336,7 @@ struct WorkoutView: View {
                     Text(up == 0 ? "Beim nächsten Mal bleibt alles, wie es ist." : up == 1 ? "Bei einer Übung geht es hoch." : "Bei \(up) Übungen geht es hoch.")
                         .font(.title3.weight(.semibold)).padding(.bottom, 4).fixedSize(horizontal: false, vertical: true)
                     ForEach(out, id: \.exercise.id) { o in
-                        result(o.exercise, o.outcome, firsts[o.exercise.id])
+                        result(o.exercise, o.outcome)
                         if o.exercise != out.last?.exercise { Hairline(inset: 32) }
                     }
                 }
@@ -334,14 +356,12 @@ struct WorkoutView: View {
         .animation(.snappy, value: pain)
     }
 
-    /// first: "Zum ersten Mal mit 20 kg pro Seite"
-    private func result(_ e: Exercise, _ o: Progression.Outcome, _ first: String?) -> some View {
+    private func result(_ e: Exercise, _ o: Progression.Outcome) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Image(systemName: o.better ? "arrow.up" : "minus").font(.system(size: 14, weight: .bold))
                 .foregroundStyle(o.better ? Ink.gain : Ink.faint).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(e.name).font(.body.weight(.semibold))
-                if let first { Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.gain) }
                 Text(o.message).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

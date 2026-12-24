@@ -300,12 +300,8 @@ final class Workout {
         Dictionary(outcomes(pain: pain).map { ($0.exercise.id, $0.outcome.state) }) { a, _ in a }
     }
 
-    /// Zum ersten Mal mit diesem Gewicht oder auf dieser Stufe, je Übung
-    var milestones: [String: String] {
-        var out: [String: String] = [:]
-        for i in logs.indices where !logs[i].sets.isEmpty { out[list[i].id] = Strength.milestone(known, log(i, [])) }
-        return out
-    }
+    /// Was dieses Training an Rekorden bringt, verglichen mit dem Stand beim Start
+    func records(pain: Set<String>) -> [Record] { RecordBook.new(in: session(pain: pain), after: known.sessions) }
 
     func session(pain: Set<String>) -> Session {
         let l = logs.indices.map { log($0, pain) }.filter { !$0.sets.isEmpty }
