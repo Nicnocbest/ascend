@@ -89,6 +89,8 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   head.angle = 33
   await wait(1.5)
   check(poses == p && s.angle == ang && s.state == .good, "Nichts gezeichnet: \(poses - p) \(s.angle) \(ang) \(s.state) \(st)")
+  let safe = await center.list().pending["posture-lost"]?.at?.timeIntervalSince(Date()) ?? 0
+  check(safe > 290 && safe < 301, "Falls iOS Ascend beendet, steht eine Mitteilung bereit: \(safe)")
   check(center.seen.last?.title == "Du sitzt krumm" && center.seen.last?.loud == false, "Mitteilung kam: \(center.seen.map(\.title))")
   AVAudioSession.sharedInstance().active = false; try? AVAudioSession.sharedInstance().setActive(false)
   check(!AVAudioPlayer.silence, "Spur angehalten")
@@ -100,6 +102,8 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(left.delivered["posture"] == nil, "Mitteilung verschwindet, sobald du gerade sitzt")
   into()
   check(s.state == .good && s.angle == 0, "Beim Öffnen stimmt es sofort: \(s.state) \(s.angle)")
+  let calm = await center.list().pending["posture-lost"]
+  check(calm == nil, "Und die Mitteilung ist wieder weg")
   await wait(1.1)
   x = s.today(store.data, store.today)
   check(abs(x.total - head.sent) < 13 && x.warnings == 2, "Nichts verloren: \(x.total) von \(head.sent), Warnungen \(x.warnings)")
@@ -135,6 +139,8 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   jump(601)
   await wait(1.5)
   check(s.phase == .off && !AVAudioPlayer.silence && center.seen.last?.title == "Haltung wird nicht mehr gemessen", "Sagt Bescheid: \(center.seen.map(\.title))")
+  let off = await center.list().pending["posture-lost"]
+  check(off == nil, "Beendet, dann auch keine zweite Mitteilung")
   into()
   check(s.phase == .off && !head.running, "Bleibt aus")
   head.angle = 4; s.start()
@@ -206,7 +212,8 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   print("12. Offenes Training hält Ascend nicht wach")
   await wait(0.5)
   s.hold(true); out()
-  check(!AVAudioPlayer.silence && !head.running && s.active, "Spur ist aus")
+  let none = await center.list().pending["posture-lost"]
+  check(!AVAudioPlayer.silence && !head.running && s.active && none == nil, "Spur ist aus")
   await wait(1.3)
   check(!AVAudioPlayer.silence, "Bleibt aus")
   into(); await wait(1.2)

@@ -115,7 +115,7 @@ enum Notifier {
             let id = notification.request.identifier
             // Das Ende der Pause siehst und hörst du im Training schon, und was morgens offen ist, steht auf Home. Wer die Anleitung offen hat, braucht keine Erinnerung daran.
             let guided = Thread.isMainThread && MainActor.assumeIsolated { CareRouter.shared.open != nil }
-            let seen = id == "rest" || id == "posture" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
+            let seen = id == "rest" || id.hasPrefix("posture") || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
             completionHandler(seen ? [] : notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
         }
 
@@ -137,7 +137,7 @@ enum Notifier {
             switch id {
             case News.night: Way.shared.open = .sleep
             case News.sick: Way.shared.open = .warn
-            case "posture": Way.shared.open = .posture
+            case "posture", "posture-lost": Way.shared.open = .posture
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
                 let d = AppStore.shared.data
@@ -285,14 +285,23 @@ enum Notifier {
     /// Sonst denkst du, es misst noch
     static func gone() { posture("Haltung wird nicht mehr gemessen", "Zehn Minuten kam nichts von den AirPods. Tipp hier, um weiterzumachen.") }
 
-    private static func posture(_ title: String, _ body: String) {
+    /// Wird immer wieder nach hinten geschoben, solange es misst. Kommt sie doch an, läuft Ascend nicht mehr.
+    static func lost(_ on: Bool) {
+        if on {
+            posture("Haltung wird nicht mehr gemessen", "Ascend läuft nicht mehr im Hintergrund. Tipp hier, um weiterzumachen.", id: "posture-lost", after: 300)
+        } else {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["posture-lost"])
+        }
+    }
+
+    private static func posture(_ title: String, _ body: String, id: String = "posture", after seconds: Double? = nil) {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "posture", content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: seconds.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }))
     }
 
-    static func unslouch() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["posture"]) }
+    static func unslouch() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["posture", "posture-lost"]) }
 
     // MARK: Pflege
 

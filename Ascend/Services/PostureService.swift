@@ -42,6 +42,8 @@ final class PostureService {
     @ObservationIgnored private var clock: Timer?
     @ObservationIgnored private var beats = 0
     @ObservationIgnored private var heard = Date.distantPast
+    /// Zuletzt um Werte gebeten
+    @ObservationIgnored private var asked = Date.distantPast
     @ObservationIgnored private var since = Date()
     /// Seit dem letzten `settle` gemessen
     @ObservationIgnored private var drops = PostureDay()
@@ -76,6 +78,8 @@ final class PostureService {
     private init() {
         sensor = Demo.head ?? AirPods()
         sensor.onSample = { [weak self] in self?.take($0) }
+        // Steht noch vom letzten Mal bereit, falls iOS Ascend beendet hat. Jetzt bist du ja wieder hier.
+        Notifier.lost(false)
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.hide() } }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.back() } }
@@ -94,17 +98,22 @@ final class PostureService {
             // Die Kamera kann die Spur angehalten haben. Ohne sie würde iOS Ascend jetzt schlafen legen.
             tone.start()
         }
+        leash()
         guard fitting else { return }
         // Mitten im Einmessen weggegangen: Eine laufende Messung geht mit den alten Werten weiter, sonst läuft nichts
         if measuring { resume() } else { sensor.stop() }
         if !active { tone.stop() }
     }
 
+    /// Beendet iOS Ascend im Hintergrund, etwa nach einem langen Anruf, merkt das hier niemand mehr. Deshalb steht immer eine Mitteilung bereit, die alle zwei Minuten nach hinten rückt.
+    private func leash() { Notifier.lost(hidden && active && !held && rules.notice) }
+
     private func back() {
         hidden = false
+        leash()
         if fitting, !denied {
             tone.start()
-            sensor.start()
+            listen()
         }
         guard phase == .on, !held else { return }
         settle()
@@ -132,7 +141,7 @@ final class PostureService {
         Notifier.unslouch()
         tone.start()
         tick(true)
-        if !held { sensor.start() }
+        if !held { listen() }
         if rules.notice, !Demo.isOn { Task { _ = await Notifier.allow() } }
     }
 
@@ -144,6 +153,7 @@ final class PostureService {
         sensor.stop()
         tone.stop()
         tick(false)
+        leash()
     }
 
     func pause(_ minutes: Int) {
@@ -169,8 +179,20 @@ final class PostureService {
             phase = .waiting
             since = Date()
             watch.reset()
-            sensor.start()
+            listen()
         }
+    }
+
+    private func listen() {
+        asked = Date()
+        sensor.start()
+    }
+
+    /// Kommt länger nichts an, neu anfragen, falls iOS nach der ersten Erlaubnis oder nach dem Verbinden nicht von allein weitermacht
+    private func nudge() {
+        guard Date().timeIntervalSince(max(heard, asked)) > 10 else { return }
+        sensor.stop()
+        listen()
     }
 
     /// Einstellungen oder Einmessung haben sich geändert
@@ -217,6 +239,8 @@ final class PostureService {
                 // Zehn Minuten ohne AirPods: Schluss, damit der Akku hält
                 stop()
                 if rules.notice, hidden { Notifier.gone() }
+            } else {
+                nudge()
             }
         case .on:
             guard !held else { break }
@@ -233,6 +257,7 @@ final class PostureService {
         if midnight || beats % 120 == 0 {
             settle()
             keep()
+            leash()
         }
         // Der neue Tag fängt auch bei der längsten Strecke von vorn an
         if midnight { (run, streak) = (0, 0) }
@@ -330,7 +355,7 @@ final class PostureService {
         settle()
         fitting = true
         heard = .distantPast
-        if !denied { tone.start(); sensor.start() }
+        if !denied { tone.start(); listen() }
     }
 
     /// Nochmal von vorn. Bis das fertig ist, zählt nichts.
@@ -363,6 +388,7 @@ final class PostureService {
     /// Kommen gerade Werte an? Vielleicht hast du die Frage nach der Bewegung auch gerade abgelehnt.
     func feels() -> Bool {
         if denied != sensor.denied { denied = sensor.denied }
+        if !denied { nudge() }
         return Date().timeIntervalSince(heard) < 1.5
     }
 
