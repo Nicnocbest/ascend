@@ -261,7 +261,7 @@ enum FormEffect {
         if store.phase.light { return "Diese Woche ist die leichte Woche. Da bleibt es überall ein Satz weniger." }
         let now = store.doses(list)
         if now.contains(where: \.light) { return "Überall ein Satz weniger und etwas leichter. Das zählt nicht als Rückschritt." }
-        let plan = Dosing.doses(store.data, list, form: .normal, phase: store.phase)
+        let plan = Dosing.doses(store.data, list, form: .normal, phase: store.phase, rows: store.rows)
         let more = now.map(\.sets).reduce(0, +) - plan.map(\.sets).reduce(0, +)
         let open = now.contains(where: \.open)
         let last = "Bei manchen Übungen im letzten Satz so viele, wie sauber gehen."

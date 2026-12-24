@@ -27,6 +27,8 @@ final class Workout {
     private(set) var logs: [ExerciseLog]
     /// Was beim letzten richtigen Training ging
     private(set) var last: [String: ExerciseLog]
+    /// Übungen, bei denen wegen deiner Haltung Sätze dazugekommen sind
+    private(set) var extra: [String: Int]
     private(set) var index = 0
     private(set) var phase: Phase = .set
     private(set) var ended: Date?
@@ -57,10 +59,13 @@ final class Workout {
         }
         // Ein angefangenes Training behält seine Übungen und Sätze, auch wenn du inzwischen etwas umgestellt hast
         let list = old.map { $0.logs.map { Library.get($0.id) } } ?? plan
-        let fresh = Dosing.doses(data, list, form: Readiness.of(data, on: day).form, phase: Block.phase(data, on: day))
+        let form = Readiness.of(data, on: day).form, block = Block.phase(data, on: day)
+        let plain = Dosing.doses(data, list, form: form, phase: block)
+        let fresh = Dosing.doses(data, list, form: form, phase: block, rows: Posture.rows(data, on: day))
         let doses = old?.doses.flatMap { $0.count == list.count ? $0 : nil } ?? fresh
         self.list = list
         self.doses = doses
+        extra = Self.more(list, doses, plain)
         planned = plan.map(\.id)
         usual = Planner.minutes(list, data, doses)
         known = data
@@ -74,6 +79,13 @@ final class Workout {
             if index + 1 < list.count { index += 1 } else { close(now) }
         }
         fill()
+    }
+
+    /// Wo beim Rudern mehr steht, als ohne deine Haltung geplant wäre
+    private static func more(_ list: [Exercise], _ doses: [Dose], _ plain: [Dose]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for (i, e) in list.enumerated() where Posture.rowing.contains(e.id) && doses[i].sets > plain[i].sets { out[e.id] = doses[i].sets - plain[i].sets }
+        return out
     }
 
     /// Lockere Trainings taugen nicht zum Vergleichen, außer es gibt nichts anderes
@@ -241,9 +253,14 @@ final class Workout {
         states[new.id] = data.state(new.id)
         logs[i] = ExerciseLog(id: new.id, target: data.state(new.id).target, sets: [])
         last[new.id] = Self.before(data, new.id, day)
-        doses[i] = light
-            ? Dosing.doses(data, list, form: .easy, phase: block)[i]
-            : Dosing.doses(data, list, form: form == .easy ? .normal : form, phase: block.light ? .init(index: 0) : block)[i]
+        func plan(_ rows: Int) -> [Dose] {
+            light ? Dosing.doses(data, list, form: .easy, phase: block)
+                : Dosing.doses(data, list, form: form == .easy ? .normal : form, phase: block.light ? .init(index: 0) : block, rows: rows)
+        }
+        let fresh = plan(Posture.rows(data, on: day))
+        doses[i] = fresh[i]
+        extra[old] = nil
+        extra[new.id] = Self.more(list, fresh, plan(0))[new.id]
         if i == index { fill() }
     }
 

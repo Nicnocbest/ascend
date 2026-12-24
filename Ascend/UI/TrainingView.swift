@@ -180,7 +180,7 @@ struct TrainingView: View {
         case .easy: return "Überall ein Satz weniger und etwas leichter."
         case .normal: return "Genau nach Plan."
         case .strong:
-            let plain = Dosing.doses(store.data, list, form: .normal, phase: store.phase)
+            let plain = Dosing.doses(store.data, list, form: .normal, phase: store.phase, rows: store.rows)
             let extra = zip(doses, plain).contains { $0.sets > $1.sets }, open = doses.contains(where: \.open)
             let plus = "Bei + im letzten Satz so viele, wie sauber gehen."
             if extra { return open ? "Ein Satz extra bei der ersten Übung. " + plus : "Ein Satz extra bei der ersten Übung." }

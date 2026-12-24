@@ -187,6 +187,8 @@ struct Settings: Codable, Equatable {
     var perfume: Bool? = nil
     /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
     var plates: [String: Int]? = nil
+    /// Wann die AirPods vor krummer Haltung warnen. nil heißt: wie in `PostureRules` vorgegeben
+    var posture: PostureRules? = nil
     /// Auf dem Weg zum Mod Cut: Nacken gesäubert, Termin gemacht, Mod Cut geschnitten
     var neckCut: Day? = nil
     var cutBooked: Day? = nil
@@ -232,6 +234,10 @@ struct AppData: Codable, Equatable {
     var warned: Day? = nil
     /// Wann du dich krank gemeldet hast, die ältesten zuerst
     var ill: [Ill]? = nil
+    /// Wie gerade du an jedem Tag gesessen hast
+    var posture: [String: PostureDay]? = nil
+    /// Wie deine AirPods im Ohr stecken, wenn du gerade sitzt. nil heißt: noch nicht eingemessen
+    var fit: PostureFit? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

@@ -39,6 +39,7 @@ struct WeekReport: Equatable {
     /// Schlaf und Puls dieser Woche, verglichen mit den vier Wochen davor
     var sleep: ReportLine?
     var pulse: ReportLine?
+    var posture: ReportLine?
     /// Die sieben Tage nach heute
     var ahead: [DayPlan]
     var next: [ReportLine]
@@ -59,7 +60,7 @@ enum Report {
 
     /// shown ist der letzte gezeigte Tag: heute oder der Sonntag einer vergangenen Woche
     static func week(_ data: AppData, monday: Day, today: Day) -> WeekReport {
-        WeekReport(monday: monday, lead: lead(data, monday, today), changed: changed(data, monday), sleep: sleep(data, monday), pulse: pulse(data, monday),
+        WeekReport(monday: monday, lead: lead(data, monday, today), changed: changed(data, monday), sleep: sleep(data, monday), pulse: pulse(data, monday), posture: posture(data, monday),
                    ahead: Array(Planner.days(data, from: today, count: 8, today: today).dropFirst()), next: next(data, today))
     }
 
@@ -110,6 +111,24 @@ enum Report {
                 line.tone = r < b ? .better : .attention
                 line.note = "diese Woche im Schnitt \(Num.de(r, 0)), sonst \(Num.de(b, 0))"
             }
+        }
+        return line
+    }
+
+    // MARK: Haltung
+
+    /// Wie viel du in dieser Woche gerade warst und wie es davor war
+    private static func posture(_ data: AppData, _ monday: Day) -> ReportLine? {
+        let w = Posture.week(data, until: monday + 6), b = Posture.week(data, until: monday - 1)
+        guard w.sum.total >= 60 else { return nil }
+        var line = ReportLine(tone: .neutral, text: "Haltung", note: "Gerade in \(Posture.time(w.sum.total)), die du gemessen hast.", value: "\(w.sum.percent)\(Num.gap)%")
+        guard w.enough, b.enough else { return line }
+        let gap = w.sum.percent - b.sum.percent
+        if abs(gap) < 3 {
+            line.note = "So viel warst du gerade, wie in der Woche davor."
+        } else {
+            line.tone = gap > 0 ? .better : .attention
+            line.note = "So viel warst du gerade, \(gap > 0 ? "mehr" : "weniger") als in der Woche davor mit \(b.sum.percent)\(Num.gap)%."
         }
         return line
     }
@@ -198,11 +217,12 @@ enum Report {
     /// Geplante Sätze in einem Zeitraum. Für heute zählt die Tagesform, sonst der normale Plan.
     private static func ahead(_ data: AppData, from first: Day, until end: Day, today: Day, phase: Block.Phase) -> Int {
         guard end > first else { return 0 }
+        let rows = Posture.rows(data, on: today)
         var sum = 0
         for p in Planner.days(data, from: first, count: end - first, today: today) where !p.done {
             guard let f = p.focus else { continue }
             let form = p.day == today ? Readiness.of(data, on: today).form : .normal
-            for d in Dosing.doses(data, Planner.exercises(data, f, p.place), form: form, phase: phase) { sum += d.sets }
+            for d in Dosing.doses(data, Planner.exercises(data, f, p.place), form: form, phase: phase, rows: rows) { sum += d.sets }
         }
         return sum
     }

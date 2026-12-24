@@ -32,11 +32,11 @@ enum Warmup {
     private static func move(_ id: String, _ name: String, _ text: String) -> Step { Step(id: id, name: name, text: text, figure: id) }
 
     private static let circles = move("circles", "Armkreisen", "Große, ruhige Kreise, erst vorwärts, dann zurück.")
-    private static let squeeze = move("squeeze", "Schulterblätter zusammen", "Ellbogen nach hinten, kurz halten, wieder nach vorn.")
+    static let squeeze = move("squeeze", "Schulterblätter zusammen", "Ellbogen nach hinten, kurz halten, wieder nach vorn.")
     private static let scapPush = move("scapPush", "Schulterblatt-Liegestütz", "Arme gestreckt, nur die Brust sinkt ein Stück und kommt wieder hoch.")
-    private static let rotate = move("rotate", "Arme nach außen drehen", "Ellbogen bleiben am Körper. Ohne Gewicht und ganz ruhig.")
-    private static let wall = move("wall", "Arme die Wand hoch", "Unterarme an die Wand und nur so hoch, wie nichts zwickt.")
-    private static let catCow = move("catCow", "Katze und Kuh", "Rücken langsam rund machen, dann leicht durchhängen lassen.")
+    static let rotate = move("rotate", "Arme nach außen drehen", "Ellbogen bleiben am Körper. Ohne Gewicht und ganz ruhig.")
+    static let wall = move("wall", "Arme die Wand hoch", "Unterarme an die Wand und nur so hoch, wie nichts zwickt.")
+    static let catCow = move("catCow", "Katze und Kuh", "Rücken langsam rund machen, dann leicht durchhängen lassen.")
     private static let hang = move("hang", "Locker hängen", "An der Stange lang werden. Zieht es, bleiben die Füße am Boden.")
     private static let scapPull = move("scapPull", "Schulterblatt-Klimmzug", "Arme gestreckt, nur die Schultern von den Ohren wegziehen.")
     private static let kneePush = move("kneePush", "Liegestütze auf den Knien", "Locker und sauber, weit weg vom Limit.")

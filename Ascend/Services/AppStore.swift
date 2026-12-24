@@ -195,7 +195,10 @@ final class AppStore {
     var form: DayForm { Readiness.of(data, on: today) }
     var phase: Block.Phase { Block.phase(data, on: today) }
 
-    func doses(_ list: [Exercise]) -> [Dose] { Dosing.doses(data, list, form: form.form, phase: phase) }
+    /// Sätze Rudern extra, weil du viel krumm sitzt
+    var rows: Int { Posture.rows(data, on: today) }
+
+    func doses(_ list: [Exercise]) -> [Dose] { Dosing.doses(data, list, form: form.form, phase: phase, rows: rows) }
 
     /// Selbst wählen, wie hart es heute wird. Das Gleiche wie vorgeschlagen heißt wieder automatisch.
     func choose(_ f: Form) {

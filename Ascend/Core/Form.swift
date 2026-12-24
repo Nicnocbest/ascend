@@ -251,9 +251,10 @@ enum Dosing {
         return e.kind == .weight ? (kg / e.step).rounded(.down) * e.step : kg
     }
 
-    static func doses(_ data: AppData, _ list: [Exercise], form: Form, phase: Block.Phase) -> [Dose] {
+    /// rows: So viele Sätze Rudern kommen wegen deiner Haltung dazu, siehe `Posture.rows`
+    static func doses(_ data: AppData, _ list: [Exercise], form: Form, phase: Block.Phase, rows: Int = 0) -> [Dose] {
         let busy = Block.busy(data), extra = busy ? 0 : phase.extra, grow = growth(data, list).prefix(extra), free = calm(data, list)
-        return list.enumerated().map { i, e in
+        var out = list.enumerated().map { i, e in
             var d = Dose(sets: e.sets + (grow.contains(i) ? 1 : 0), load: load(data, e))
             if phase.light || phase.back || form == .easy {
                 d.light = true
@@ -267,6 +268,13 @@ enum Dosing {
             d.open = i < 3 && mayOpen(e)
             return d
         }
+        // Ist das Training leicht, bleibt es dabei. Sonst bekommt es die Ruderübung, die am wenigsten Sätze hat.
+        for _ in 0..<max(0, rows) {
+            let free = list.indices.filter { Posture.rowing.contains(list[$0].id) && !out[$0].light && out[$0].sets < most }
+            guard let i = free.min(by: { out[$0].sets < out[$1].sets }) else { break }
+            out[i].sets += 1
+        }
+        return out
     }
 
     /// "Zwei Sätze mehr", "Ein Satz weniger" oder nichts
