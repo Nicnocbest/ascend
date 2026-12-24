@@ -139,7 +139,9 @@ func testBedtime() {
     let calls = Bedtime.calls(late, now: at(wed, 17), cal)
     check(calls.count == 7 && calls[0].at == Bedtime.date(steps[0].bed - 0.75, wed + 1, cal) && Set(calls.map { Day($0.at, calendar: cal) }).count == 7, "Sieben Abende")
     check(calls[0].title == "Langsam runterfahren" && calls[0].text == "Um 23:25 ins Bett. Dann sind es etwa 6½\u{00A0}Stunden bis 6:30.", calls[0].text)
-    check(Bedtime.calls(late, now: at(wed, 23), cal).count == 6 && Bedtime.calls(late, now: at(wed + 1, 1), cal).count == 6, "Was vorbei ist, kommt nicht mehr")
+    var remind = late
+    remind.settings.bedtime = true
+    check([at(wed, 23), at(wed + 1, 1)].allSatisfy { News.plan(remind, now: $0, cal).count == 6 }, "Was vorbei ist, kommt nicht mehr")
     check(Bedtime.calls(owl, now: at(wed, 17), cal).count == 2, "Nach Mitternacht nie, am Wochenende schon: \(Bedtime.calls(owl, now: at(wed, 17), cal).map(\.at))")
     var lark = blank
     lark.settings.wakeWork = 4; lark.settings.wakeFree = 4
@@ -158,6 +160,12 @@ func testBedtime() {
     check(notes[0].body.hasPrefix("Um 23:25 ins Bett.") && notes[1].body.hasPrefix("Gesicht waschen"), "Schon gewaschen: \(notes[0].body)")
     both.settings.bedtime = nil
     check(News.plan(both, now: at(wed, 17), cal).map(\.id) == ["care-evening-5", "care-evening-6", "care-evening-7", "care-evening-1", "care-evening-2", "care-evening-3"], "Ohne Schlafenszeit wie bisher um 21 Uhr")
+    // Wer früh ins Bett geht, bekommt die Mitteilung schon vor 21 Uhr. Kommen danach noch Werte an, geht es um neun nicht nochmal ums Waschen.
+    var soon = data(wed, Array(repeating: (-3, 6.5, 0.4), count: 20))
+    soon.care = Care(from: wed - 10)
+    soon.care?.evening = true
+    soon.settings.bedtime = true
+    check(News.plan(soon, now: at(wed, 18), cal).first?.when == .at(at(wed, 20, 5)) && News.plan(soon, now: at(wed, 20, 30), cal).allSatisfy { !$0.id.hasPrefix("care-evening") && $0.id != "bedtime-4" }, "\(News.plan(soon, now: at(wed, 20, 30), cal).map(\.id))")
     owl.care = both.care
     owl.settings.bedtime = true
     check(News.plan(owl, now: at(wed, 17), cal).filter { $0.id.hasPrefix("care-evening") }.count == 5, "Geht es erst nach Mitternacht ins Bett, bleibt es bei 21 Uhr")

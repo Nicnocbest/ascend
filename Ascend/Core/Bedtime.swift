@@ -264,8 +264,8 @@ enum Bedtime {
         data.care?.evening == true && data.checks[evening.iso]?.care?.contains(.evening) != true
     }
 
-    /// Die nächsten sieben Abende, jeder mit seiner eigenen Zeit
+    /// Die nächsten sieben Abende, jeder mit seiner eigenen Zeit. Der von heute ist auch dabei, wenn er schon vorbei ist.
     static func calls(_ data: AppData, now: Date, _ cal: Calendar = .current) -> [Call] {
-        next(data, now: now, cal).compactMap { call($0, wash: washes(data, $0.day - 1), cal) }.filter { $0.at > now }
+        next(data, now: now, cal).compactMap { call($0, wash: washes(data, $0.day - 1), cal) }
     }
 }

@@ -182,8 +182,9 @@ enum News {
         // Wann du ins Bett solltest, ist jeden Tag etwas anders. Deshalb ist jeder Abend einzeln eingetragen.
         for c in s.bedtime == true ? Bedtime.calls(d, now: now, cal) : [] {
             let day = Day(c.at, calendar: cal)
+            // Auch wenn sie heute schon kam, sonst ginge es um 21 Uhr nochmal ums Waschen
             nights.insert(day)
-            out.append(Note(id: "bedtime-\((day.weekday + 1) % 7 + 1)", title: c.title, body: c.text, when: .at(c.at)))
+            if c.at > now { out.append(Note(id: "bedtime-\((day.weekday + 1) % 7 + 1)", title: c.title, body: c.text, when: .at(c.at))) }
         }
         for i in 0..<7 {
             let first = today + i, w = (first.weekday + 1) % 7 + 1
