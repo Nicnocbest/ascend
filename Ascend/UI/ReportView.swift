@@ -315,10 +315,15 @@ private struct SleepBars: View {
     private func column(_ d: Day, _ h: Double?, _ top: Double) -> some View {
         VStack(spacing: 0) {
             if let h {
-                Text(Num.hours(h)).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.bottom, 6)
+                let good = h >= 7.95
+                // Der Wert steht im Balken, damit ihn die Ziellinie nicht durchstreicht
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(LinearGradient(colors: h >= 7.95 ? [.white, .white.opacity(0.82)] : [.white.opacity(0.5), .white.opacity(0.2)], startPoint: .top, endPoint: .bottom))
-                    .frame(height: max(8, full * h / top))
+                    .fill(LinearGradient(colors: good ? [Color.white, Color.white.opacity(0.82)] : [Color.white.opacity(0.5), Color.white.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+                    .frame(height: max(26, full * h / top))
+                    .overlay(alignment: .top) {
+                        Text(Num.hours(h)).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(good ? Color.black : Color.white).padding(.top, 6)
+                    }
             } else {
                 // Nacht noch offen oder unbekannt
                 Circle().fill(Color.white.opacity(d > today ? 0.12 : 0.3)).frame(width: 4, height: 4).padding(.bottom, 3)
@@ -430,6 +435,7 @@ struct HabitGrid: View {
             line("Foto", days) { store.data.hasFace(on: $0) }
             line("Training", days, rest: { !store.data.week[$0.weekday].trains }) { store.data.session(on: $0) != nil }
             line("Kreatin", days) { store.data.checks[$0.iso]?.creatine == true }
+            if store.data.care != nil { line("Pflege", days) { Ascent.cared(store.data, $0) } }
         }
     }
 

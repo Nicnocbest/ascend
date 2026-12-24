@@ -12,13 +12,16 @@ struct TrainingView: View {
     @State private var editing: DayPlan?
     @State private var detail: Exercise?
     @State private var running: WorkoutStart?
-    @State private var extra = false
+    /// An diesem freien Tag willst du trotzdem trainieren. Am nächsten gilt wieder der Plan.
+    @State private var extra: Day?
     @State private var dad = false
     @State private var path = false
     @State private var form = false
 
     private var plan: DayPlan { store.plan }
-    private var focus: Focus? { plan.focus ?? (extra ? Planner.nextFocus(store.data, before: store.today + 1) : nil) }
+    /// Angefangen und noch nicht gespeichert
+    private var draft: Draft? { store.data.draft.flatMap { $0.runs(on: store.today) ? $0 : nil } }
+    private var focus: Focus? { plan.focus ?? draft?.focus ?? (extra == store.today ? Planner.nextFocus(store.data, before: store.today + 1) : nil) }
 
     var body: some View {
         ScrollView {
@@ -42,7 +45,7 @@ struct TrainingView: View {
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .sheet(isPresented: $path) { PathSheet() }
         .sheet(isPresented: $form) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
-        .sheet(item: $detail) { ExerciseView(exercise: $0) }
+        .sheet(item: $detail) { ExerciseView(exercise: $0, focus: focus ?? .push, place: plan.place) }
         .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
         .onAppear {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
@@ -226,13 +229,12 @@ struct TrainingView: View {
                  ? "Das deckt deine Beine ab. Morgen geht es mit \(Planner.nextFocus(store.data, before: store.today + 1).title) weiter, wenn Training dran ist."
                  : "Muskeln wachsen in der Pause, nicht beim Training. Iss genug Eiweiß und schlaf lang.")
                 .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Button("Trotzdem trainieren") { withAnimation { extra = true } }.buttonStyle(SolidButton(quiet: true)).padding(.top, 16)
+            Button("Trotzdem trainieren") { withAnimation { extra = store.today } }.buttonStyle(SolidButton(quiet: true)).padding(.top, 16)
         }
     }
 
     @ViewBuilder private var start: some View {
         if let f = focus, !plan.done {
-            let draft = store.data.draft.flatMap { $0.day == store.today ? $0 : nil }
             Button(draft == nil ? "Training starten" : "Training fortsetzen") {
                 running = WorkoutStart(focus: draft?.focus ?? f, place: draft?.place ?? plan.place)
             }
@@ -279,6 +281,9 @@ struct DaySheet: View {
 /// So geht die Übung, dein Stand und dein Verlauf
 struct ExerciseView: View {
     var exercise: Exercise
+    /// Aus welchem Training du kommst. Davon hängt ab, wogegen du tauschen kannst.
+    var focus: Focus
+    var place: Place
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
@@ -378,13 +383,12 @@ struct ExerciseView: View {
     }
 
     @ViewBuilder private var swap: some View {
-        let slot = store.data.swaps.first { $0.value == e.id }?.key ?? e.id
-        let choices = ([slot] + Library.get(slot).swaps).filter { $0 != e.id }
-        if !choices.isEmpty {
+        let s = Planner.swaps(store.data, e.id, focus, place)
+        if !s.choices.isEmpty {
             Menu {
-                ForEach(choices, id: \.self) { id in
+                ForEach(s.choices, id: \.self) { id in
                     Button(Library.get(id).name) {
-                        store.update { d in if id == slot { d.swaps[slot] = nil } else { d.swaps[slot] = id } }
+                        store.update { $0.swaps[s.slot] = id == s.slot ? nil : id }
                         dismiss()
                     }
                 }

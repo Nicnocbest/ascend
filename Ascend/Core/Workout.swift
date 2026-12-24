@@ -130,6 +130,8 @@ final class Workout {
 
     func startHold() {
         guard phase == .set else { return }
+        // Bei null Sekunden käme die Uhr nie ans Ende
+        reps = max(1, reps)
         phase = .holding(Date().addingTimeInterval(Double(reps)))
     }
 
@@ -293,6 +295,11 @@ final class Workout {
         }
     }
 
+    /// Die neuen Werte zum Speichern, je Übung
+    func next(pain: Set<String>) -> [String: ExerciseState] {
+        Dictionary(outcomes(pain: pain).map { ($0.exercise.id, $0.outcome.state) }) { a, _ in a }
+    }
+
     /// Zum ersten Mal mit diesem Gewicht oder auf dieser Stufe, je Übung
     var milestones: [String: String] {
         var out: [String: String] = [:]
@@ -303,5 +310,45 @@ final class Workout {
     func session(pain: Set<String>) -> Session {
         let l = logs.indices.map { log($0, pain) }.filter { !$0.sets.isEmpty }
         return Session(day: day, focus: focus, place: place, minutes: minutes, logs: l, light: doses.contains(where: \.light) ? true : nil)
+    }
+
+    // MARK: Speichern
+
+    /// Trägt ein fertiges Training ein. Zweimal dasselbe bleibt ein Eintrag, zum Beispiel nach doppeltem Tippen.
+    static func add(_ s: Session, _ next: [String: ExerciseState], to d: inout AppData) {
+        d.sessions.removeAll { $0.day == s.day && $0.focus == s.focus && $0.place == s.place && $0.logs.map(\.id) == s.logs.map(\.id) && $0.logs.map(\.sets) == s.logs.map(\.sets) }
+        d.sessions.append(s)
+        for (k, v) in next { d.states[k] = v }
+        d.draft = nil
+        // Erst nach Mitternacht fertig: Der Stern gehört zu dem Tag, an dem du angefangen hast
+        guard Ascent.full(d, s.day) else { return }
+        var c = d.checks[s.day.iso] ?? DayChecks()
+        c.star = true
+        d.checks[s.day.iso] = c
+    }
+
+    /// Ein Training von einem anderen Tag, das nie gespeichert wurde. Ab der Hälfte der Sätze zählt es, sonst kommt es einfach nochmal dran.
+    static func leftover(_ data: AppData, today: Day, now: Date = Date()) -> Workout? {
+        guard let d = data.draft, d.day < today, !d.runs(on: today, now: now) else { return nil }
+        let w = Workout(data, day: d.day, focus: d.focus, place: d.place, now: now)
+        return w.hasSets && 2 * w.setsDone >= w.doses.reduce(0) { $0 + $1.sets } ? w : nil
+    }
+}
+
+extension Draft {
+    /// Lässt sich das noch fortsetzen? Spät am Abend angefangen gilt auch kurz nach Mitternacht noch.
+    func runs(on today: Day, now: Date = Date()) -> Bool {
+        day == today || day == today - 1 && now.timeIntervalSince(started) < 6 * 3600
+    }
+}
+
+extension Planner {
+    /// Wogegen sich eine Übung in diesem Training tauschen lässt. slot ist der Platz im Plan, an dem sie dort steht.
+    static func swaps(_ data: AppData, _ id: String, _ focus: Focus, _ place: Place) -> (slot: String, choices: [String]) {
+        let slot = Library.base(focus, place).first { s in
+            let pick = data.swaps[s] ?? s
+            return (Library.available(pick, at: place) ? pick : s) == id
+        } ?? id
+        return (slot, ([slot] + Library.get(slot).swaps).filter { $0 != id && Library.available($0, at: place) })
     }
 }

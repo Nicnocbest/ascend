@@ -13,27 +13,58 @@ final class LockService {
     private(set) var open = false
     /// Face ID fragt gerade
     private(set) var asking = false
+    /// Wieder gesperrt, während ein Blatt oder das Training offen ist. Der Vorhang bleibt dann, bis Face ID geklappt hat.
+    private(set) var shut = false
     @ObservationIgnored private var left: Date?
     @ObservationIgnored private var asked = Date.distantPast
+    @ObservationIgnored private let curtain = Curtain()
+    @ObservationIgnored private var watching = false
 
     /// tapped: du hast selbst auf Entsperren getippt
     func unlock(enabled: Bool, tapped: Bool = false) async {
-        guard enabled, !Demo.isOn else { open = true; return }
-        guard !open, !asking, tapped || Date().timeIntervalSince(asked) > 2 else { return }
+        watch()
+        guard enabled, !Demo.isOn else { release(); return }
+        guard !open || shut, !asking, tapped || Date().timeIntervalSince(asked) > 2 else { return }
         asking = true
         defer { asking = false; asked = Date() }
         let c = LAContext()
         var e: NSError?
-        guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &e) else { open = true; return }
-        open = (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Damit nur du deine Fotos siehst")) ?? false
+        guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &e) else { release(); return }
+        if (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Damit nur du deine Fotos siehst")) ?? false { release() }
     }
 
-    func leave() { if open { left = Date() } }
+    private func release() {
+        open = true
+        shut = false
+        curtain.hide()
+    }
+
+    /// iOS macht das Bild für die App-Übersicht, sobald die App im Hintergrund ist. Bis dahin muss der Vorhang hängen.
+    private func watch() {
+        guard !watching, !Demo.isOn else { return }
+        watching = true
+        let c = NotificationCenter.default
+        c.addObserver(forName: UIScene.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { if let self { self.leave() } } }
+        c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { if let self { self.back() } } }
+    }
+
+    func leave() {
+        guard !Demo.isOn else { return }
+        if open, !shut { left = Date() }
+        curtain.show(for: self)
+    }
 
     /// Erst nach einer Minute wieder sperren, sonst nervt es zwischen zwei Sätzen
     func back() {
-        if let l = left, Date().timeIntervalSince(l) > 60 { open = false }
+        let long = left.map { Date().timeIntervalSince($0) > 60 } ?? false
         left = nil
+        if curtain.up {
+            // Offene Blätter und das Training bleiben unter dem Vorhang stehen
+            if long { shut = true }
+            if !shut { curtain.hide() }
+        } else if long {
+            open = false
+        }
     }
 }
 
@@ -112,7 +143,7 @@ struct BackupFile: FileDocument {
     static let type = UTType(exportedAs: "de.nicnocc.ascend.backup", conformingTo: .data)
     static var readableContentTypes: [UTType] { [type, .data] }
 
-    private struct Content: Codable {
+    struct Content: Codable {
         var data: AppData
         var photos: [String: Data]
     }
@@ -132,15 +163,19 @@ struct BackupFile: FileDocument {
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: raw) }
 
-    @MainActor
-    static func restore(_ url: URL, into store: AppStore) throws {
+    /// Schaut nur nach, was in der Sicherung steckt
+    static func read(_ url: URL) throws -> Content {
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
-        let c = try PropertyListDecoder().decode(Content.self, from: Data(contentsOf: url))
+        return try PropertyListDecoder().decode(Content.self, from: Data(contentsOf: url))
+    }
+
+    @MainActor
+    static func restore(_ c: Content, into store: AppStore) throws {
         for (name, d) in c.photos where !name.contains("/") && !name.contains("..") {
             try d.write(to: PhotoVault.url(name), options: [.atomic, .completeFileProtection])
         }
-        store.replace(with: c.data)
+        guard store.replace(with: c.data) else { throw CocoaError(.fileWriteUnknown) }
     }
 }
 
@@ -166,7 +201,11 @@ enum Timelapse {
         let steps = files + [files.last].compactMap { $0 }
         for (i, f) in steps.enumerated() {
             guard let cg = PhotoVault.image(f)?.cgImage else { continue }
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            while !input.isReadyForMoreMediaData {
+                // Bricht iOS das Video ab, zum Beispiel im Hintergrund, wird der Eingang nie wieder frei
+                guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+                try await Task.sleep(for: .milliseconds(5))
+            }
             guard let p = pool.pixelBufferPool else { break }
             var b: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, p, &b)
