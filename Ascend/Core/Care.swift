@@ -50,6 +50,8 @@ struct Care: Codable, Equatable {
     var sweat: Date? = nil
     /// Wann du dein Gesicht zuletzt mit der Anleitung gewaschen hast
     var washed: Date? = nil
+    /// Morgens kühlen und ausstreichen, damit Schwellungen schneller weggehen. nil heißt an
+    var puff: Bool? = nil
 }
 
 /// Stellen im Gesicht, die bei einem Schritt leuchten

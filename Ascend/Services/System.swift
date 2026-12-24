@@ -88,7 +88,7 @@ final class Way {
     static let shared = Way()
 
     enum Spot: String, Identifiable {
-        case warn, sleep, posture
+        case warn, sleep, posture, skin
         var id: String { rawValue }
     }
 
@@ -384,7 +384,7 @@ struct BackupFile: FileDocument {
     @MainActor
     init(_ store: AppStore) throws {
         var photos: [String: Data] = [:]
-        for f in store.data.faces { if let d = try? Data(contentsOf: PhotoVault.url(f.file)) { photos[f.file] = d } }
+        for f in store.data.faces.map(\.file) + (store.data.skin ?? []).map(\.file) { if let d = try? Data(contentsOf: PhotoVault.url(f)) { photos[f] = d } }
         let e = PropertyListEncoder()
         e.outputFormat = .binary
         raw = try e.encode(Content(data: store.data, photos: photos))

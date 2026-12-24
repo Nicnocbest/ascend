@@ -159,6 +159,8 @@ struct DayChecks: Codable, Equatable {
     var care: [CareMoment]? = nil
     /// Parfüm drauf
     var perfume: Bool? = nil
+    /// Was an diesem Tag war und auf die Haut gehen kann
+    var habits: [SkinHabit]? = nil
 }
 
 struct Settings: Codable, Equatable {
@@ -240,6 +242,8 @@ struct AppData: Codable, Equatable {
     var posture: [String: PostureDay]? = nil
     /// Wie deine AirPods im Ohr stecken, wenn du gerade sitzt. nil heißt: noch nicht eingemessen
     var fit: PostureFit? = nil
+    /// Fotos von ganz nah und was darauf zu sehen war
+    var skin: [SkinEntry]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

@@ -349,6 +349,11 @@ final class AppStore {
     /// Neues Foto aus der Kamera. Pro Tag und Blickwinkel zählt das letzte.
     func add(_ face: FaceEntry) { change { Story.add(face, to: &$0) } }
 
+    /// Foto von ganz nah. Pro Tag zählt das letzte.
+    func add(_ skin: SkinEntry) { change { SkinTrend.add(skin, to: &$0) } }
+
+    func remove(_ skin: SkinEntry) { change { SkinTrend.remove(skin, from: &$0) } }
+
     /// Altes Foto aus der Mediathek. Damit wird ab jetzt verglichen.
     func bring(_ face: FaceEntry) { change { Story.bring(face, to: &$0) } }
 
