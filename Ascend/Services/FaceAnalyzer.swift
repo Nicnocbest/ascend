@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Vision
 
 /// Findet das Gesicht, richtet es aus und misst. Läuft komplett auf dem iPhone.
@@ -20,16 +21,50 @@ enum FaceAnalyzer {
         var metrics: FaceMetrics
         /// Geschätzter Abstand der Kamera in cm
         var distance: Double? = nil
+        /// Das Gesicht lag im Foto auf der Seite und wurde erst aufgerichtet
+        var turned = false
     }
 
     /// Ausgabe doppelt so groß wie die Messfläche
     static let scale = 2
 
-    /// lens: Brennweite bei Kleinbild, falls bekannt. straighten: Verzerrung durch den kurzen Abstand herausrechnen
-    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, straighten: Bool = true) async throws -> Result {
+    /// lens: Brennweite bei Kleinbild, falls bekannt. straighten: Verzerrung durch den kurzen Abstand herausrechnen.
+    /// zoom: Ausschnitt, den die Kamera gezeigt hat. Zählt nur, wenn im Seitenprofil nichts zu erkennen ist.
+    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, straighten: Bool = true, zoom: Double = 1) async throws -> Result {
         try await Task.detached(priority: .userInitiated) {
-            angle == .front ? try front(image, hair: hair, lens: lens, straighten: straighten) : try profile(image, angle: angle)
+            // Große Fotos gleich wieder freigeben, nicht erst irgendwann
+            try autoreleasepool {
+                angle == .front ? try front(image, hair: hair, lens: lens, straighten: straighten) : try profile(image, zoom: zoom)
+            }
         }.value
+    }
+
+    /// Steht das Foto auf der Seite oder auf dem Kopf? Meistens nicht, dann bleibt es bei einem Versuch.
+    private static func upright(_ image: CGImage, _ stands: (CGImage, CGImagePropertyOrientation) -> Bool) -> CGImagePropertyOrientation {
+        let ways: [CGImagePropertyOrientation] = [.up, .right, .left, .down]
+        return ways.first { stands(image, $0) } ?? .up
+    }
+
+    private static func faceStands(_ image: CGImage, _ way: CGImagePropertyOrientation) -> Bool {
+        let r = VNDetectFaceRectanglesRequest()
+        try? VNImageRequestHandler(cgImage: image, orientation: way, options: [:]).perform([r])
+        guard let f = r.results?.max(by: { $0.boundingBox.height < $1.boundingBox.height }) else { return false }
+        return abs(f.roll?.doubleValue ?? 0) < .pi / 4
+    }
+
+    /// Nase oder Ohr liegen über dem Hals
+    private static func headStands(_ image: CGImage, _ way: CGImagePropertyOrientation) -> Bool {
+        let r = VNDetectHumanBodyPoseRequest()
+        try? VNImageRequestHandler(cgImage: image, orientation: way, options: [:]).perform([r])
+        guard let o = r.results?.first, let p = try? o.recognizedPoints(.all) else { return false }
+        func at(_ n: VNHumanBodyPoseObservation.JointName) -> CGPoint? {
+            guard let q = p[n], q.confidence > 0.25 else { return nil }
+            return q.location
+        }
+        guard let head = at(.leftEar) ?? at(.rightEar) ?? at(.nose) else { return false }
+        // Kopf da, Hals nicht im Bild: nicht weiter raten, sondern lassen, wie es ist
+        guard let neck = at(.neck) ?? at(.leftShoulder) ?? at(.rightShoulder) else { return way == .up }
+        return head.y - neck.y > abs(head.x - neck.x) * 0.6
     }
 
     private static func points(_ r: VNFaceLandmarkRegion2D?, _ size: CGSize) -> [CGPoint] {
@@ -41,7 +76,10 @@ enum FaceAnalyzer {
         return CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
     }
 
-    private static func front(_ image: CGImage, hair: CGImage?, lens: Double?, straighten: Bool) throws -> Result {
+    private static func front(_ original: CGImage, hair matte: CGImage?, lens: Double?, straighten: Bool) throws -> Result {
+        let way = upright(original, faceStands)
+        let image = way == .up ? original : Img.turn(original, way) ?? original
+        let hair = way == .up ? matte : matte.flatMap { Img.turn($0, way) }
         let size = CGSize(width: image.width, height: image.height)
         let request = VNDetectFaceLandmarksRequest()
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
@@ -69,14 +107,29 @@ enum FaceAnalyzer {
         m.skin = FaceMeasure.skin(px)
         if let hair {
             // Die Haarmaske der Kamera ist kleiner als das Foto
-            let f = CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(hair.width), y: CGFloat(image.height) / CGFloat(hair.height))
-            if let h = Img.draw(hair, width: W, height: H, f.concatenating(small)), let mask = Img.mask(h, width: W, height: H) {
+            let f = CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(max(1, hair.width)), y: CGFloat(image.height) / CGFloat(max(1, hair.height)))
+            if let h = Img.draw(hair, width: W, height: H, f.concatenating(small)), let mask = Img.mask(h, width: W, height: H), onTop(mask) {
                 m.hair = FaceMeasure.hair(straighten ? Perspective.straighten(mask, from: near) : mask)
             }
-        } else if let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
+        }
+        // Keine oder eine unbrauchbare Haarmaske: aus dem Foto schätzen
+        if m.hair == nil, let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
             m.hair = FaceMeasure.hair(mask)
         }
-        return Result(aligned: aligned, metrics: m, distance: near)
+        return Result(aligned: aligned, metrics: m, distance: near, turned: way != .up)
+    }
+
+    /// Sitzen die Haare oben auf dem Kopf? Sonst ist die Maske verdreht.
+    private static func onTop(_ m: Mask) -> Bool {
+        let mid = Int((FaceMeasure.eyeL.x + FaceMeasure.eyeR.x) / 2), reach = Int(FaceMeasure.ipd * 0.5)
+        func share(_ from: Double, _ to: Double) -> Double {
+            var hit = 0, all = 0
+            for y in stride(from: Int(FaceMeasure.eyeL.y + from * FaceMeasure.ipd), to: Int(FaceMeasure.eyeL.y + to * FaceMeasure.ipd), by: 4) {
+                for x in stride(from: mid - reach, to: mid + reach, by: 4) { all += 1; if m.on(x, y) { hit += 1 } }
+            }
+            return Double(hit) / Double(max(1, all))
+        }
+        return share(-1.45, -0.95) > max(0.15, share(0.9, 1.8))
     }
 
     /// Bildet zwei Punkte auf zwei andere ab, nur mit Drehen, Schieben und Größe
@@ -97,7 +150,9 @@ enum FaceAnalyzer {
     }
 
     /// Seitenprofil: Nase und Ohr landen immer an derselben Stelle
-    private static func profile(_ image: CGImage, angle: Angle) throws -> Result {
+    private static func profile(_ original: CGImage, zoom: Double) throws -> Result {
+        let way = upright(original, headStands)
+        let image = way == .up ? original : Img.turn(original, way) ?? original
         let size = CGSize(width: image.width, height: image.height)
         let r = VNDetectHumanBodyPoseRequest()
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([r])
@@ -116,8 +171,9 @@ enum FaceAnalyzer {
                 t = fit(nose, ear, to: n, e)
             }
         }
-        let k = max(W / size.width, H / size.height)
-        let fallback = CGAffineTransform(translationX: (W - size.width * k) / 2, y: (H - size.height * k) / 2).scaledBy(x: k, y: k)
+        // Nichts erkannt: den Ausschnitt nehmen, den du in der Vorschau gesehen hast
+        let k = max(W / size.width, H / size.height) * CGFloat(max(1, zoom))
+        let fallback = CGAffineTransform(translationX: W / 2 - size.width * 0.5 * k, y: H / 2 - size.height * (zoom > 1 ? 0.44 : 0.5) * k).scaledBy(x: k, y: k)
         guard let out = Img.draw(image, width: Int(W), height: Int(H), t ?? fallback) else { throw Failure.broken }
         return Result(aligned: out, metrics: FaceMetrics())
     }
