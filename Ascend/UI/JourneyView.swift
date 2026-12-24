@@ -8,14 +8,13 @@ struct JourneyView: View {
     @State private var film = false
     @State private var scan = false
     @State private var allLifts = false
-    /// Höhe von Titel und Auswahl. Weiter gerollt heißt, der Vergleich ist oben angeschnitten.
-    @State private var head = 110.0
-    @State private var below = false
+    /// Wie hoch Titel und Auswahl sind und wie weit gerollt ist. Eine Klasse, damit beim Rollen nichts neu gezeichnet wird.
+    private final class Place { var head = 110.0, y = 0.0 }
+    @State private var place = Place()
 
     private var today: Day { store.today }
 
     var body: some View {
-        let edge = head + 16
         ScrollViewReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -27,8 +26,9 @@ struct JourneyView: View {
                         }
                         Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in withAnimation(.snappy) { angle = a } }.padding(.top, 14)
                     }
-                    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { head = $0 }
-                    StoryView(angle: angle) { if below { page.scrollTo(StoryView.top, anchor: .top) } }
+                    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { place.head = $0 }
+                    // Nur hochrollen, wenn der Vergleich oben angeschnitten ist
+                    StoryView(angle: angle) { if place.y > place.head + 16 { page.scrollTo(StoryView.top, anchor: .top) } }
                     ModCutCard().padding(.top, 38)
                     body_.padding(.top, 38)
                     strength.padding(.top, 38)
@@ -36,7 +36,7 @@ struct JourneyView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
-            .onScrollGeometryChange(for: Bool.self) { g in Double(g.contentOffset.y + g.contentInsets.top) > edge } action: { _, v in below = v }
+            .onScrollGeometryChange(for: Double.self) { g in Double(g.contentOffset.y + g.contentInsets.top) } action: { _, v in place.y = v }
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
