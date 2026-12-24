@@ -170,10 +170,10 @@ func testStory() {
 
     // Gezeichneter Kopf
     for a in Angle.allCases {
-        let h = Head(a), all = h.layers.flatMap(\.lines).flatMap { [$0.start] + $0.bows.flatMap { [$0.a, $0.b, $0.end] } }
+        let h = Bust(a), all = h.layers.flatMap(\.lines).flatMap { [$0.start] + $0.bows.flatMap { [$0.a, $0.b, $0.end] } }
         check(all.allSatisfy { abs($0.x - h.middle) < 16 && $0.y > h.top - 0.01 && $0.y < 19.5 }, "Kopf \(a.rawValue) passt ins Bild")
         check(h.layers.contains(where: \.outline) && h.fade.from < h.fade.to, "Umriss läuft unten aus")
     }
-    let nose = Head(.left).layers[0].lines.flatMap(\.bows).map(\.end.x)
-    check(nose.min()! < -12 && Head(.right).layers[0].lines.flatMap(\.bows).map(\.end.x).max()! > 12, "Links schaut nach links, rechts nach rechts")
+    let nose = Bust(.left).layers[0].lines.flatMap(\.bows).map(\.end.x)
+    check(nose.min()! < -12 && Bust(.right).layers[0].lines.flatMap(\.bows).map(\.end.x).max()! > 12, "Links schaut nach links, rechts nach rechts")
 }

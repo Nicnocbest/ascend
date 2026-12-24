@@ -238,7 +238,7 @@ enum FaceMap {
             let k = levels[z] ?? 1
             guard k > 0.02 else { continue }
             for (m, r, way) in rounds(z) {
-                let turn = (time ?? 0) / 1.6 * 2 * .pi - .pi / 2
+                let turn: Double = (time ?? 0) * 1.25 * Double.pi - Double.pi / 2
                 // Fünf Bögen übereinander, so läuft die Spur weich aus
                 for i in 1...5 {
                     let bow = Path { p in

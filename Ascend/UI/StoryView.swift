@@ -514,7 +514,7 @@ struct HeadLines: View {
 
     var body: some View {
         Canvas { c, size in
-            let head = Head(angle), unit = Double(size.width) / 345, k = 7.8 * unit
+            let head = Bust(angle), unit = Double(size.width) / 345, k = 7.8 * unit
             func at(_ p: Pt) -> CGPoint { CGPoint(x: Double(size.width) / 2 + (p.x - head.middle) * k, y: 28 * unit + (p.y - head.top) * k) }
             let fade = Gradient(colors: [.white.opacity(0.92), .white.opacity(0)])
             for l in head.layers {

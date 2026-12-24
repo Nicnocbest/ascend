@@ -186,7 +186,7 @@ enum Demo {
             func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 686 + 40 * x, y: 606 + 40 * y) }
             func at(_ p: Pt) -> CGPoint { at(p.x, p.y) }
             func bow(_ a: CGPoint, _ b: CGPoint, _ end: CGPoint) { c.addCurve(to: end, control1: a, control2: b) }
-            func trace(_ l: Head.Line, from: Int = 0, bows: Int = 99, start: Bool = true) {
+            func trace(_ l: Bust.Line, from: Int = 0, bows: Int = 99, start: Bool = true) {
                 if start { c.move(to: at(from == 0 ? l.start : l.bows[from - 1].end)) }
                 for b in l.bows.dropFirst(from).prefix(bows) { bow(at(b.a), at(b.b), at(b.end)) }
             }
@@ -194,7 +194,7 @@ enum Demo {
             c.setFillColor(gray(0.24)); c.fill(CGRect(origin: .zero, size: size))
             // Rechts ist dasselbe gespiegelt
             if a == .right { c.translateBy(x: size.width, y: 0); c.scaleBy(x: -1, y: 1) }
-            let throat = Head.piece(.throat), crown = Head.piece(.crown), thick = 0.5 + 1.9 * t, low = 1.5 + 4.5 * t
+            let throat = Bust.piece(.throat), crown = Bust.piece(.crown), thick = 0.5 + 1.9 * t, low = 1.5 + 4.5 * t
             func hair() {
                 c.move(to: at(-9.7, -7.2))
                 bow(at(-9.6 - 0.8 * thick, -10.5 - 0.6 * thick), at(-6.5, -13.2 - thick), at(-1, -13 - thick))
@@ -217,11 +217,11 @@ enum Demo {
                 bow(at(2.8, -3.6), at(0.6, -4), at(-0.6, -3)); bow(at(-1.2, -2), at(-1.2, -0.5 + 0.3 * low), at(-1.6, 0.2 + 0.45 * low))
                 bow(at(-2.6, -1.5), at(-3.4, -4.5), at(-6.6, -6)); bow(at(-8, -6.8), at(-9, -7), at(-9.7, -7.2))
             }
-            fill(0.66) { trace(Head.piece(.ear)) }
+            fill(0.66) { trace(Bust.piece(.ear)) }
             c.setLineCap(.round)
-            let pens: [(Head.Piece, Double, Double)] = [(.brow, 0.12, 18), (.lid, 0.12, 9), (.mouth, 0.46, 9), (.shell, 0.5, 7), (.wing, 0.56, 8)]
+            let pens: [(Bust.Piece, Double, Double)] = [(.brow, 0.12, 18), (.lid, 0.12, 9), (.mouth, 0.46, 9), (.shell, 0.5, 7), (.wing, 0.56, 8)]
             for (p, w, wide) in pens {
-                c.setStrokeColor(gray(w)); c.setLineWidth(wide); c.beginPath(); trace(Head.piece(p)); c.strokePath()
+                c.setStrokeColor(gray(w)); c.setLineWidth(wide); c.beginPath(); trace(Bust.piece(p)); c.strokePath()
             }
             let eye = at(-8.75, -0.95)
             c.setFillColor(gray(0.12)); c.fillEllipse(in: CGRect(x: eye.x - 13, y: eye.y - 13, width: 26, height: 26))

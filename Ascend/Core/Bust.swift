@@ -2,7 +2,7 @@ import Foundation
 
 /// Ein neutraler Kopf aus feinen Linien, von vorne und im Profil. Er zeigt, wie das Foto aussehen soll, solange es noch keins gibt.
 /// Maße in cm, y nach unten. Von vorne liegt der Nullpunkt zwischen den Augen, im Profil am Ohr.
-struct Head {
+struct Bust {
     /// Ein Punkt der Linie: wohin sie dort läuft (0 rechts, 90 unten) und wie weich sie ankommt und weiterläuft
     private struct Knot {
         var p: Pt, way: Double, back: Double, on: Double
