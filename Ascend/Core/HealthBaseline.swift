@@ -143,7 +143,7 @@ enum HealthBaseline {
             let q = clear(p, r, day), b = t.breath ?? 0, v = t.hrv ?? 0
             var y = 0.0
             if q >= 2.5, let z = strain(day - 1).pulse, let r = pulse(before: day - 1) { y = clear(z, r, day - 1) }
-            // Schneller atmen kommt nicht vom Sport am Tag davor. Deshalb zählt der Puls dann ohne Abzug.
+            // Geht auch der Atem hoch, spricht das eher für krank als für Sport. Deshalb zählt der Puls dann ohne Abzug.
             let alarm = q >= 3.5 || (q >= 2.5 && (v >= 2 || y >= 2.5)) || (p >= 2.5 && b >= 2) || (p >= 1.5 && b >= 3)
             // Nach einer Krankheit braucht der Puls ein paar Tage, das ist keine neue Warnung wert
             if alarm { return Sick.back(data, day) ? .watch : .alert }

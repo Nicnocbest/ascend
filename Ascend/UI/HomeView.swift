@@ -298,7 +298,7 @@ struct HomeView: View {
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
             } else {
-                row(p.kind == .football ? "Fußball" : "Pause", p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
+                row(p.kind == .football ? "Fußball" : "Pause", p.ill ? "Bis du wieder fit bist" : p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
             }
             Hairline()
             if store.data.nextBodyScan(from: today) == today, store.data.height != nil || store.data.bodies.isEmpty {

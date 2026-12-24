@@ -34,12 +34,12 @@ struct WarnPlot: Equatable {
     static func == (l: WarnPlot, r: WarnPlot) -> Bool { l.top == r.top && l.bottom == r.bottom && l.dots == r.dots && l.columns == r.columns }
 
     /// low und high: Grenzen des Normalbereichs. side: Rand links und rechts, damit der letzte Punkt nicht anstößt.
-    init(_ values: [Double?], low: Double?, high: Double?, width: Double, height: Double, side: Double = 9) {
+    init(_ values: [Double?], low: Double?, high: Double?, width: Double, height: Double, side: Double = 12) {
         let v = values.compactMap { $0 }, n = max(2, values.count)
-        // Ohne Ausreißer nimmt der Streifen die mittlere Hälfte ein. So sieht man sofort, wenn etwas herausragt.
-        let lo = low ?? v.min() ?? 0, hi = high ?? v.max() ?? 1, air = max(0.0001, hi - lo) * (low == nil ? 0.9 : 0.5)
-        let floor = min(lo - air, (v.min() ?? lo) - air * 0.45), roof = max(hi + air, (v.max() ?? hi) + air * 0.45)
-        func y(_ x: Double) -> Double { height * (1 - (x - floor) / (roof - floor)) }
+        // Oben und unten bleibt Platz für den Ring um den gewählten Punkt. Ragt etwas heraus, macht der Streifen Platz.
+        let floor = min(low ?? .infinity, v.min() ?? .infinity), roof = max(high ?? -.infinity, v.max() ?? -.infinity)
+        let span = roof - floor, room = 11.0
+        func y(_ x: Double) -> Double { span > 0 && span.isFinite ? room + (height - 2 * room) * (1 - (x - floor) / span) : height / 2 }
         columns = values.indices.map { side + (width - 2 * side) * Double($0) / Double(n - 1) }
         top = high.map(y)
         bottom = low.map(y)
@@ -87,7 +87,7 @@ struct WarnPlot: Equatable {
     }
 
     /// Welche Nacht liegt unter dem Finger?
-    static func slot(_ x: Double, width: Double, count: Int, side: Double = 9) -> Int {
+    static func slot(_ x: Double, width: Double, count: Int, side: Double = 12) -> Int {
         let t = (x - side) / max(1, width - 2 * side) * Double(count - 1)
         return min(count - 1, max(0, Int(t.rounded())))
     }
