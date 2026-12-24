@@ -106,6 +106,10 @@ enum Demo {
             d.health[today.iso]?.deep = h * 0.18
             d.health[today.iso]?.rem = h * 0.22
         }
+        // Fitbit gerade erst verbunden: nur so viele Nächte bekannt
+        if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { $0.key > (today - n).iso } }
+        // So viele Tage schon krank gemeldet
+        if let n = value("-ill").flatMap(Int.init) { Sick.start(&d, from: today - n) }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
             let t = Double(k)
             d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),
