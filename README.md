@@ -16,8 +16,14 @@ Nicolas' eigene App für Training, Gesicht, Körper und Schlaf bis zum 2. August
 **So wird das Training schwerer**
 
 1. Nach jedem Training: alles geschafft heißt mehr Wiederholungen, danach mehr Gewicht.
-2. Von Woche zu Woche: Vier Wochen lang kommen Sätze dazu, dann eine leichte Woche, dann schwerer von vorn.
-3. Jeden Morgen: Schlaf, Ruhepuls und die letzten Tage ergeben die Tagesform. Locker, Normal oder Voll.
+2. Von Woche zu Woche: Vier Wochen lang kommen Sätze dazu, dann eine leichte Woche, dann schwerer von vorn. Jeder Muskel bekommt 12 bis 20 Sätze pro Woche.
+3. Jeden Morgen: Schlaf, Ruhepuls und die letzten Tage ergeben die Tagesform. Locker, Normal oder Voll. Höchstens jedes dritte Training wird wegen einer schlechten Nacht locker.
+
+**Pflege und Essen**
+
+- `Core/Care.swift`: welche Schritte wann dran sind, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
+- `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
+- `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 
 **Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[messung]` prüft die Bilderkennung, `[only]` baut nichts.
 

@@ -201,6 +201,11 @@ final class FlowTests: XCTestCase {
         tap("Ohne Timer weiter")
         XCTAssert(app.staticTexts["Augenserum"].waitForExistence(timeout: 4), "Serum kommt nach dem Waschen")
         shot("pflege-serum")
+        // Nach dem Foto geht es direkt in die Anleitung
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-today", "2026-12-23", "-open", "face", "-stage", "saved"])
+        tap("Weiter zur Pflege")
+        XCTAssert(app.staticTexts["Zuerst dein Foto"].waitForExistence(timeout: 6), "Pflege öffnet sich nach der Kamera")
     }
 
     /// Vorschlag tauschen, Mahlzeit wechseln, Zettel und Auswahl öffnen

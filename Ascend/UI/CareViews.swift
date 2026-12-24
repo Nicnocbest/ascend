@@ -648,6 +648,8 @@ struct CareCard: View {
     @State private var note: String?
 
     var body: some View {
+        // Hier gelesen und nicht erst im TimelineView, sonst kommt die Antwort manchmal nicht an
+        let note = self.note
         // Jede Minute neu, denn was dran ist, hängt an der Uhrzeit
         TimelineView(.everyMinute) { _ in
             VStack(alignment: .leading, spacing: 0) {

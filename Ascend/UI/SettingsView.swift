@@ -315,13 +315,13 @@ struct FitbitView: View {
                 step(3, "Komm zurück und verbinde Ascend. Schalte alle Leserechte ein. Fragt dein iPhone, wie weit zurück, nimm alle Daten.")
             }
             .padding(.top, 18)
-            Text("Steht „Apple Health“ dort nicht, geht es mit deinem Google-Konto nicht: Google verlangt dafür ein Konto für Erwachsene. Dann stellst du Schlaf und Puls einfach morgens selbst ein.")
-                .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             Button { Task { await health.connect(store) } } label: {
                 if health.status == .working { ProgressView().tint(.black) } else { Text("Mit Apple Health verbinden") }
             }
             .buttonStyle(SolidButton()).disabled(health.status == .working).padding(.top, 24)
             if !trouble.isEmpty { Text(trouble).fixedSize(horizontal: false, vertical: true).padding(.top, 16) }
+            Text("Steht „Apple Health“ dort nicht, geht es mit deinem Google-Konto nicht: Google verlangt dafür ein Konto für Erwachsene. Dann stellst du Schlaf und Puls einfach morgens selbst ein.")
+                .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
         }
     }
 
