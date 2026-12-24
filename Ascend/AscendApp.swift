@@ -51,6 +51,7 @@ struct RootView: View {
             case .sleep: SleepView()
             }
         }
+        .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))
         .onAppear { demo() }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store.data) }

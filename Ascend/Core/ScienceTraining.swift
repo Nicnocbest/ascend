@@ -34,6 +34,11 @@ extension Science {
             meaning: "Ab etwa 8 Stunden kommt ein Satz dazu. Eine kurze Nacht ändert meist nichts. Erst unter etwa 5 Stunden oder nach mehreren kurzen Nächten wird es lockerer, und das höchstens bei jedem dritten Training. So kommst du trotzdem weiter.",
             source: "Craven 2022, Sports Medicine. Schlafmenge: Paruthi 2016, J Clin Sleep Med", url: "https://doi.org/10.1007/s40279-022-01706-y"),
         Finding(
+            id: "warmup", topic: "Aufwärmen",
+            claim: "32 Studien: Nach dem Aufwärmen war die Leistung in 79\u{00A0}% der Messungen besser. Bei Jugendlichen im Mannschaftssport senkten feste Übungsprogramme mit Kraft und Balance die Verletzungen an den Beinen um etwa ein Drittel. Für die Schulter beim Drücken ist das kaum erforscht.",
+            meaning: "Vor jedem Training wärmst du dich gut drei Minuten auf und machst bei der Stange zwei leichte Sätze. Das kann dich etwas stärker machen. Eine Garantie gegen Schmerzen ist es nicht.",
+            source: "Fradkin 2010, J Strength Cond Res. Jugendliche: Emery 2015, British Journal of Sports Medicine", url: "https://doi.org/10.1519/JSC.0b013e3181c643a0"),
+        Finding(
             id: "safety", topic: "Sicher in deinem Alter",
             claim: "Fachleute aus vielen Ländern sind sich einig: Krafttraining ist gut für Jugendliche und schadet den Wachstumsfugen nicht, wenn die Technik stimmt und sich jemand damit auskennt. Verletzungen passieren meist, wenn niemand aufpasst.",
             meaning: "Höchstens fünf Sätze pro Übung, und schwerer wird es erst, wenn alles sauber klappt. Dein Maximum testest du nie. Zwickt die Schulter, wird es sofort leichter, beim zweiten Mal springt eine schonende Übung ein. Drück mit der Stange am besten nur, wenn jemand da ist.",

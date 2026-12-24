@@ -477,6 +477,11 @@ enum FoodPlan {
 
     // MARK: Einkaufszettel
 
+    /// Äpfel stehen bei A, nicht hinter Zwiebeln
+    private static func plain(_ name: String) -> String {
+        name.lowercased().replacingOccurrences(of: "ä", with: "a").replacingOccurrences(of: "ö", with: "o").replacingOccurrences(of: "ü", with: "u").replacingOccurrences(of: "ß", with: "ss")
+    }
+
     /// Alles für die nächsten Tage, jede Zutat einmal. Was heute schon vorbei ist, fehlt.
     static func shopping(_ data: AppData, from day: Day, hour: Int = 0, days: Int = 3) -> [Ingredient] {
         var sum: [Food: Double] = [:]
@@ -486,6 +491,6 @@ enum FoodPlan {
             }
         }
         return sum.map { Ingredient(food: $0.key, amount: $0.value) }
-            .sorted { ($0.food.shelf.rawValue, $0.food.name) < ($1.food.shelf.rawValue, $1.food.name) }
+            .sorted { ($0.food.shelf.rawValue, Self.plain($0.food.name)) < ($1.food.shelf.rawValue, Self.plain($1.food.name)) }
     }
 }

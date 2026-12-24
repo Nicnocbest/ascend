@@ -22,18 +22,26 @@ struct WorkoutView: View {
     var place: Place
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var w: Workout?
     @State private var help: Exercise?
     @State private var leaving = false
     @State private var pain: Set<String> = []
     @State private var beat = 0
+    /// Läuft gerade das Aufwärmen
+    @State private var warm: [Warmup.Step] = []
+    /// Oft übersprungen: Dann steht es nur noch als kleiner Knopf da
+    @State private var offer: [Warmup.Step] = []
 
     var body: some View {
         GeometryReader { screen in
             let room = Room(edge: screen.safeAreaInsets.top, high: screen.size.height)
             ZStack {
                 Color.black.ignoresSafeArea()
-                if let w {
+                if !warm.isEmpty {
+                    WarmupView(steps: warm, close: { dismiss() }, done: warmed)
+                        .transition(calm ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: .opacity))
+                } else if let w {
                     if case let .rest(until, total) = w.phase {
                         Sunrise(until: until, total: total).ignoresSafeArea().transition(.opacity)
                     }
@@ -53,11 +61,12 @@ struct WorkoutView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.3), value: w?.phase)
+            .animation(.easeInOut(duration: 0.45), value: warm.isEmpty)
         }
         .background(.black)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear {
-            if w == nil { w = begin() }
+            if w == nil { w = begin(); prepare() }
             store.training = true
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
@@ -84,6 +93,20 @@ struct WorkoutView: View {
         n.onRest = { seconds, next in Notifier.rest(after: seconds, next) }
         n.onRestEnd = { Notifier.cancelRest() }
         return n
+    }
+
+    /// Nur vor dem ersten Satz. Ein angefangenes Training geht ohne weiter, und für die Bilder gibt es das nur mit -warm.
+    private func prepare() {
+        let begun = store.data.draft.map { $0.runs(on: store.today) && $0.focus == focus && $0.place == place } ?? false
+        guard let w, !begun, !w.hasSets, !Demo.isOn || Demo.value("-warm") != nil else { return }
+        let steps = Warmup.steps(store.data, focus, list: w.list, doses: w.doses)
+        if Warmup.quiet(store.data) { offer = steps } else { warm = steps }
+    }
+
+    private func warmed(_ done: Bool) {
+        store.update { Warmup.note(&$0, done: done) }
+        warm = []
+        offer = []
     }
 
     /// In der Erklärung lassen sich Ziel, Gewicht und Übung ändern. Das gilt dann sofort.
@@ -120,10 +143,14 @@ struct WorkoutView: View {
             .animation(.snappy, value: w.logs)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Übung \(w.index + 1) von \(w.list.count)")
-            Button { w.undo(); keep(w) } label: { GlassIcon(name: "arrow.uturn.backward", size: 15) }
-                .opacity(w.canUndo ? 1 : 0)
-                .disabled(!w.canUndo)
-                .accessibilityLabel("Einen Schritt zurück")
+            if !offer.isEmpty, !w.canUndo {
+                Button { warm = offer } label: { GlassLabel(text: "Aufwärmen", icon: "figure.cooldown") }
+            } else {
+                Button { w.undo(); keep(w) } label: { GlassIcon(name: "arrow.uturn.backward", size: 15) }
+                    .opacity(w.canUndo ? 1 : 0)
+                    .disabled(!w.canUndo)
+                    .accessibilityLabel("Einen Schritt zurück")
+            }
         }
         .buttonStyle(.plain)
         .padding(.top, 6)
@@ -161,7 +188,7 @@ struct WorkoutView: View {
                 .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330).padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
             Spacer(minLength: 0)
             title(w)
-            hint(w).padding(.top, 9)
+            hint(w, room).padding(.top, 9)
             HStack(alignment: .top) {
                 Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
                          minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
@@ -196,21 +223,42 @@ struct WorkoutView: View {
     }
 
     /// Was bei diesem Satz wichtig ist: offener Satz, Scheiben oder das letzte Mal
-    private func hint(_ w: Workout) -> some View {
-        let e = w.exercise
-        let plates = e.kind == .weight && e.note == "pro Seite" ? Progression.plates(w.load) ?? [] : []
-        return VStack(alignment: .leading, spacing: 3) {
+    private func hint(_ w: Workout, _ room: Room) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             if w.open {
                 Label("So viele, wie sauber gehen", systemImage: "arrow.up").foregroundStyle(Ink.gain).font(.subheadline.weight(.semibold))
             } else if w.dose.light {
                 Text("Heute locker, das ist so gewollt.").foregroundStyle(Ink.soft)
             }
-            if !plates.isEmpty { Text("Scheiben: \(plates.map { Num.de($0) }.joined(separator: " + "))").foregroundStyle(Ink.soft) }
+            if w.exercise.kind == .weight { rack(w, room) }
             if let t = before(w) { Text(t).foregroundStyle(Ink.soft) }
         }
         .font(.subheadline)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    /// Die Scheiben. Beim ersten Satz nach einer anderen Übung rutscht um, was sich ändert, und steht als Satz darunter.
+    private func rack(_ w: Workout, _ room: Room) -> some View {
+        let e = w.exercise, from = loaded(w)
+        let change: String? = from.flatMap { old in
+            guard let now = Rack.side(e, w.load), let a = Progression.plates(old), let b = Progression.plates(now) else { return nil }
+            return Rack.change(from: a, to: b)
+        }
+        return VStack(alignment: .leading, spacing: 3) {
+            Plates(exercise: e, load: w.load, from: from, tall: room.tight ? 40 : 48).id(e.id)
+            if let change { Text(change).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true).lineLimit(2) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// kg je Seite, die von der letzten Übung noch auf der Stange liegen. Nur vor dem ersten Satz.
+    private func loaded(_ w: Workout) -> Double? {
+        guard w.logs[w.index].sets.isEmpty else { return nil }
+        for i in (0..<w.index).reversed() {
+            if let s = w.logs[i].sets.last, let side = Rack.side(w.list[i], s.load) { return side }
+        }
+        return nil
     }
 
     // MARK: Halten
@@ -293,7 +341,7 @@ struct WorkoutView: View {
 
     private func finish(_ w: Workout, _ room: Room) -> some View {
         let out = w.outcomes(pain: pain)
-        let up = out.filter(\.outcome.better).count, firsts = w.milestones
+        let up = out.filter(\.outcome.better).count, records = w.records(pain: pain)
         return VStack(alignment: .leading, spacing: 0) {
             // Oben Himmel und Berg, alles andere steht darunter im Schwarzen
             Text(w.hasSets ? "Geschafft" : "Heute nichts gemacht").font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -302,6 +350,7 @@ struct WorkoutView: View {
                 .frame(height: room.sky, alignment: .top)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if !records.isEmpty { NewRecords(records: records).padding(.bottom, 28) }
                     if w.hasSets {
                         HStack(alignment: .top, spacing: 32) {
                             Figures(value: "\(w.minutes)", label: w.minutes == 1 ? "Minute" : "Minuten")
@@ -314,7 +363,7 @@ struct WorkoutView: View {
                     Text(up == 0 ? "Beim nächsten Mal bleibt alles, wie es ist." : up == 1 ? "Bei einer Übung geht es hoch." : "Bei \(up) Übungen geht es hoch.")
                         .font(.title3.weight(.semibold)).padding(.bottom, 4).fixedSize(horizontal: false, vertical: true)
                     ForEach(out, id: \.exercise.id) { o in
-                        result(o.exercise, o.outcome, firsts[o.exercise.id])
+                        result(o.exercise, o.outcome)
                         if o.exercise != out.last?.exercise { Hairline(inset: 32) }
                     }
                 }
@@ -334,14 +383,12 @@ struct WorkoutView: View {
         .animation(.snappy, value: pain)
     }
 
-    /// first: "Zum ersten Mal mit 20 kg pro Seite"
-    private func result(_ e: Exercise, _ o: Progression.Outcome, _ first: String?) -> some View {
+    private func result(_ e: Exercise, _ o: Progression.Outcome) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Image(systemName: o.better ? "arrow.up" : "minus").font(.system(size: 14, weight: .bold))
                 .foregroundStyle(o.better ? Ink.gain : Ink.faint).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(e.name).font(.body.weight(.semibold))
-                if let first { Text(first).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.gain) }
                 Text(o.message).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
