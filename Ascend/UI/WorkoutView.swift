@@ -40,7 +40,7 @@ struct WorkoutView: View {
                 Color.black.ignoresSafeArea()
                 if !warm.isEmpty {
                     WarmupView(steps: warm, close: { dismiss() }, done: warmed)
-                        .transition(calm ? .opacity : .move(edge: .leading).combined(with: .opacity))
+                        .transition(calm ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: .opacity))
                 } else if let w {
                     if case let .rest(until, total) = w.phase {
                         Sunrise(until: until, total: total).ignoresSafeArea().transition(.opacity)
