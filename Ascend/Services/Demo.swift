@@ -98,13 +98,17 @@ enum Demo {
             }
             if Ascent.full(d, day) { d.checks[day.iso]?.star = true }
         }
+        // So viele Nächte sind bekannt, zum Beispiel am ersten Morgen nur eine
+        if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { (Day(iso: $0.key) ?? today) > today - n } }
         if value("-night") == "none" { d.health[today.iso] = nil }
         if let h = value("-night").flatMap(Double.init) {
-            d.health[today.iso]?.sleep = h
-            d.health[today.iso]?.restingHR = h < 6 ? 61 : 56
-            d.health[today.iso]?.bed = (d.health[today.iso]?.wake ?? 7) - h - 0.4
-            d.health[today.iso]?.deep = h * 0.18
-            d.health[today.iso]?.rem = h * 0.22
+            var n = d.health[today.iso] ?? HealthDay()
+            n.sleep = h
+            n.restingHR = h < 6 ? 61 : 56
+            n.bed = (n.wake ?? 7) - h - 0.4
+            n.deep = h * 0.18
+            n.rem = h * 0.22
+            d.health[today.iso] = n
         }
         // Fitbit gerade erst verbunden: nur so viele Nächte bekannt
         if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { $0.key > (today - n).iso } }

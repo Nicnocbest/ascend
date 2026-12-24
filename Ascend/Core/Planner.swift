@@ -100,15 +100,27 @@ enum Progression {
 
     static func loadText(_ e: Exercise, _ load: Double) -> String { Num.with(load, "kg") + (e.note.isEmpty ? "" : " " + e.note) }
 
+    /// Seiten, auf die sich das angezeigte Gewicht verteilt
+    private static func sides(_ e: Exercise) -> Double { e.note == "pro Seite" ? 1 : 2 }
+
     /// Das nächste Gewicht, das sich auflegen lässt. nil, wenn alle deine Scheiben schon drauf sind.
     static func heavier(_ e: Exercise, than load: Double) -> Double? {
-        let top = stock.reduce(0, +) * (e.note == "pro Seite" ? 1 : 2), next = ((load / e.step).rounded(.down) + 1) * e.step
+        let top = stock.reduce(0, +) * sides(e)
+        var next = ((load / e.step).rounded(.down) + 1) * e.step
+        while next <= top, plates(next / sides(e)) == nil { next += e.step }
         // Hast du schon mehr aufgelegt, gibt es bei dir wohl mehr Scheiben
         return next <= top || load > top ? next : nil
     }
 
     /// Zehn Prozent weniger, abgerundet auf ein Gewicht, das sich auflegen lässt
-    static func lighter(_ e: Exercise, _ load: Double) -> Double { min(load, max(e.step, (load * 0.9 / e.step).rounded(.down) * e.step)) }
+    static func lighter(_ e: Exercise, _ load: Double) -> Double { min(load, down(e, load * 0.9)) }
+
+    /// Abgerundet auf das nächste Gewicht, das mit deinen Scheiben aufgeht
+    private static func down(_ e: Exercise, _ load: Double) -> Double {
+        var x = max(e.step, (load / e.step + 0.001).rounded(.down) * e.step)
+        while x > e.step, plates(x / sides(e)) == nil { x -= e.step }
+        return x
+    }
 
     /// So weit gehen Wiederholungen oder Sekunden hoch, wenn es nicht mehr schwerer wird
     static func roof(_ e: Exercise) -> Int { e.kind == .hold ? e.hi + 30 : e.kind == .weight ? 20 : 30 }
@@ -123,6 +135,13 @@ enum Progression {
         if s.hold == 0, log.pain != true, complete(e, log), let low = weakest(e, log), low > s.target { s.target = min(even(e, low), max(s.target, e.hi)) }
         let one = step(e, s, log)
         guard one.better, e.kind != .hold, let last = log.sets.last?.reps, last >= s.target + 3 else { return one }
+        // Der offene Satz ging weit über den Bereich hinaus: Dann ist das Gewicht zu leicht, egal wo das Ziel gerade stand
+        if e.kind == .weight, last > e.hi, one.state.load == s.load, let load = heavier(e, than: s.load) {
+            var n = one.state
+            n.load = load
+            n.target = e.lo
+            return Outcome(state: n, message: "Nächstes Mal \(loadText(e, load)), da war noch viel Luft", better: true)
+        }
         var l = log
         l.sets = l.sets.map { SetLog(reps: max($0.reps, one.state.target), load: $0.load, level: $0.level) }
         let two = step(e, one.state, l)
@@ -198,7 +217,7 @@ enum Progression {
             if e.kind == .weight, s.load > e.step {
                 // Weit daneben: zwei Stufen, wenn sie klein genug sind
                 let two = low < e.lo - 2 && s.load >= 10 * e.step
-                n.load = s.load - (two ? 2 : 1) * e.step
+                n.load = down(e, s.load - (two ? 2 : 1) * e.step)
                 n.target = e.lo
                 return out("\(two ? "Zwei Stufen" : "Eine Stufe") leichter: \(loadText(e, n.load))")
             }
@@ -216,18 +235,23 @@ enum Progression {
         return out("Neues Ziel: \(unit(e, n.target)), von da geht es wieder hoch")
     }
 
-    /// Deine Scheiben für eine Seite. Auf der anderen liegt das Gleiche.
-    static let stock = [10, 5, 5, 2.5, 1.25]
+    /// Deine Scheiben für eine Seite, die größte zuerst. Auf der anderen liegt das Gleiche.
+    /// Der Speicher setzt das neu, wenn du unter „Deine Scheiben“ etwas änderst.
+    static var stock = Rack.half(nil)
 
-    /// Welche Scheiben auf eine Seite kommen
+    /// Welche Scheiben auf eine Seite kommen, möglichst große. nil, wenn es nicht aufgeht.
     static func plates(_ perSide: Double) -> [Double]? {
-        var left = (perSide * 100).rounded() / 100
-        var out: [Double] = []
-        for p in stock where left >= p - 0.001 {
-            out.append(p)
-            left -= p
+        func find(_ i: Int, _ left: Int) -> [Double]? {
+            if left == 0 { return [] }
+            guard i < stock.count, left > 0 else { return nil }
+            let p = Int((stock[i] * 100).rounded())
+            if p <= left, let rest = find(i + 1, left - p) { return [stock[i]] + rest }
+            // Die gleiche Scheibe nicht nochmal probieren
+            var next = i + 1
+            while next < stock.count, stock[next] == stock[i] { next += 1 }
+            return find(next, left)
         }
-        return abs(left) < 0.01 ? out : nil
+        return find(0, Int((perSide * 100).rounded()))
     }
 }
 

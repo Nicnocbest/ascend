@@ -308,6 +308,11 @@ struct HomeView: View {
             row("Kreatin", Num.with(store.data.settings.creatineGrams, "g"), store.creatineDone, .creatine) { store.toggleCreatine() }
                 .sensoryFeedback(.selection, trigger: store.creatineDone)
             Hairline()
+            if store.data.settings.perfume != false {
+                row("Parfüm", "Hals und Brust, nicht ins Gesicht", store.perfumeDone) { store.togglePerfume() }
+                    .sensoryFeedback(.selection, trigger: store.perfumeDone)
+                Hairline()
+            }
             FoodRow()
             Hairline()
             SleepRow()

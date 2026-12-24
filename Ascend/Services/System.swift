@@ -113,6 +113,7 @@ enum Notifier {
 
         func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
             let id = response.notification.request.identifier
+            Task { @MainActor in BedtimeNotice.tapped(id) }
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 Task { @MainActor in CareRouter.shared.tapped(id, AppStore.shared.data) }
             }
@@ -177,6 +178,7 @@ enum Notifier {
         if s.sundayReminder {
             add("sunday", "Dein Wochenreport", "Heute auch beide Seiten fotografieren.", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 11, minute: 0, weekday: 1), repeats: true))
         }
+        BedtimeNotice.schedule(d)
     }
 
     /// Jeden Tag zur gleichen Zeit, eingetragen als sieben Wochentage. So lässt sich der heutige auslassen.

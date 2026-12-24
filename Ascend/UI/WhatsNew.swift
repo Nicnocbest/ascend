@@ -43,7 +43,7 @@ struct WhatsNewView: View {
         ("Werde ich krank?", "Die Antwort steht jetzt immer auf Home, mit einer eigenen Seite dahinter."),
         ("Mod Cut", "Haare, die jeden Tag ein Stück wachsen, und eine Karte für den Friseur."),
         ("Schlaf", "Wie deine Nacht war und wann du heute ins Bett solltest."),
-        ("Training", "Aufwärmen mit der Strichfigur, Rekorde, Verlauf und die Scheiben auf der Stange."),
+        ("Training", "Aufwärmen mit der Strichfigur, Rekorde, alle Trainings zum Nachschauen. Deine neuen Scheiben sind schon eingetragen."),
         ("Dein Monat", "Am Monatsende ein Rückblick mit deinem eigenen Sternbild."),
     ]
 
@@ -78,11 +78,11 @@ struct WhatsNewView: View {
         VStack(spacing: 4) {
             switch allowed {
             case .notDetermined:
-                Text("Ascend kann sich morgens melden, sobald deine Nacht da ist, und wenn du krank werden könntest.")
+                Text("Damit Ascend dich morgens an Foto, Gesicht, Kreatin und Parfüm erinnert und dir sagt, wie deine Nacht war.")
                     .font(.footnote).foregroundStyle(Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 Button("Mitteilungen einschalten") {
                     Task {
-                        if await Notifier.allow() { Notifier.schedule(store.data) }
+                        if await Notifier.allow() { on() }
                         dismiss()
                     }
                 }
@@ -98,7 +98,11 @@ struct WhatsNewView: View {
                 .buttonStyle(SolidButton())
                 later("Lieber nicht")
             default:
-                Button("Alles klar") { dismiss() }.buttonStyle(SolidButton())
+                Button("Alles klar") {
+                    if allowed == .authorized { on() }
+                    dismiss()
+                }
+                .buttonStyle(SolidButton())
             }
         }
         .padding(.horizontal, 24)
@@ -108,6 +112,12 @@ struct WhatsNewView: View {
         .overlay(alignment: .top) {
             LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom).frame(height: 28).offset(y: -28).allowsHitTesting(false)
         }
+    }
+
+    /// Die Erinnerungen hat er sich gewünscht, deshalb gehen sie mit der Erlaubnis gleich an
+    private func on() {
+        store.update { $0.settings.morningReminder = true; $0.settings.sundayReminder = true }
+        Notifier.schedule(store.data)
     }
 
     private func later(_ name: String) -> some View {

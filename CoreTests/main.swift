@@ -13,6 +13,7 @@ func gauss(_ g: inout Rng) -> Double { let u = Double.random(in: 1e-9..<1, using
 // ./t care prüft nur die Pflege, ohne die langen Simulationen
 let parts: [String: @MainActor () -> Void] = [
     "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "recap": { testRecap() }, "records": testRecords, "warmup": { testWarmup() },
+    "bedtime": { testBedtime() },
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {
@@ -162,8 +163,9 @@ x = Progression.next(bench, s, log(bench, [8, 8], s, pain: true)); check(x.state
 s = ExerciseState(load: 0, target: 25); x = Progression.next(push, s, log(push, [25, 25, 25, 25], s)); check(x.state.level == 1 && x.state.target == 12, "Nächste Stufe")
 s = ExerciseState(load: 0, target: 45); x = Progression.next(plank, s, log(plank, [45, 45, 45], s)); check(x.state.target == 50, "Plank länger")
 x = Progression.next(plank, s, log(plank, [], s)); check(x.state == s, "Ausgelassen")
-check(Progression.plates(18.75)! == [10, 5, 2.5, 1.25] && Progression.plates(20)! == [10, 5, 5] && Progression.plates(22.5)! == [10, 5, 5, 2.5], "Scheiben")
-check(Progression.plates(30) == nil, "Mehr als da ist")
+check(Progression.stock == [10, 10, 5, 5, 2.5, 1.25] && Rack.full == 33.75, "Scheiben seit Weihnachten, die einzelne 15er bleibt liegen \(Progression.stock)")
+check(Progression.plates(18.75)! == [10, 5, 2.5, 1.25] && Progression.plates(20)! == [10, 10] && Progression.plates(27.5)! == [10, 10, 5, 2.5], "Scheiben")
+check(Progression.plates(35) == nil && Progression.plates(12) == nil, "Mehr als da ist, oder krumm")
 let l0 = Strength.score(push, SetLog(reps: 25, load: 0, level: 0))!, l1 = Strength.score(push, SetLog(reps: 12, load: 0, level: 1))!
 check(abs(l0 - l1) < 0.001, "Kraftwert fällt beim Stufenwechsel nicht")
 
