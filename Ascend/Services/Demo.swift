@@ -56,6 +56,14 @@ enum Demo {
         d.settings.onboarded = true
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29
+        d.settings.neckCut = today - 5
+        // -cut 4: noch vier Tage bis zum Mod Cut
+        if let k = value("-cut").flatMap(Int.init) {
+            d.settings.modCut = today + k
+            d.settings.lastCut = today + k - 63
+            d.settings.neckCut = today + k - 34
+            d.settings.cutBooked = today + k - 13
+        }
         if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2

@@ -177,6 +177,10 @@ struct Settings: Codable, Equatable {
     var perfume: Bool? = nil
     /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
     var plates: [String: Int]? = nil
+    /// Auf dem Weg zum Mod Cut: Nacken gesäubert, Termin gemacht, Mod Cut geschnitten
+    var neckCut: Day? = nil
+    var cutBooked: Day? = nil
+    var modDone: Day? = nil
 }
 
 struct AppData: Codable, Equatable {
