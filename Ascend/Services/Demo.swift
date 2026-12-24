@@ -100,11 +100,13 @@ enum Demo {
         }
         if value("-night") == "none" { d.health[today.iso] = nil }
         if let h = value("-night").flatMap(Double.init) {
-            d.health[today.iso]?.sleep = h
-            d.health[today.iso]?.restingHR = h < 6 ? 61 : 56
-            d.health[today.iso]?.bed = (d.health[today.iso]?.wake ?? 7) - h - 0.4
-            d.health[today.iso]?.deep = h * 0.18
-            d.health[today.iso]?.rem = h * 0.22
+            var n = d.health[today.iso] ?? HealthDay()
+            n.sleep = h
+            n.restingHR = h < 6 ? 61 : 56
+            n.bed = (n.wake ?? 7) - h - 0.4
+            n.deep = h * 0.18
+            n.rem = h * 0.22
+            d.health[today.iso] = n
         }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
             let t = Double(k)
