@@ -40,9 +40,9 @@ func testRecords() {
 
     // Texte
     let r = RecordBook.new(in: ses(0, [log("bench", 15, [11])]), after: [a])[0]
-    check(r.new.big(bench) == "15\u{00A0}kg\u{00A0}×\u{00A0}11" && r.old.before(bench, r.new) == "15\u{00A0}kg\u{00A0}×\u{00A0}9", "Alt neben neu")
+    check(r.new.big(bench) == "15\u{00A0}kg\u{00A0}×\u{00A0}11" && r.old.before(bench, r.new) == "bisher 15\u{00A0}kg\u{00A0}×\u{00A0}9", "Alt neben neu")
     let m = Mark(load: 0, reps: 5, level: 1, day: day), n = Mark(load: 0, reps: 12, level: 0, day: day)
-    check(m.text(push) == "5 Wiederholungen (3 Sekunden runter)" && n.before(push, m) == "12 (normal)" && n.before(push, n) == "12", "Stufe steht dabei: \(m.text(push))")
+    check(m.text(push) == "5 Wiederholungen (3 Sekunden runter)" && n.before(push, m) == "neue Stufe" && n.before(push, n) == "bisher 12", "Stufe steht dabei: \(m.text(push))")
     check(Mark(load: 0, reps: 45, level: 0, day: day).big(plank) == "45\u{00A0}s", "Sekunden")
     check(RecordBook.sets(log("bench", 12.5, [11, 11, 10])) == "12,5\u{00A0}kg, 11, 11, 10", "Zeile")
     var mixed = log("bench", 12.5, [11]); mixed.sets.append(SetLog(reps: 10, load: 10, level: 0))

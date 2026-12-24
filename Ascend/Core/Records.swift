@@ -43,11 +43,10 @@ struct Mark: Equatable {
         return Progression.unit(e, reps) + step
     }
 
-    /// Der alte Wert daneben, ohne die Einheit zu wiederholen
+    /// Der alte Wert daneben. Auf einer neuen Stufe fängst du mit weniger Wiederholungen an, da würde die alte Zahl nur verwirren.
     func before(_ e: Exercise, _ now: Mark) -> String {
-        if e.kind == .weight { return big(e) }
-        if level == now.level { return "\(reps)" }
-        return "\(reps) " + (level > 0 && e.levels.indices.contains(level) ? "(\(e.levels[level]))" : "(normal)")
+        if e.kind == .weight { return "bisher \(big(e))" }
+        return level == now.level ? "bisher \(reps)" : "neue Stufe"
     }
 }
 

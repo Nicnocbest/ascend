@@ -287,7 +287,7 @@ struct NewRecords: View {
     private func one(_ r: Record) -> some View {
         let e = Library.get(r.exercise), detail = r.new.detail(e)
         let now = Text(r.new.big(e)).font(.tall(42)).foregroundStyle(Ink.gain).lineLimit(1)
-        let old = Text("bisher \(r.old.before(e, r.new))").font(.subheadline).foregroundStyle(Ink.soft)
+        let old = Text(r.old.before(e, r.new)).font(.subheadline).foregroundStyle(Ink.soft)
         return VStack(alignment: .leading, spacing: 0) {
             Text(e.name).font(.body.weight(.semibold))
             ViewThatFits(in: .horizontal) {

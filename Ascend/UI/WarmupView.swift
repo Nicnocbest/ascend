@@ -122,16 +122,16 @@ struct WarmupView: View {
     }
 
     private var load: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("\(step.reps)").font(.tall(104))
-                Text("Mal").font(.title3.weight(.semibold))
+        HStack(alignment: .lastTextBaseline, spacing: 14) {
+            Text("\(step.reps)").font(.tall(104))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Mal").foregroundStyle(Ink.soft)
+                Text(step.load).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(height: 100)
-            Text(step.load).font(.title3.weight(.semibold))
         }
+        .frame(height: 100)
         .accessibilityElement(children: .combine)
         .padding(.top, 10)
-        .padding(.bottom, 14)
+        .padding(.bottom, 38)
     }
 }
