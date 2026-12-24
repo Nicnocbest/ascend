@@ -74,6 +74,12 @@ enum Nights {
         return full ? "\(change) weniger als sonst, aber immer noch genug." : "\(change) weniger als sonst, geh heute rechtzeitig ins Bett."
     }
 
+    /// Zum Vorlesen: "7 Stunden 16 Minuten"
+    static func spoken(_ h: Double) -> String {
+        let m = Int((h * 60).rounded())
+        return "\(m / 60) Stunden" + (m % 60 == 0 ? "" : " \(m % 60) Minuten")
+    }
+
     // MARK: Schnitt und Vergleich
 
     struct Trend: Equatable {
@@ -134,6 +140,17 @@ enum Nights {
     }
 }
 
+extension Science {
+    /// Was es zum Schlaf gibt. Das meiste steht schon in den anderen Listen.
+    static let sleep: [Finding] = ["food-sleep", "sleep", "skin-sleep"].compactMap { id in (food + training + skin).first { $0.id == id } } + [
+        Finding(
+            id: "sleep-band", topic: "Wie genau das Armband ist",
+            claim: "39 Jugendliche schliefen eine Nacht im Schlaflabor, mit einer Fitbit Charge 3 am Arm. Bei denen ohne Schlafprobleme zeigte sie im Schnitt elf Minuten zu wenig Schlaf an und hielt etwa 40\u{00A0}% vom Tiefschlaf für leichten Schlaf.",
+            meaning: "Wie lange und von wann bis wann du schläfst, stimmt also ganz gut, und nur damit rechnet Ascend. Tief und Traum sind grobe Schätzungen.",
+            source: "Menghini 2021, Chronobiology International", url: "https://doi.org/10.1080/07420528.2021.1903481"),
+    ]
+}
+
 /// Die letzten Nächte als schwebende Balken, vom Einschlafen bis zum Aufwachen. Nur Punkte und Flächen, gezeichnet wird in SleepView.
 struct NightChart: Equatable {
     enum Look: Equatable {
@@ -161,10 +178,11 @@ struct NightChart: Equatable {
     }
 
     struct Line: Equatable, Identifiable {
+        /// Volle Stunde, damit eine Linie mitwandert, wenn sich der Ausschnitt ändert
+        var id: Int
         var y: Double
         /// Leer, wenn dort schon dein Ziel steht
         var text: String
-        var id: Double { y }
     }
 
     /// Breite eines Balkens
@@ -192,9 +210,11 @@ struct NightChart: Equatable {
     /// plans: heute und die nächsten Abende
     init(_ data: AppData, plans: [Bedtime.Plan], count: Int, width: Double, height: Double, margin: Double = 24) {
         let last = (plans.first?.day ?? .today) - 1, old = Self.span(data, until: last, limit: count)
-        let past = (0..<old).map { i -> (day: Day, value: HealthDay?) in (last - (old - 1 - i), data.health[(last - (old - 1 - i)).iso]) }
+        let days = (0..<old).map { last - (old - 1 - $0) }
+        let past = days.map { d -> (day: Day, value: HealthDay?) in (d, data.health[d.iso]) }
         let ahead = Array(plans.prefix(max(0, Self.least - old)))
-        let clear = past.compactMap { n in n.value.flatMap { h in h.sleep == nil ? nil : h.bed.flatMap { b in h.wake.map { (bed: b, wake: $0) } } } }.filter { $0.wake > $0.bed }
+        var clear: [(bed: Double, wake: Double)] = []
+        for n in past { if let h = n.value, h.sleep != nil, let b = h.bed, let w = h.wake, w > b { clear.append((b, w)) } }
         let timed = !clear.isEmpty || !past.contains { $0.value?.sleep != nil }
 
         // Etwas Luft an beiden Enden. Eine wilde Nacht soll aber nicht alles zusammendrücken.
@@ -227,12 +247,12 @@ struct NightChart: Equatable {
         // Bei vielen Nächten stehen unten nur noch die Montage
         for i in bars.indices { bars[i].name = columns <= 14 ? bars[i].day.shortName : bars[i].day.weekday == 0 ? bars[i].day.short : "" }
 
-        let bed = Line(y: y(timed ? plans.first?.bed ?? -2 : Bedtime.goal), text: timed ? Bedtime.text(plans.first?.bed ?? -2) : "\(Int(Bedtime.goal))\(Num.gap)h")
-        let wake = Line(y: y(timed ? plans.first?.wake ?? 7 : 0), text: timed ? Bedtime.text(plans.first?.wake ?? 7) : "")
+        let bed = Line(id: 100, y: y(timed ? plans.first?.bed ?? -2 : Bedtime.goal), text: timed ? Bedtime.text(plans.first?.bed ?? -2) : "\(Int(Bedtime.goal))\(Num.gap)h")
+        let wake = Line(id: 101, y: y(timed ? plans.first?.wake ?? 7 : 0), text: timed ? Bedtime.text(plans.first?.wake ?? 7) : "")
         let every = timed ? 2 : 3
         lines = stride(from: Int((low / Double(every)).rounded(.up)) * every, through: Int(high.rounded(.down)), by: every).map { h in
             let at = y(Double(h)), close = abs(at - bed.y) < 17 || timed && abs(at - wake.y) < 17
-            return Line(y: at, text: close ? "" : timed ? Bedtime.text(Double(h)) : "\(h)\(Num.gap)h")
+            return Line(id: h, y: at, text: close ? "" : timed ? Bedtime.text(Double(h)) : "\(h)\(Num.gap)h")
         }
         (thick, left, self.timed, self.bars, self.bed, self.wake) = (wide, start, timed, bars, bed, wake)
     }

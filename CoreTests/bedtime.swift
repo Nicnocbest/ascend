@@ -23,6 +23,9 @@ func testBedtime() {
     for h in stride(from: -5.0, through: 12, by: 0.25) { if !same(Bedtime.hour(Bedtime.date(h, wed, cal), wed, cal), h) { check(false, "Rundreise \(h)") } }
     check(Bedtime.date(-1.5, wed, cal) == at(wed - 1, 22, 30) && Bedtime.date(0.75, wed, cal) == at(wed, 0, 45), "22:30 gehört zum Abend davor")
 
+    check(Bedtime.quarter(6.5, up: true) == 6.75 && Bedtime.quarter(6.5, up: false) == 6.25 && Bedtime.quarter(6 + 55.0 / 60, up: true) == 7 && Bedtime.quarter(6 + 55.0 / 60, up: false) == 6.75, "In Viertelstunden")
+    check(Bedtime.quarter(4, up: false) == 4 && Bedtime.quarter(12, up: true) == 12, "Nicht vor 4 und nicht nach 12 Uhr")
+
     // Neueste Nächte zählen mehr: Eine Ausnahme ändert nichts, zwei Nächte schon
     check(Bedtime.usual([]) == nil && Bedtime.usual([7]) == 7, "Wenige Werte")
     check(Bedtime.usual([6.5] + Array(repeating: 9.5, count: 20)) == 9.5 && Bedtime.usual([11] + Array(repeating: 7, count: 20)) == 7, "Eine Ausnahme")
@@ -190,6 +193,8 @@ private func testNights() {
     check(verdict(6, 7.5) == "Anderthalb Stunden weniger als sonst, geh heute rechtzeitig ins Bett.", verdict(6, 7.5))
     check(verdict(8.1, 8.6) == "30 Minuten weniger als sonst, aber immer noch genug.", verdict(8.1, 8.6))
     check(verdict(7.7, nil) == "Empfohlen sind in deinem Alter 8 bis 10 Stunden, es fehlen also 18 Minuten." && verdict(8, nil).hasPrefix("Genug."), verdict(7.7, nil))
+    check(Nights.spoken(7.2667) == "7 Stunden 16 Minuten" && Nights.spoken(8) == "8 Stunden", "Zum Vorlesen")
+    check(Science.sleep.map(\.id) == ["food-sleep", "sleep", "skin-sleep", "sleep-band"], "Studien zum Schlaf")
     // Aufteilung
     let parts = Nights.parts(HealthDay(sleep: 7.5, deep: 1.25, rem: 1.75, awake: 0.5))
     check(parts.map(\.id) == ["Tief", "Traum", "Leicht", "Wach"] && parts.map(\.hours) == [1.25, 1.75, 4.5, 0.5], "Aufteilung")

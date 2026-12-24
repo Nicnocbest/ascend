@@ -74,6 +74,12 @@ enum Bedtime {
     /// Auf fünf Minuten genau
     static func five(_ h: Double) -> Double { (h * 12).rounded() / 12 }
 
+    /// Eine Viertelstunde weiter oder zurück, immer auf volle Viertel und zwischen 4 und 12 Uhr
+    static func quarter(_ h: Double, up: Bool) -> Double {
+        let q = h * 4, next = up ? (q + 0.01).rounded(.down) + 1 : (q - 0.01).rounded(.up) - 1
+        return min(12, max(4, next / 4))
+    }
+
     /// "9 Stunden", "etwa 8½ Stunden"
     static func about(_ h: Double) -> String {
         let half = max(0.5, (h * 2).rounded() / 2), n = Int(half)
