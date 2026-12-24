@@ -106,6 +106,12 @@ enum News {
         }
     }
 
+    /// Alles, woran die Mitteilung morgens erinnert, an einem ganz normalen Tag
+    static func words(_ d: AppData, _ today: Day) -> String {
+        let day = today + (today.weekday == 5 ? 2 : 1)
+        return list(due(d, day).map { word($0, day) })
+    }
+
     /// "Foto, Gesicht, Kreatin und Parfüm"
     private static func list(_ l: [String]) -> String {
         guard let last = l.last, l.count > 1 else { return l.first ?? "" }

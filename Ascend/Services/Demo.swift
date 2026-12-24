@@ -53,6 +53,7 @@ enum Demo {
         for i in 0..<70 where [4, 5].contains((start + i).weekday) { d.placeFor[(start + i).iso] = .dad }
         if value("-ask") == nil { d.dadWeek = today.weekStart }
         if value("-both") != nil { d.week[today.weekday] = .both }
+        if value("-remind") != nil { d.settings.morningReminder = true }
         d.settings.onboarded = true
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29

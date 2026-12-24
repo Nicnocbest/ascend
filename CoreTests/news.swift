@@ -62,6 +62,8 @@ func testNews() {
     check(says(7.7, 57, tue) { $0.sessions = [Session(day: tue, focus: .push, place: .home, minutes: 40, logs: [])] }.hasSuffix("dein Training ist schon geschafft."), "Schon trainiert")
     for h in stride(from: 3.0, through: 11, by: 0.5) { for hr in [50.0, 57, 61, 72] { let t = says(h, hr); check(t.hasSuffix(".") && !t.contains("  ") && t.count < 60, "Satz: \(t)") } }
 
+    check(News.words(data(), tue) == "Foto, Gesicht, Kreatin und Parfüm" && News.words(data(), tue + 4) == News.words(data(), tue) && News.words(data { $0.care?.from = tue + 1 }, tue).contains("Gesicht"), "In den Einstellungen steht, was dabei ist")
+
     // MARK: Wann
     func plan(_ d: AppData, _ now: Date) -> [String: Note] { Dictionary(uniqueKeysWithValues: News.plan(d, now: now, cal).map { ($0.id, $0) }) }
     var p = plan(data(), at(tue - 1, 20))
