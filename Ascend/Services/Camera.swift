@@ -14,16 +14,23 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     let session = AVCaptureSession()
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
-    let work = DispatchQueue(label: "ascend.camera", qos: .userInitiated)
+    /// Eine Schlange für alle Kameras. So ist die alte immer ganz aus, bevor die nächste angeht, auch wenn du schnell zu- und wieder aufmachst.
+    private static let line = DispatchQueue(label: "ascend.camera", qos: .userInitiated)
+    let work = CameraCore.line
     let frames = DispatchQueue(label: "ascend.frames", qos: .userInitiated)
     private(set) var device: AVCaptureDevice?
     /// Sekunden zwischen zwei Prüfungen
     var pace = 0.09
 
+    private let lock = NSLock()
+    private var shut = false
+    /// Zu, und zwar endgültig. Gilt sofort überall, nicht erst, wenn work so weit ist.
+    var over: Bool { lock.withLock { shut } }
+
     // Nur auf work
     private var ready = false
-    private var closed = false
     private var restarts = 0
+    /// Vierteldrehungen, die in dieser Aufnahme dazugekommen sind
     private var turned = 0
     private var watchers: [NSObjectProtocol] = []
     // Nur auf frames
@@ -39,23 +46,28 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         return await withCheckedContinuation { (done: CheckedContinuation<Trouble?, Never>) in
             work.async {
                 // Schon wieder zugemacht, bevor die Kamera an war: Dann bleibt sie aus
-                guard !self.closed else { done.resume(returning: nil); return }
+                guard !self.over else { done.resume(returning: nil); return }
                 if !self.ready { self.ready = self.configure(wantsPhoto) }
                 guard self.ready else { done.resume(returning: Trouble.broken); return }
                 self.watch()
-                if !self.session.isRunning { self.session.startRunning() }
+                self.run()
                 self.check(last: false)
                 done.resume(returning: nil)
             }
         }
     }
 
+    /// Läuft auf work. Direkt vor dem Anschalten nochmal nachsehen: Ist die Ansicht schon weg, hängt iOS vielleicht gerade die Vorschau ab,
+    /// und startRunning mitten in so einem Umbau lässt die App abstürzen.
+    private func run() {
+        guard !over, !session.isRunning else { return }
+        session.startRunning()
+    }
+
     /// Endgültig aus. Danach geht diese Kamera nicht mehr an, auch nicht von selbst nach einem Anruf.
     func stop() {
-        work.async {
-            self.closed = true
-            self.session.stopRunning()
-        }
+        lock.withLock { shut = true }
+        work.async { self.session.stopRunning() }
     }
 
     private func configure(_ wantsPhoto: Bool) -> Bool {
@@ -80,7 +92,8 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         session.addOutput(video)
         if let c = video.connection(with: .video) {
             plain(c)
-            // Beim iPhone 17 ist der Sensor anders eingebaut, und iOS dreht die Bilder dort schon vor.
+            // Bis zum iPhone 16 steht hier 0, und mit 90 Grad steht das Bild aufrecht.
+            // Beim iPhone 17 ist der Sensor anders eingebaut, und iOS dreht die Bilder schon vor.
             // Deshalb zählt die Vierteldrehung ab dem, was eingestellt ist, und nicht ab null.
             turn(c, to: c.videoRotationAngle + CGFloat(Self.quarter))
         }
@@ -88,7 +101,7 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         if wantsPhoto {
             guard session.canAddOutput(photo) else { return false }
             session.addOutput(photo)
-            // Beim Foto gleicht iOS den Einbau selbst aus, da sind es immer 90 Grad
+            // Beim Foto gleicht iOS den Einbau selbst aus, da sind es auf jedem iPhone 90 Grad
             if let c = photo.connection(with: .video) { plain(c); turn(c, to: 90) }
             photo.maxPhotoQualityPrioritization = .quality
             if photo.isDepthDataDeliverySupported { photo.isDepthDataDeliveryEnabled = true }
@@ -111,21 +124,28 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         c.isVideoMirrored = false
     }
 
-    /// Liegen die Bilder auf der Seite, eine Vierteldrehung weiter
+    /// Liegt das Gesicht im Bild auf der Seite, eine Vierteldrehung weiter
     func rotate() {
         work.async {
-            guard !self.closed, let c = self.video.connection(with: .video) else { return }
+            guard !self.over, let c = self.video.connection(with: .video) else { return }
             self.turned += 1
             self.turn(c, to: c.videoRotationAngle + 90)
         }
     }
 
-    /// Das Gesicht stand richtig herum: Drehung merken, damit auch Seitenprofil und Körper-Scan gleich stimmen
-    func keepRotation() {
+    /// Das fertige Foto zeigt, warum gedreht werden musste, denn dort stimmt die Lage auf jedem iPhone.
+    /// right: Auch im Foto stand das Gesicht aufrecht. Dann ist der Sensor anders eingebaut als gedacht, und die Drehung gilt ab jetzt
+    /// auch für Seitenprofil und Körper-Scan. Sonst war nur das iPhone gekippt, und es geht zurück auf Anfang.
+    func settle(_ right: Bool) {
         work.async {
-            guard self.turned % 4 != 0 else { return }
-            Self.quarter = (Self.quarter + Double(self.turned) * 90).truncatingRemainder(dividingBy: 360)
+            let n = self.turned % 4
             self.turned = 0
+            guard n > 0 else { return }
+            if right {
+                Self.quarter = (Self.quarter + Double(n) * 90).truncatingRemainder(dividingBy: 360)
+            } else if let c = self.video.connection(with: .video) {
+                self.turn(c, to: c.videoRotationAngle + CGFloat(4 - n) * 90)
+            }
         }
     }
 
@@ -164,10 +184,10 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     /// Nach einer Störung wieder anschalten. Nach dem vierten Fehler ist Schluss.
     private func revive(after wait: Double, failed: Bool) {
         work.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, !self.closed else { return }
+            guard let self, !self.over else { return }
             if failed { self.restarts += 1 }
             guard self.restarts <= 4 else { self.tell(.broken); return }
-            if !self.session.isRunning, !self.session.isInterrupted { self.session.startRunning() }
+            if !self.session.isInterrupted { self.run() }
         }
     }
 
@@ -176,10 +196,10 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         frames.asyncAfter(deadline: .now() + 4) { [weak self] in
             guard let self, !self.seen else { return }
             self.work.async {
-                guard !self.closed, !self.session.isInterrupted else { return }
+                guard !self.over, !self.session.isInterrupted else { return }
                 if last { self.tell(.broken); return }
                 self.session.stopRunning()
-                self.session.startRunning()
+                self.run()
                 self.check(last: true)
             }
         }
@@ -264,9 +284,16 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     private(set) var nudge = false
     /// So stark ist die Vorschau vergrößert. Dadurch füllst du das Oval erst mit ausgestrecktem Arm, und die Nase wirkt nicht zu groß.
     private(set) var zoom = 1.6
-    var angle: Angle = .front { didSet { reset() } }
 
-    struct Shot { var image: CGImage; var hair: CGImage?; var lens: Double? }
+    struct Shot {
+        var image: CGImage
+        var hair: CGImage?
+        var lens: Double?
+        /// Für diesen Blickwinkel wurde ausgelöst
+        var angle: Angle
+        /// Stand das Gesicht direkt davor im Kamerabild aufrecht? nil heißt: Es war keins von vorne zu sehen.
+        var upright: Bool?
+    }
 
     /// Erlaubter Abstand in cm
     private static let reach = 42.0...70.0
@@ -278,7 +305,9 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     @ObservationIgnored private var mode: Angle = .front
     @ObservationIgnored private var steadySince: Double?
     @ObservationIgnored private var lastCenter: CGPoint?
-    @ObservationIgnored private var busy = false
+    /// Nummer des Fotos, das gerade unterwegs ist. Es ist immer nur eins.
+    @ObservationIgnored private var waiting: Int64?
+    @ObservationIgnored private var upright: Bool?
     @ObservationIgnored private var shotAt = 0.0
     @ObservationIgnored private var paused = false
     @ObservationIgnored private var openedAt: Double?
@@ -302,6 +331,19 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         stop()
     }
 
+    /// Diesen Blickwinkel als Nächstes, oder denselben nochmal von vorn
+    func aim(_ a: Angle) {
+        hold = 0
+        nudge = false
+        if !hint.stuck { hint = .noFace }
+        frames.async {
+            self.mode = a
+            self.steadySince = nil; self.lastCenter = nil; self.upright = nil
+            self.openedAt = nil; self.farSince = nil; self.sideways = 0
+        }
+        tone.quiet()
+    }
+
     func pause(_ on: Bool) {
         frames.async { self.paused = on; self.steadySince = nil }
         if on { tone.quiet() }
@@ -318,19 +360,6 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         tone.quiet()
     }
 
-    private func reset() {
-        hold = 0
-        nudge = false
-        if !hint.stuck { hint = .noFace }
-        let a = angle
-        frames.async {
-            self.mode = a
-            self.steadySince = nil; self.lastCenter = nil; self.busy = false
-            self.openedAt = nil; self.farSince = nil; self.sideways = 0
-        }
-        tone.quiet()
-    }
-
     private func show(_ h: Hint, _ progress: Double = 0) {
         DispatchQueue.main.async {
             if self.hint != h { self.hint = h }
@@ -340,9 +369,9 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
 
     override func look(_ buffer: CVPixelBuffer, at time: Double) {
         guard !paused else { return }
-        if busy {
+        if waiting != nil {
             // Kommt auf ein Foto nie eine Antwort, geht es einfach weiter
-            if time - shotAt > 8 { busy = false; steadySince = nil }
+            if time - shotAt > 8 { waiting = nil; steadySince = nil }
             return
         }
         let opened = openedAt ?? time
@@ -359,17 +388,16 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         steadySince = since
         let p = min(1, (time - since) / (mode == .front ? 0.9 : 0.7))
         show(.hold, p)
-        guard p >= 1 else { return }
-        if mode == .front { keepRotation() }
-        shoot()
+        if p >= 1 { fire() }
     }
 
     private func checkFront(_ buffer: CVPixelBuffer, _ time: Double) -> Hint {
         let r = VNDetectFaceRectanglesRequest(), look = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
         try? look.perform([r])
-        guard let f = r.results?.max(by: { $0.boundingBox.height < $1.boundingBox.height }) else { lastCenter = nil; return .noFace }
+        guard let f = r.results?.max(by: { $0.boundingBox.height < $1.boundingBox.height }) else { lastCenter = nil; upright = nil; return .noFace }
         let deg = 180 / Double.pi
         let roll = (f.roll?.doubleValue ?? 0) * deg
+        upright = abs(roll) < 45
         if abs(roll) > 55 {
             // Liegt das Gesicht im Bild auf der Seite, ist der Sensor anders eingebaut als gedacht
             sideways += 1
@@ -411,7 +439,9 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         let size = CGSize(width: w, height: h), f = focal(w, h)
         func mid(_ r: VNFaceLandmarkRegion2D?) -> CGPoint? {
             guard let p = r?.pointsInImage(imageSize: size), p.count > 3 else { return nil }
-            return CGPoint(x: p.reduce(0) { $0 + $1.x } / CGFloat(p.count), y: p.reduce(0) { $0 + $1.y } / CGFloat(p.count))
+            var x = 0.0, y = 0.0
+            for q in p { x += Double(q.x); y += Double(q.y) }
+            return CGPoint(x: x / Double(p.count), y: y / Double(p.count))
         }
         if let a = mid(m?.leftEye), let b = mid(m?.rightEye), hypot(a.x - b.x, a.y - b.y) > 10 {
             return Perspective.distance(eyes: Double(hypot(a.x - b.x, a.y - b.y)), focal: f)
@@ -442,7 +472,10 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         let w = abs(nose.location.x - ear.location.x)
         // Je weiter gedreht, desto weiter liegen Nase und Ohr auseinander und desto näher rückt das hintere Auge an die Nase
         var turned = 1.0
-        if let e = farEye { turned = max(0, 1 - Double(abs(e.location.x - nose.location.x)) / Double(max(0.01, w)) * 2) }
+        if let e = farEye {
+            let gap = Double(abs(e.location.x - nose.location.x)), full = Double(max(0.01, w))
+            turned = max(0, 1 - 2 * gap / full)
+        }
         if turned < 0.82 || w < 0.05 { tone.far(turned); return .turn }
         if let e = nearEye, abs(e.location.y - ear.location.y) > w * 0.55 { tone.far(0.8); return .level }
         let c = CGPoint(x: nose.location.x, y: nose.location.y)
@@ -477,19 +510,22 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     // MARK: Auslösen
 
     /// Auch von Hand möglich, falls die Automatik nicht will
-    func shoot() {
-        frames.async {
-            guard !self.busy, !self.paused else { return }
-            self.busy = true
-            self.shotAt = CACurrentMediaTime()
-            self.work.async { self.capture() }
-        }
+    func shoot() { frames.async { self.fire() } }
+
+    /// Läuft auf frames
+    private func fire() {
+        guard waiting == nil, !paused else { return }
+        let s = AVCapturePhotoSettings()
+        waiting = s.uniqueID
+        shotAt = CACurrentMediaTime()
+        // Bis das Foto da ist, vergeht ein Moment
+        show(.hold, 1)
+        work.async { self.capture(s) }
     }
 
     /// Läuft auf work, damit die Kamera nicht mittendrin ausgeht. Ohne aktive Verbindung würde die App sonst abstürzen.
-    private func capture() {
-        guard session.isRunning, !session.isInterrupted, let c = photo.connection(with: .video), c.isEnabled, c.isActive else { free(); return }
-        let s = AVCapturePhotoSettings()
+    private func capture(_ s: AVCapturePhotoSettings) {
+        guard session.isRunning, !session.isInterrupted, let c = photo.connection(with: .video), c.isEnabled, c.isActive else { free(s.uniqueID); return }
         s.photoQualityPrioritization = .quality
         s.flashMode = .off
         s.isDepthDataDeliveryEnabled = photo.isDepthDataDeliveryEnabled
@@ -501,30 +537,47 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         photo.capturePhoto(with: s, delegate: self)
     }
 
-    /// Kein Foto bekommen: weiter wie vorher
-    private func free() { frames.async { self.busy = false; self.steadySince = nil } }
-
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let d = photo.fileDataRepresentation(), let image = Img.upright(d, maxSide: 4032) else { free(); return }
-        var hair: CGImage?
-        if let m = photo.semanticSegmentationMatte(for: .hair) {
-            let raw = (photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber)?.uint32Value ?? 1
-            hair = Img.cg(m.applyingExifOrientation(CGImagePropertyOrientation(rawValue: raw) ?? .up).mattingImage)
-            // Liegt die Haarmaske anders als das Foto, passt sie nicht dazu
-            if let h = hair, (h.width > h.height) != (image.width > image.height) { hair = nil }
-        }
-        tone.done()
-        let shot = Shot(image: image, hair: hair, lens: Img.lens(d))
-        DispatchQueue.main.async {
-            self.hold = 1
-            self.hint = .saving
-            self.onPhoto?(shot)
+    /// Aus diesem Foto wird nichts: weiter wie vorher
+    private func free(_ id: Int64) {
+        frames.async {
+            guard self.waiting == id else { return }
+            self.waiting = nil
+            self.steadySince = nil
         }
     }
 
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let id = photo.resolvedSettings.uniqueID
+        guard error == nil, let d = photo.fileDataRepresentation(), let image = Img.upright(d, maxSide: 4032) else { free(id); return }
+        let hair = matte(photo, like: image), lens = Img.lens(d)
+        frames.async {
+            // Kommt ein Foto viel zu spät, wartet niemand mehr darauf
+            guard self.waiting == id else { return }
+            self.waiting = nil
+            // Erst wieder schauen, wenn dieses Foto ausgewertet ist
+            self.paused = true
+            let shot = Shot(image: image, hair: hair, lens: lens, angle: self.mode, upright: self.upright)
+            self.tone.done()
+            DispatchQueue.main.async {
+                self.hold = 1
+                self.hint = .saving
+                self.onPhoto?(shot)
+            }
+        }
+    }
+
+    /// Haarmaske der Kamera, genauso herum wie das Foto. Liegt sie anders, passt sie nicht dazu.
+    private func matte(_ photo: AVCapturePhoto, like image: CGImage) -> CGImage? {
+        guard let m = photo.semanticSegmentationMatte(for: .hair) else { return nil }
+        let raw = (photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber)?.uint32Value ?? 1
+        let way = CGImagePropertyOrientation(rawValue: raw) ?? .up
+        guard let h = Img.cg(m.applyingExifOrientation(way).mattingImage) else { return nil }
+        return (h.width > h.height) == (image.width > image.height) ? h : nil
+    }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
-        // Bei einem Abbruch kommt manchmal nur das hier an
-        if error != nil { free() }
+        // Kommt immer als Letztes, bei einem Abbruch manchmal auch als Einziges
+        if error != nil { free(resolvedSettings.uniqueID) }
     }
 }
 
@@ -607,7 +660,10 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
 
     /// Hinweise lassen einander ausreden. urgent darf unterbrechen.
     private func say(_ t: String, at time: Double, urgent: Bool = false) {
-        guard urgent || time - spoken.time > (spoken.text == t ? 6 : 2.6) else { return }
+        // So lange dauert der letzte Satz ungefähr
+        let talk = 1 + 0.07 * Double(spoken.text.count)
+        let gap = spoken.text == t ? 6 : max(2.6, talk)
+        guard urgent || time - spoken.time > gap else { return }
         spoken = (t, time)
         DispatchQueue.main.async {
             guard !self.silent else { return }
@@ -615,7 +671,7 @@ final class BodyCamera: CameraCore, @unchecked Sendable {
             self.voice = v
             let u = AVSpeechUtterance(string: t)
             u.voice = AVSpeechSynthesisVoice(language: "de-DE")
-            if v.isSpeaking { v.stopSpeaking(at: .word) }
+            if v.isSpeaking { v.stopSpeaking(at: .immediate) }
             v.speak(u)
         }
     }
@@ -722,15 +778,21 @@ final class ToneGuide: @unchecked Sendable {
     private var closed = false
     private var last = 0.0
 
+    /// Tonhöhe für „Foto ist da“
+    private static let finish = 1520
+
     func far(_ near: Double) { play(760, 0.05, every: 0.75 - 0.6 * min(1, max(0, near))) }
     func locked() { play(1140, 0.14, every: 0.15) }
-    func done() { play(1520, 0.35, every: 0) }
+    func done() { play(Self.finish, 0.35, every: 0) }
 
-    func quiet() { queue.async { self.players.values.forEach { $0.pause() } } }
+    /// Die Führung verstummt, der Ton fürs fertige Foto klingt noch aus
+    func quiet() {
+        queue.async { for (hz, p) in self.players where hz != Self.finish { p.pause() } }
+    }
 
     func stop() {
-        queue.async {
-            self.closed = true
+        queue.async { self.closed = true }
+        queue.asyncAfter(deadline: .now() + 0.4) {
             guard self.awake else { return }
             self.players.values.forEach { $0.stop() }
             self.players = [:]

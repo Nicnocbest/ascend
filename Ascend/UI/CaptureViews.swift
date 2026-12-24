@@ -2,7 +2,10 @@ import SwiftUI
 
 /// Geführtes Gesichtsfoto. Nimmt die Blickwinkel nacheinander auf.
 struct FaceCaptureView: View {
-    var angles: [Angle]
+    /// Steht ab dem Öffnen fest. Die Startseite zählt nur, was heute noch fehlt, und würde mittendrin eine Seite überspringen.
+    @State private var angles: [Angle]
+    /// Was nach dem Foto von vorne kommt. Läuft erst, wenn die Kamera ganz zu ist.
+    var after: (() -> Void)?
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -12,8 +15,15 @@ struct FaceCaptureView: View {
     @State private var problem: String?
     @State private var saved: [FaceEntry] = []
     @State private var finished = false
-    /// Zugemacht, während noch ein Foto ausgewertet wird
-    @State private var left = false
+    /// Zählt mit „Nochmal“ hoch, dann geht die Kamera neu an
+    @State private var round = 0
+    /// „Weiter zur Pflege“ getippt
+    @State private var onward = false
+
+    init(angles: [Angle], after: (() -> Void)? = nil) {
+        _angles = State(initialValue: angles)
+        self.after = after
+    }
 
     private var angle: Angle { angles.isEmpty ? .front : angles[min(step, angles.count - 1)] }
 
@@ -22,17 +32,34 @@ struct FaceCaptureView: View {
             Color.black.ignoresSafeArea()
             if finished { result.transition(.opacity) } else { live.transition(.opacity) }
         }
-        .task { await open() }
+        // Startet erst, wenn die Vorschau schon an der Kamera hängt
+        .task(id: round) { await open() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { left = true; cam.end(); UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { closed() }
         .sensoryFeedback(.impact(weight: .heavy), trigger: saved.count) { a, b in b > a }
         .statusBarHidden()
     }
 
     private func open() async {
-        cam.angle = angle
+        // Schon wieder zu, bevor es losging
+        guard !cam.over else { return }
+        if Demo.value("-stage") == "saved" {
+            saved = Array(store.data.faces(.front).suffix(1))
+            finished = true
+            return
+        }
+        cam.aim(angle)
         cam.onPhoto = { s in Task { await take(s) } }
         await cam.begin()
+    }
+
+    private func closed() {
+        cam.end()
+        UIApplication.shared.isIdleTimerDisabled = false
+        guard onward, let after else { return }
+        onward = false
+        // Einen Durchlauf später ist auch für iOS alles zu, dann darf sich das Nächste öffnen
+        Task { after() }
     }
 
     /// Neue Aufnahme, das Foto von eben wird dabei ersetzt
@@ -41,8 +68,8 @@ struct FaceCaptureView: View {
         cam = FaceCamera()
         step = 0
         saved = []
+        round += 1
         withAnimation(.snappy) { finished = false }
-        Task { await open() }
     }
 
     private var live: some View {
@@ -79,19 +106,35 @@ struct FaceCaptureView: View {
     }
 
     private func guide(_ good: Bool) -> some View {
-        GeometryReader { g in
-            let w = g.size.width * (angle == .front ? 0.66 : 0.74), h = w * 1.36
-            let oval = CGRect(x: (g.size.width - w) / 2, y: g.size.height * 0.44 - h / 2, width: w, height: h)
+        let clear: Double = cam.hint.stuck ? 0.25 : good ? 0.35 : 0.8
+        let dash: [CGFloat] = good ? [] : [7, 8]
+        return GeometryReader { g in
+            let oval = place(in: g.size)
             // Außen abdunkeln, damit klar ist, wo das Gesicht hingehört
-            Path { p in p.addRect(CGRect(origin: .zero, size: g.size).insetBy(dx: -200, dy: -200)); p.addEllipse(in: oval) }
-                .fill(.black.opacity(0.5), style: FillStyle(eoFill: true))
-            Ellipse().path(in: oval).stroke(.white.opacity(cam.hint.stuck ? 0.25 : good ? 0.35 : 0.8), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: good ? [] : [7, 8]))
+            Self.outside(oval, g.size).fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+            Ellipse().path(in: oval).stroke(Color.white.opacity(clear), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dash))
             Ring(rect: oval, amount: cam.hold).stroke(Ink.gain, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .shadow(color: Ink.glow.opacity(0.9), radius: 10).animation(.linear(duration: 0.1), value: cam.hold)
+                .shadow(color: Ink.glow.opacity(0.9), radius: 10)
+                .animation(.linear(duration: 0.1), value: cam.hold)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Wo das Oval steht. Im Profil etwas breiter, damit Nase und Hinterkopf hineinpassen.
+    private func place(in s: CGSize) -> CGRect {
+        let share: CGFloat = angle == .front ? 0.66 : 0.74
+        let w: CGFloat = s.width * share
+        let h: CGFloat = w * 1.36
+        let y: CGFloat = s.height * 0.44 - h / 2
+        return CGRect(x: (s.width - w) / 2, y: y, width: w, height: h)
+    }
+
+    private static func outside(_ oval: CGRect, _ s: CGSize) -> Path {
+        var p = Path(CGRect(origin: .zero, size: s).insetBy(dx: -200, dy: -200))
+        p.addEllipse(in: oval)
+        return p
     }
 
     private func words(_ good: Bool) -> some View {
@@ -125,35 +168,43 @@ struct FaceCaptureView: View {
     }
 
     private func take(_ shot: FaceCamera.Shot) async {
+        let cam = self.cam
         cam.pause(true)
         blink()
-        let a = angle
-        do {
-            let r = try await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: a, lens: shot.lens, zoom: cam.zoom)
-            guard !left else { return }
-            let f = try PhotoVault.save(r.aligned)
-            let entry = FaceEntry(day: store.today, angle: a, guided: true, file: f, metrics: r.metrics)
-            store.add(entry)
-            saved.append(entry)
-            if step + 1 < angles.count {
-                step += 1
-                cam.angle = angle
-                try? await Task.sleep(for: .milliseconds(900))
-                cam.pause(false)
-            } else {
-                cam.end()
-                withAnimation(.snappy) { finished = true }
-            }
-        } catch {
-            guard !left else { return }
-            problem = error is FaceAnalyzer.Failure
-                ? "Dein Gesicht war nicht richtig zu erkennen. Halt das iPhone gerade vor dich, dann klappt es."
-                : "Das Foto ließ sich nicht speichern. Ist auf dem iPhone noch Platz?"
-            try? await Task.sleep(for: .seconds(2.5))
-            problem = nil
-            cam.angle = a
-            cam.pause(false)
+        let r = try? await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: shot.angle, lens: shot.lens, zoom: cam.zoom)
+        // Zugemacht, während das Foto noch ausgewertet wurde: Dann zählt es nicht
+        guard !cam.over else { return }
+        guard let r else {
+            await retry("Dein Gesicht war nicht richtig zu erkennen. Halt das iPhone gerade vor dich, dann klappt es.")
+            return
         }
+        if let upright = shot.upright { cam.settle(upright && !r.turned) }
+        guard let file = try? PhotoVault.save(r.aligned) else {
+            await retry("Das Foto ließ sich nicht speichern. Ist auf dem iPhone noch Platz?")
+            return
+        }
+        let entry = FaceEntry(day: store.today, angle: shot.angle, guided: true, file: file, metrics: r.metrics)
+        store.add(entry)
+        saved.append(entry)
+        if step + 1 < angles.count {
+            step += 1
+            cam.aim(angle)
+            try? await Task.sleep(for: .milliseconds(900))
+            cam.pause(false)
+        } else {
+            cam.end()
+            withAnimation(.snappy) { finished = true }
+        }
+    }
+
+    /// Sagen, woran es lag, und dann denselben Blickwinkel nochmal
+    private func retry(_ why: String) async {
+        let cam = self.cam
+        problem = why
+        cam.aim(angle)
+        try? await Task.sleep(for: .seconds(2.5))
+        problem = nil
+        cam.pause(false)
     }
 
     /// Kurz weiß, damit du merkst, dass ausgelöst wurde
@@ -187,12 +238,17 @@ struct FaceCaptureView: View {
             }
             Spacer(minLength: 20)
             HStack(spacing: 12) {
-                Button("Nochmal", action: again).buttonStyle(SolidButton(quiet: true))
-                Button("Fertig") { dismiss() }.buttonStyle(SolidButton())
+                Button("Nochmal", action: again).buttonStyle(SolidButton(quiet: true)).frame(maxWidth: care ? 116 : .infinity)
+                Button(care ? "Weiter zur Pflege" : "Fertig") { onward = care; dismiss() }.buttonStyle(SolidButton())
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .padding(24)
     }
+
+    /// Nach einem Foto von vorne geht es mit der Pflege weiter, wenn die Ansicht darunter das möchte
+    private var care: Bool { after != nil && saved.contains { $0.angle == .front } }
 }
 
 /// Oval, das sich oben beginnend füllt
@@ -200,16 +256,24 @@ private struct Ring: Shape {
     var rect: CGRect
     var amount: Double
     var animatableData: Double { get { amount } set { amount = newValue } }
+
     func path(in _: CGRect) -> Path {
-        Path { p in
-            let n = max(1, Int(120 * amount))
-            guard amount > 0.01 else { return }
-            for i in 0...n {
-                let a = -Double.pi / 2 + 2 * .pi * amount * Double(i) / Double(n)
-                let q = CGPoint(x: rect.midX + rect.width / 2 * cos(a), y: rect.midY + rect.height / 2 * sin(a))
-                if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
-            }
+        guard amount > 0.01 else { return Path() }
+        let n = max(1, Int(120 * amount))
+        let step: Double = 2 * Double.pi * amount / Double(n)
+        let midX = Double(rect.midX), midY = Double(rect.midY)
+        let wide = Double(rect.width) / 2, high = Double(rect.height) / 2
+        var dots: [CGPoint] = []
+        for i in 0...n {
+            // Null ist oben, dann im Uhrzeigersinn
+            let turn: Double = step * Double(i) - Double.pi / 2
+            let x: Double = midX + wide * cos(turn)
+            let y: Double = midY + high * sin(turn)
+            dots.append(CGPoint(x: x, y: y))
         }
+        var p = Path()
+        p.addLines(dots)
+        return p
     }
 }
 
@@ -228,11 +292,14 @@ struct BodyCaptureView: View {
             Color.black.ignoresSafeArea()
             switch stage {
             case 0: intro
-            case 1: live
+            case 1: live.task { await cam.begin() }
             default: result
             }
         }
-        .onAppear { height = min(205, max(140, store.data.height ?? 170)); if Demo.value("-stage") == "live" { stage = 1; Task { await cam.begin() } } }
+        .onAppear {
+            height = min(205, max(140, store.data.height ?? 170))
+            if Demo.value("-stage") == "live" { stage = 1 }
+        }
         .onDisappear { cam.end(); UIApplication.shared.isIdleTimerDisabled = false }
         .sensoryFeedback(.success, trigger: stage) { _, n in n == 2 }
     }
@@ -267,7 +334,6 @@ struct BodyCaptureView: View {
                 cam.onDone = { m, spread, a, b in finish(m, spread, a, b) }
                 stage = 1
                 UIApplication.shared.isIdleTimerDisabled = true
-                Task { await cam.begin() }
             }
             .buttonStyle(SolidButton()).padding(.top, 18)
         }

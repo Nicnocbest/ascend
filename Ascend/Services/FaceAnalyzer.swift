@@ -21,6 +21,8 @@ enum FaceAnalyzer {
         var metrics: FaceMetrics
         /// Geschätzter Abstand der Kamera in cm
         var distance: Double? = nil
+        /// Das Gesicht lag im Foto auf der Seite und wurde erst aufgerichtet
+        var turned = false
     }
 
     /// Ausgabe doppelt so groß wie die Messfläche
@@ -59,7 +61,9 @@ enum FaceAnalyzer {
             guard let q = p[n], q.confidence > 0.25 else { return nil }
             return q.location
         }
-        guard let head = at(.leftEar) ?? at(.rightEar) ?? at(.nose), let neck = at(.neck) ?? at(.leftShoulder) ?? at(.rightShoulder) else { return false }
+        guard let head = at(.leftEar) ?? at(.rightEar) ?? at(.nose) else { return false }
+        // Kopf da, Hals nicht im Bild: nicht weiter raten, sondern lassen, wie es ist
+        guard let neck = at(.neck) ?? at(.leftShoulder) ?? at(.rightShoulder) else { return way == .up }
         return head.y - neck.y > abs(head.x - neck.x) * 0.6
     }
 
@@ -112,7 +116,7 @@ enum FaceAnalyzer {
         if m.hair == nil, let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
             m.hair = FaceMeasure.hair(mask)
         }
-        return Result(aligned: aligned, metrics: m, distance: near)
+        return Result(aligned: aligned, metrics: m, distance: near, turned: way != .up)
     }
 
     /// Sitzen die Haare oben auf dem Kopf? Sonst ist die Maske verdreht.

@@ -72,13 +72,14 @@ struct JourneyView: View {
         .padding(.top, 16)
         if shots.count > 3 { Filmstrip(faces: shots, picked: $picked).id(angle).padding(.horizontal, -24).padding(.top, 10) }
         HStack {
-            if old != nil, firstApp != nil {
+            if let o = old, firstApp != nil {
+                let year = "Seit \(String(o.day.ymd.y))", app = "Seit dem ersten App-Foto"
                 Menu {
-                    Button("Seit \(String(old!.day.ymd.y))") { fromOld = true }
-                    Button("Seit dem ersten App-Foto") { fromOld = false }
+                    Button(year) { fromOld = true }
+                    Button(app) { fromOld = false }
                 } label: {
                     HStack(spacing: 5) {
-                        Text(fromOld ? "Seit \(String(old!.day.ymd.y))" : "Seit dem ersten App-Foto")
+                        Text(fromOld ? year : app)
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                     }
                     .frame(minHeight: 44)
@@ -192,6 +193,7 @@ struct JourneyView: View {
         if let v = b.metrics[keyPath: k] {
             // Steht nur da, wenn es mehr ist als die Messungenauigkeit
             let c = a.id == b.id ? nil : BodyMeasure.change(a, b, k).flatMap { $0.sure ? $0.cm : nil }
+            let words = "\(name): \(Num.de(v, 1)) cm" + spoken(c)
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.subheadline).foregroundStyle(Ink.soft)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -206,8 +208,15 @@ struct JourneyView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(c.map { "\(name): \(Num.de(v, 1)) cm, \(Num.de(abs($0), 1)) cm \($0 > 0 ? "mehr" : "weniger")" } ?? "\(name): \(Num.de(v, 1)) cm")
+            .accessibilityLabel(words)
         }
+    }
+
+    /// ", 1,2 cm mehr"
+    private func spoken(_ change: Double?) -> String {
+        guard let change else { return "" }
+        let cm = Num.de(abs(change), 1)
+        return change > 0 ? ", \(cm) cm mehr" : ", \(cm) cm weniger"
     }
 
     // MARK: Kraft
@@ -397,7 +406,7 @@ struct WaitingView: View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.14), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
             if let have { half(have) } else { FaceGuide(wide: 0.46, middle: 0.29) }
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: have == nil ? 0.3 : 0.46), .init(color: .black.opacity(0.9), location: 0.8)], startPoint: .top, endPoint: .bottom)
+            shade
             VStack(spacing: 6) {
                 Spacer(minLength: 0)
                 Text(title).font(.title3.weight(.semibold))
@@ -409,6 +418,14 @@ struct WaitingView: View {
         }
         .aspectRatio(512 / 680, contentMode: .fit)
         .clipShape(.rect(cornerRadius: 28))
+    }
+
+    /// Unten dunkler, damit die Schrift gut zu lesen ist
+    private var shade: LinearGradient {
+        let from: CGFloat = have == nil ? 0.3 : 0.46
+        let top = Gradient.Stop(color: Color.black.opacity(0), location: from)
+        let bottom = Gradient.Stop(color: Color.black.opacity(0.9), location: 0.8)
+        return LinearGradient(stops: [top, bottom], startPoint: .top, endPoint: .bottom)
     }
 
     /// Das Foto, das es schon gibt, steht auf seiner Seite. Die andere ist noch frei.
@@ -601,8 +618,9 @@ struct OutlineView: View {
         Canvas { c, size in
             let all = old + new
             guard let top = all.map(\.y).max(), let wide = all.map({ abs($0.x) }).max(), top > 0, wide > 0, new.count > 3 else { return }
-            let s = min((size.height - 6) / top, (size.width - 6) / (2 * wide))
-            func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: size.width / 2 + x * s, y: size.height - 3 - y * s) }
+            let w = Double(size.width), h = Double(size.height)
+            let s: Double = min((h - 6) / top, (w - 6) / (2 * wide))
+            func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: w / 2 + x * s, y: h - 3 - y * s) }
             func path(_ v: [Pt]) -> Path { Self.smooth(v.map { at($0.x, $0.y) }) }
 
             let now = path(new)
@@ -612,14 +630,13 @@ struct OutlineView: View {
                 let then = path(old)
                 if lit {
                     // Zuwachs: neuer Umriss minus alter, nur an Schultern, Brust und Armen
-                    var more = now
-                    more.addPath(then)
+                    let more = now.subtracting(then)
                     let reach = (after.metrics.shoulders ?? 40) / 2 + 9
                     let a = at(-reach, after.height * 0.86), b = at(reach, after.height * 0.56)
                     var warm = c
                     warm.clip(to: Path(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)))
                     warm.addFilter(.shadow(color: Ink.glow, radius: 7))
-                    for _ in 0..<2 { warm.fill(more, with: .color(Ink.gain), style: FillStyle(eoFill: true)) }
+                    for _ in 0..<2 { warm.fill(more, with: .color(Ink.gain)) }
                 }
                 c.stroke(then, with: .color(.white.opacity(0.42)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
@@ -718,8 +735,8 @@ struct ImportView: View {
                         ProgressView().controlSize(.large).tint(.white)
                         Text("Sucht dein Gesicht").foregroundStyle(.white.opacity(0.76))
                     } else {
-                        Text(problem ?? (angle == .front ? "Nimm eins, auf dem du gerade in die Kamera schaust und gut beleuchtet bist." : "Nimm eins, auf dem man dein Profil von der Seite sieht."))
-                            .font(.subheadline).foregroundStyle(.white.opacity(problem == nil ? 0.76 : 1)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Text(advice).font(.subheadline).foregroundStyle(problem == nil ? Color.white.opacity(0.76) : Color.white)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         Text(problem == nil ? "Foto wählen" : "Anderes Foto wählen").font(.body.weight(.semibold)).foregroundStyle(.black)
                             .frame(maxWidth: .infinity, minHeight: 56).background(.white, in: .capsule).padding(.top, 6)
                     }
@@ -730,6 +747,11 @@ struct ImportView: View {
         }
         .buttonStyle(RowButton())
         .disabled(working)
+    }
+
+    private var advice: String {
+        if let problem { return problem }
+        return angle == .front ? "Nimm eins, auf dem du gerade in die Kamera schaust und gut beleuchtet bist." : "Nimm eins, auf dem man dein Profil von der Seite sieht."
     }
 
     @ViewBuilder private func tools(_ r: FaceAnalyzer.Result) -> some View {
@@ -761,10 +783,19 @@ struct ImportView: View {
     }
 
     private func load(_ p: PhotosPickerItem) async {
+        let side = angle
         working = true
         problem = nil
         defer { working = false }
-        guard let d = try? await p.loadTransferable(type: Data.self), let i = Img.upright(d, maxSide: 4032) else {
+        let data = try? await p.loadTransferable(type: Data.self)
+        // Große Fotos nebenbei entpacken, damit nichts hängt
+        let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            guard let data else { return nil }
+            return Img.upright(data, maxSide: 4032)
+        }.value
+        // Inzwischen auf eine andere Seite gewechselt
+        guard side == angle else { return }
+        guard let d = data, let i = image else {
             problem = "Das Foto ließ sich nicht laden. Liegt es noch in iCloud, öffne es kurz in der Fotos-App und probier es nochmal."
             pick = nil
             return
@@ -786,6 +817,7 @@ struct ImportView: View {
             guard side == angle, source != nil else { return }
             withAnimation(.snappy) { result = r }
         } catch {
+            guard side == angle else { return }
             problem = (error as? FaceAnalyzer.Failure)?.errorDescription ?? "Das hat nicht geklappt. Probier ein anderes Foto."
             result = nil
             pick = nil
