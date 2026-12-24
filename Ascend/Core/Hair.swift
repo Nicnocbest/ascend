@@ -388,7 +388,7 @@ struct HairView {
     /// Wie viele Ebenen übereinander liegen. Jede deckt die darunter mit einem schmalen dunklen Rand ab.
     static let floors = 8
     /// Stufen von dunkel bis weiß und von weiß bis Pfirsich
-    static let grays = 7, warms = 4
+    static let grays = 8, warms = 4
 
     private var floors: [[Line]]
 
@@ -466,9 +466,11 @@ struct HairView {
                 let new = max(0.6, long - short)
                 for i in p.indices {
                     let s = min(long, Double(l.first + i) * Hair.step), u = s / long, x = min(1, (1 - u) / 0.55)
-                    w.append(l.width * min(1, 0.55 + 2 * u) * (0.22 + 0.78 * x * (1.22 - 0.22 * x)))
+                    w.append(l.width * min(1, 0.2 + s / 0.75) * (0.22 + 0.78 * x * (1.22 - 0.22 * x)))
                     guard i < p.count - 1 else { break }
-                    let m = min(1, max(0, (s + Hair.step / 2 - short) / new)), g = l.tone[l.first + i]
+                    let m = min(1, max(0, (s + Hair.step / 2 - short) / new))
+                    // Ohne das warme Licht darf das Haar hinten heller sein, sonst verschwindet der Nacken
+                    let g = warm ? l.tone[l.first + i] : l.tone[l.first + i].squareRoot()
                     let a = Int((g * Double(Self.grays)).rounded()), b = warm ? Int((m * (0.75 + 0.25 * m) * Double(Self.warms)).rounded()) : 0
                     tones.append(a * (Self.warms + 1) + b)
                 }

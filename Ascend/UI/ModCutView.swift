@@ -319,13 +319,16 @@ struct HairHead: View, Animatable {
     private func draw(_ c: GraphicsContext, _ size: CGSize) {
         let f = Scale(size), t = min(1, max(0, t)), unit = f.k / 11.4
         if aim { c.stroke(f.path(Head.goal, closed: false), with: .color(.white.opacity(0.4)), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 4])) }
-        face(c, f, still: (1 - t) * grow)
+        let still = (1 - t) * grow
+        for l in Head.profile where l.under != .ear { line(l, c, f, still) }
 
         let p = HairView.side.paint(t, grow: grow, warm: warm)
         // Dunkle, weiche Masse. Sie deckt Stirn und Ohr ab, wo Haare darüber liegen.
         var soft = c
         soft.addFilter(.blur(radius: 3.5 * unit))
         soft.stroke(f.path(p.mass, closed: false), with: .color(Self.deep), style: StrokeStyle(lineWidth: 0.95 * f.k, lineCap: .round, lineJoin: .round))
+        // Das Ohr liegt vor der Masse. Verdecken dürfen es nur echte Strähnen.
+        for l in Head.profile where l.under == .ear { line(l, c, f, still) }
         for floor in p.floors {
             c.fill(f.path(floor.gap), with: .color(Self.deep))
             for (i, s) in floor.inks.enumerated() where !s.ends.isEmpty { c.fill(f.path(s), with: .color(Self.inks[i])) }
@@ -342,20 +345,19 @@ struct HairHead: View, Animatable {
         c.fill(Path(CGRect(x: 0, y: low - foot, width: Double(size.width), height: foot + 1)), with: .linearGradient(out, startPoint: CGPoint(x: 0, y: low - foot), endPoint: CGPoint(x: 0, y: low)))
     }
 
-    /// still: so viele Zentimeter fehlen noch. Je kürzer das Haar, desto höher beginnen Stirn, Nacken und Ohr.
-    private func face(_ c: GraphicsContext, _ f: Scale, still: Double) {
-        for l in Head.profile {
-            let color = Color(white: l.tone), top: Double?
-            switch l.under {
-            case .nothing: top = nil
-            case .fringe: top = -5.8 - 1.04 * still
-            case .nape: top = 5.7 - 0.91 * still
-            case .ear: top = -1.7 - 0.83 * still
-            }
-            guard let top else { c.fill(f.path(l.shape), with: .color(color)); continue }
-            let fade = Gradient(colors: [color.opacity(0), color])
-            c.fill(f.path(l.shape), with: .linearGradient(fade, startPoint: f.at(Pt(x: 0, y: top)), endPoint: f.at(Pt(x: 0, y: top + 0.9))))
+    /// Eine Linie im Gesicht. still: so viele Zentimeter fehlen noch. Je kürzer das Haar, desto höher beginnen Stirn, Nacken und Ohr.
+    private func line(_ l: Head.Line, _ c: GraphicsContext, _ f: Scale, _ still: Double) {
+        let color = Color(white: l.tone), top: Double
+        switch l.under {
+        case .nothing:
+            c.fill(f.path(l.shape), with: .color(color))
+            return
+        case .fringe: top = -5.8 - 1.04 * still
+        case .nape: top = 5.7 - 0.91 * still
+        case .ear: top = -1.7 - 0.9 * still
         }
+        let fade = Gradient(colors: [color.opacity(0), color])
+        c.fill(f.path(l.shape), with: .linearGradient(fade, startPoint: f.at(Pt(x: 0, y: top)), endPoint: f.at(Pt(x: 0, y: top + 0.9))))
     }
 }
 
@@ -376,7 +378,7 @@ struct BarberCard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HairHead(t: 1, warm: false, aim: false).padding(.top, 6)
+                HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22).padding(.bottom, 4)
                 ForEach(Self.lines, id: \.0) { name, text in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name).font(.subheadline).foregroundStyle(Ink.soft)
@@ -384,7 +386,7 @@ struct BarberCard: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 6)
                     .accessibilityElement(children: .combine)
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -394,9 +396,9 @@ struct BarberCard: View {
                 .foregroundStyle(.black)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(.horizontal, 20).padding(.vertical, 16)
                 .background(.white, in: .rect(cornerRadius: 26))
-                .padding(.top, 14)
+                .padding(.top, 12)
                 .accessibilityElement(children: .combine)
             }
             .padding(.horizontal, 24)
