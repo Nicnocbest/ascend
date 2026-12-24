@@ -183,6 +183,8 @@ struct AppData: Codable, Equatable {
     var care: Care? = nil
     /// Was du nicht isst, damit kein Vorschlag damit kommt
     var avoid: [FoodKind]? = nil
+    /// Bei welcher Idee du nach „Andere Idee“ bist, zum Beispiel "2026-12-24-lunch": 2
+    var foodTurn: [String: Int]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 
