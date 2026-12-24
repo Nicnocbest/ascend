@@ -188,7 +188,7 @@ struct WorkoutView: View {
         guard let l = w.last[e.id], let s = l.sets.last else { return nil }
         var t = "Letztes Mal"
         if e.kind == .weight {
-            if abs(s.load - w.load) > 0.01 { t += " mit \(Num.de(s.load)) kg" }
+            if abs(s.load - w.load) > 0.01 { t += " mit \(Num.with(s.load, "kg"))" }
         } else if s.level != w.state.level, e.levels.indices.contains(s.level) {
             t += ", \(e.levels[s.level])"
         }

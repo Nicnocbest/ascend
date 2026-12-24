@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var found: BackupFile.Content?
     @State private var message: String?
     @State private var oldPhoto = false
+    @State private var care = false
 
     private func bind<T>(_ k: WritableKeyPath<AppData, T>) -> Binding<T> {
         Binding(get: { store.data[keyPath: k] }, set: { v in store.update { $0[keyPath: k] = v } })
@@ -52,6 +53,7 @@ struct SettingsView: View {
             }
         }
         .sheet(isPresented: $oldPhoto) { ImportView(angle: .front) }
+        .sheet(isPresented: $care) { CareSetup() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [BackupFile.type, .data]) { r in
             guard case let .success(u) = r else { return }
             guard let c = try? BackupFile.read(u) else { say("Das ist keine Ascend-Sicherung."); return }
@@ -92,6 +94,10 @@ struct SettingsView: View {
                 .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
             NavigationLink { FitbitView() } label: { SettingsRow(title: "Fitbit verbinden", value: fitbit) }
                 .accessibilityLabel("Fitbit verbinden").accessibilityValue(fitbit)
+            Button { care = true } label: { SettingsRow(title: "Pflege", value: store.data.care == nil ? "einrichten" : "ändern") }
+                .accessibilityLabel("Pflege")
+            NavigationLink { AvoidView() } label: { SettingsRow(title: "Was du isst", value: store.data.avoid == nil ? "alles" : "nicht alles") }
+                .accessibilityLabel("Was du isst")
             Button { oldPhoto = true } label: { SettingsRow(title: "Altes Foto von 2025", value: hasOld ? "ändern" : "wählen") }
                 .accessibilityLabel("Altes Foto von 2025")
         }
@@ -120,7 +126,7 @@ struct SettingsView: View {
             DatePicker("Dein Zieltag", selection: date(\.goalDay), in: (max(store.today, store.data.startDay) + 1).date..., displayedComponents: .date)
             DatePicker("Mod Cut ab", selection: date(\.settings.modCut), displayedComponents: .date)
             DatePicker("Letzter Haarschnitt", selection: date(\.settings.lastCut), displayedComponents: .date)
-            Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.de(store.data.settings.creatineGrams)) g") }
+            Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.with(store.data.settings.creatineGrams, "g"))") }
         }
         .quietRows()
     }
@@ -130,7 +136,7 @@ struct SettingsView: View {
     private var reminders: some View {
         Section {
             SettingsTitle("Erinnerungen")
-            Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", "Foto, Kreatin und Tagesform") }
+            Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", store.data.care == nil ? "Foto, Kreatin und Tagesform" : "Foto, Pflege und Tagesform") }
             if store.data.settings.morningReminder {
                 DatePicker("Uhrzeit", selection: time, displayedComponents: .hourAndMinute)
             }
@@ -178,6 +184,8 @@ struct SettingsView: View {
 
     private var about: some View {
         Section {
+            NavigationLink { ScienceView() } label: { SettingsRow(title: "Was die Studien sagen") }
+                .accessibilityLabel("Was die Studien sagen")
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text("Ascend \(Install.version)").font(.body.weight(.semibold))

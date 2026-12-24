@@ -4,9 +4,10 @@ extension Ruler {
     /// Drei gleich breite Felder: Locker, Normal, Voll
     static func place(_ score: Int) -> Double {
         let s = Double(score)
-        if s < 58 { return s / 58 / 3 }
-        if s < 84 { return (1 + (s - 58) / 26) / 3 }
-        return min(1, (2 + (s - 84) / 16) / 3)
+        let low = Double(Readiness.easy), high = Double(Readiness.strong)
+        if s < low { return s / low / 3 }
+        if s < high { return (1 + (s - low) / (high - low)) / 3 }
+        return min(1, (2 + (s - high) / (100 - high)) / 3)
     }
 }
 
@@ -17,7 +18,7 @@ struct ScoreRuler: View {
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
-        Ruler(value: Ruler.place(score) * lit, color: score >= 84 ? Ink.gain : .white)
+        Ruler(value: Ruler.place(score) * lit, color: score >= Readiness.strong ? Ink.gain : .white)
             .allowsHitTesting(false)
             .onAppear {
                 if calm { lit = 1 } else { withAnimation(.easeOut(duration: 1.1).delay(0.3)) { lit = 1 } }
@@ -380,6 +381,7 @@ struct FormSheet: View {
     private func foot(_ r: HealthBaseline.Reading) -> String {
         let learning = r.level == .learning && r.missing > 0 && !store.data.health.isEmpty
         let more = learning ? " Noch \(r.missing) \(r.missing == 1 ? "Nacht" : "Nächte") mit Ruhepuls, dann kennt die App deine Normalwerte und wird genauer." : ""
-        return "Rechnet mit deiner Nacht und den letzten zwei Tagen." + more
+        let steady = store.form.steady ? "Du hast wenig geschlafen, aber zuletzt schon locker trainiert. Deshalb geht es heute nach Plan weiter. " : ""
+        return steady + "Rechnet mit deinen letzten Nächten und den letzten zwei Tagen." + more
     }
 }

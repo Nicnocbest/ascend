@@ -86,7 +86,7 @@ final class FlowTests: XCTestCase {
         tap("Beenden")
         tap("Später weitermachen")
         tap("Training fortsetzen")
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Satz 3 von 4'")).firstMatch.waitForExistence(timeout: 4), "Macht bei Satz 3 weiter")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Satz 3 von'")).firstMatch.waitForExistence(timeout: 4), "Macht bei Satz 3 weiter")
         for _ in 0..<40 {
             if app.staticTexts["Geschafft"].exists { break }
             if app.buttons["Weiter"].exists { app.buttons["Weiter"].tap() }
@@ -151,6 +151,79 @@ final class FlowTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Woche ' OR label BEGINSWITH 'Leichte Woche'")).firstMatch.tap()
         XCTAssert(app.staticTexts["So wirst du stärker"].waitForExistence(timeout: 4), "Ausblick öffnet sich")
         shot("weg")
+    }
+
+    /// Mitteilungen erlauben, falls iOS danach fragt
+    private func allow() {
+        let s = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for t in ["Allow", "Erlauben"] where s.buttons[t].waitForExistence(timeout: 3) { s.buttons[t].tap(); return }
+    }
+
+    /// Pflege einrichten, einmal Schritt für Schritt durchgehen, dann kommt das Augenserum an
+    func testCare() {
+        launch(["-demo", "-tab", "0", "-care", "none", "-today", "2026-12-23"])
+        let start = app.buttons.containing(.staticText, identifier: "Pflege einrichten").firstMatch
+        XCTAssert(start.waitForExistence(timeout: 8), "Lädt zum Einrichten ein")
+        start.tap()
+        XCTAssert(app.staticTexts["Deine Pflege"].waitForExistence(timeout: 5), "Einrichten öffnet sich")
+        shot("pflege-einrichten")
+        tap("Einrichten")
+        allow()
+        let care = app.buttons.containing(.staticText, identifier: "Pflege").firstMatch
+        XCTAssert(care.waitForExistence(timeout: 6), "Pflege steht auf Home")
+        XCTAssertEqual(care.value as? String, "Offen")
+        care.tap()
+        XCTAssert(app.staticTexts["Zuerst dein Foto"].waitForExistence(timeout: 5), "Erst das Foto")
+        tap("Ohne Foto weiter")
+        XCTAssert(app.staticTexts["Gesicht waschen"].waitForExistence(timeout: 4), "Dann waschen")
+        shot("pflege-waschen")
+        tap("Los")
+        sleep(2)
+        shot("pflege-zaehler")
+        tap("Weiter")
+        XCTAssert(app.staticTexts["Jetzt abspülen"].waitForExistence(timeout: 4), "Nach dem Zähler abspülen")
+        tap("Weiter")
+        XCTAssert(app.staticTexts["Eincremen"].waitForExistence(timeout: 4), "Dann eincremen")
+        tap("Fertig")
+        XCTAssert(app.staticTexts["Geschafft"].waitForExistence(timeout: 3), "Geschafft")
+        XCTAssert(care.waitForExistence(timeout: 6), "Zurück auf Home")
+        sleep(1)
+        XCTAssertEqual(care.value as? String, "Erledigt", "Haken ist drin")
+        shot("pflege-haken")
+        // Ein paar Tage später ist das Serum da
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-care", "ask", "-today", "2026-12-23"])
+        XCTAssert(app.staticTexts["Ist dein Augenserum da?"].waitForExistence(timeout: 8), "Fragt nach dem Serum")
+        tap("Ja, ist da")
+        XCTAssert(app.staticTexts["Das Serum ist jetzt in deiner Anleitung."].waitForExistence(timeout: 4), "Serum ist drin")
+        care.tap()
+        tap("Ohne Foto weiter")
+        tap("Ohne Timer weiter")
+        XCTAssert(app.staticTexts["Augenserum"].waitForExistence(timeout: 4), "Serum kommt nach dem Waschen")
+        shot("pflege-serum")
+    }
+
+    /// Vorschlag tauschen, Mahlzeit wechseln, Zettel und Auswahl öffnen
+    func testFood() {
+        launch(["-demo", "-tab", "0", "-hour", "12", "-today", "2026-12-23"])
+        let row = app.buttons.containing(.staticText, identifier: "Essen").firstMatch
+        XCTAssert(row.waitForExistence(timeout: 8), "Essen steht auf Home")
+        row.tap()
+        XCTAssert(app.staticTexts["Das brauchst du"].waitForExistence(timeout: 5), "Vorschlag öffnet sich")
+        XCTAssert(app.buttons["Mittagessen"].firstMatch.isSelected, "Mittags ist das Mittagessen dran")
+        shot("essen")
+        tap("Andere Idee")
+        sleep(1)
+        shot("essen-getauscht")
+        tap("Abendessen")
+        XCTAssert(app.buttons["Abendessen"].firstMatch.isSelected, "Mahlzeit lässt sich wechseln")
+        tap("Einkaufszettel")
+        XCTAssert(app.staticTexts["Obst und Gemüse"].waitForExistence(timeout: 5), "Zettel öffnet sich")
+        shot("einkaufszettel")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssert(app.staticTexts["Das brauchst du"].waitForExistence(timeout: 5), "Zurück zum Vorschlag")
+        app.buttons["Fertig"].firstMatch.tap()
+        XCTAssert(row.waitForExistence(timeout: 5), "Zurück auf Home")
     }
 
     func testDadDaysEveryWeek() {

@@ -409,8 +409,8 @@ struct CareView: View {
     private func begin() {
         UIApplication.shared.isIdleTimerDisabled = true
         guard steps.isEmpty else { return }
-        let plan = CarePlan.steps(moment, store.data)
-        steps = plan.isEmpty ? CarePlan.steps(.workout, store.data) : plan
+        let plan = CarePlan.steps(moment, store.data, now: Demo.now)
+        steps = plan.isEmpty ? CarePlan.steps(.workout, store.data, now: Demo.now) : plan
         if let p = CareRouter.shared.resume(moment), steps.indices.contains(p.step) {
             at = p.step
             if let end = p.until { stage = end > Date() ? .counting(end) : .after }
@@ -651,7 +651,7 @@ struct CareCard: View {
         // Jede Minute neu, denn was dran ist, hängt an der Uhrzeit
         TimelineView(.everyMinute) { _ in
             VStack(alignment: .leading, spacing: 0) {
-                if let card = CarePlan.card(store.data) {
+                if let card = CarePlan.card(store.data, now: Demo.now) {
                     row("Pflege", card.text, card.done) { CareRouter.shared.open = card.moment }
                     if CarePlan.serum(store.data, on: store.today) == .ask {
                         Hairline()
@@ -695,7 +695,7 @@ struct CareCard: View {
             Text("Ist dein Augenserum da?").font(.body.weight(.semibold))
             HStack(spacing: 10) {
                 Button {
-                    let now = CarePlan.serumStart(store.data) == store.today
+                    let now = CarePlan.serumStart(store.data, now: Demo.now) == store.today
                     withAnimation(.snappy) {
                         store.serumHere()
                         note = now ? "Das Serum ist jetzt in deiner Anleitung." : "Ab morgen früh ist das Serum in deiner Anleitung."
@@ -725,8 +725,6 @@ struct CareSetup: View {
     @State private var time = Date()
     @State private var loaded = false
     @State private var blocked = false
-    /// Hintergrund, den iOS einem großen Blatt gibt
-    private static let ground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
 
     var body: some View {
         ScrollView {
@@ -762,9 +760,9 @@ struct CareSetup: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button(store.data.care == nil ? "Einrichten" : "Speichern", action: save)
                 .buttonStyle(SolidButton()).padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
-                .background { LinearGradient(colors: [Self.ground.opacity(0), Self.ground], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)).ignoresSafeArea() }
+                .background { LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)).ignoresSafeArea() }
         }
-        .environment(\.onGlass, true)
+        .background(.black)
         .onAppear(perform: load)
         .alert("Mitteilungen sind aus", isPresented: $blocked) {
             Button("Einstellungen öffnen") {
@@ -841,7 +839,7 @@ struct CareSetup: View {
         .animation(.snappy, value: care.serumFrom)
     }
 
-    private func arrive() { care.serumFrom = CarePlan.serumStart(draft) }
+    private func arrive() { care.serumFrom = CarePlan.serumStart(draft, now: Demo.now) }
 
     private func about(_ s: CarePlan.Serum) -> String {
         switch s {

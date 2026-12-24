@@ -38,7 +38,7 @@ final class AppStore {
     nonisolated private static func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
 
     private init() {
-        let now = Day.today
+        let now = Demo.today ?? Day.today
         today = now
         data = Demo.isOn ? Demo.data(today: now) : Storage.waiting(now)
         loaded = Demo.isOn
@@ -237,7 +237,7 @@ final class AppStore {
     }
 
     func finishCare(_ m: CareMoment) {
-        let now = Date()
+        let now = Demo.now
         let all = CarePlan.covers(m, now: now)
         let washes = CarePlan.steps(m, data, now: now).contains { $0.item == .wash }
         update { d in
@@ -276,14 +276,14 @@ final class AppStore {
     /// Plant die Erinnerung nach dem Training, solange du noch nicht gewaschen hast.
     /// late: auch dann, wenn die zehn Minuten schon um sind
     private func remindToWash(late: Bool = true) {
-        let now = Date()
+        let now = Demo.now
         guard let c = data.care, c.afterWorkout, let s = c.sweat, CarePlan.due(data, now: now) == .workout, let at = CarePlan.remind(s, now: now) else { return }
         if late || now.timeIntervalSince(s) < 600 { Notifier.wash(at) }
     }
 
     /// Das Augenserum ist angekommen
     func serumHere() {
-        let day = CarePlan.serumStart(data)
+        let day = CarePlan.serumStart(data, now: Demo.now)
         update { $0.care?.serumFrom = day }
     }
 

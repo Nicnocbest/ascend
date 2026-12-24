@@ -33,7 +33,7 @@ struct HomeView: View {
 
     /// Welche Fotos gleich drankommen. Steht beim Öffnen fest, sonst würde die Liste mit jedem Foto kürzer und die Ansage falsch.
     private struct Shoot: Identifiable { var id = UUID(); var angles: [Angle] }
-    private enum Goal: String, CaseIterable { case face, training, creatine }
+    private enum Goal: String, CaseIterable { case face, care, training, creatine }
     private struct Flying { var goal: Goal; var key = UUID() }
 
     /// Alles, wonach sich der Berg richtet
@@ -56,6 +56,7 @@ struct HomeView: View {
     private var done: Set<Goal> {
         var s = Set<Goal>()
         if store.data.hasFace(on: today) { s.insert(.face) }
+        if Ascent.cared(store.data, today), Ascent.cares(store.data, today) { s.insert(.care) }
         if store.data.session(on: today) != nil { s.insert(.training) }
         if store.creatineDone { s.insert(.creatine) }
         return s
@@ -67,7 +68,7 @@ struct HomeView: View {
     }
 
     /// Etwas liegt über der Startseite
-    private var covered: Bool { camera != nil || body_ || settings || fitbit || dad }
+    private var covered: Bool { camera != nil || body_ || settings || fitbit || dad || CareRouter.shared.open != nil }
 
     var body: some View {
         GeometryReader { screen in
@@ -95,7 +96,7 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
         }
         .background(.black)
-        .fullScreenCover(item: $camera) { FaceCaptureView(angles: $0.angles) }
+        .fullScreenCover(item: $camera) { FaceCaptureView(angles: $0.angles, after: careNext) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: $fitbit) { NavigationStack { FitbitView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { fitbit = false } } } } }
@@ -123,6 +124,12 @@ struct HomeView: View {
     private func shoot() {
         let open = Angle.allCases.filter { !store.data.hasFace(on: today, $0) }
         camera = Shoot(angles: sunday ? open.ifEmpty(Angle.allCases) : [.front])
+    }
+
+    /// Nach dem Foto am Morgen geht es gleich mit der Pflege weiter
+    private var careNext: (() -> Void)? {
+        guard store.data.care != nil, CarePlan.due(store.data, now: Demo.now) == .morning else { return nil }
+        return { CareRouter.shared.open = .morning }
     }
 
     // MARK: Berg
@@ -285,6 +292,8 @@ struct HomeView: View {
             }
             row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { shoot() }
             Hairline()
+            CareCard()
+            Hairline()
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
             } else {
@@ -295,8 +304,10 @@ struct HomeView: View {
                 row("Körper-Scan", "Alle zwei Wochen, dauert zwei Minuten", false) { body_ = true }
                 Hairline()
             }
-            row("Kreatin", "\(Num.de(store.data.settings.creatineGrams)) g", store.creatineDone, .creatine) { store.toggleCreatine() }
+            row("Kreatin", Num.with(store.data.settings.creatineGrams, "g"), store.creatineDone, .creatine) { store.toggleCreatine() }
                 .sensoryFeedback(.selection, trigger: store.creatineDone)
+            Hairline()
+            FoodRow()
             Hairline()
             // Sonntags erst, wenn auch die Seiten drin sind. Sonst stünde das neben einem offenen Kreis.
             if Ascent.full(store.data, today), faceDone {

@@ -150,7 +150,7 @@ struct JourneyView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Section_(title: "Mod Cut")
-                Text("\(Int((p * 100).rounded())) %").font(.tall(34))
+                Text("\(Int((p * 100).rounded()))\(Num.gap)%").font(.tall(34))
             }
             Strands(length: p).frame(height: 118)
             Text(left > 0 ? "Seiten wachsen lassen. Ab dem \(s.modCut.dayMonth) reicht die Länge ungefähr für den Friseur." : "Lang genug. Du kannst zum Friseur.")

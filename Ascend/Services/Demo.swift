@@ -14,12 +14,18 @@ enum Demo {
 
     static func value(_ key: String) -> String? {
         let a = ProcessInfo.processInfo.arguments
-        guard isOn, let i = a.firstIndex(of: key), i + 1 < a.count else { return nil }
+        guard isOn, let i = a.lastIndex(of: key), i + 1 < a.count else { return nil }
         return a[i + 1]
     }
 
     /// Fester Tag für die Bilder, damit immer das Gleiche ansteht
     static var today: Day? { value("-today").flatMap { Day(iso: $0) } }
+
+    /// Feste Uhrzeit für die Bilder, auf dem iPhone immer die echte
+    static var now: Date {
+        guard let d = today else { return Date() }
+        return Calendar.current.date(bySettingHour: value("-hour").flatMap(Int.init) ?? 8, minute: 0, second: 0, of: d.date) ?? Date()
+    }
 
     private struct Rng: RandomNumberGenerator {
         var s: UInt64
@@ -50,6 +56,7 @@ enum Demo {
         d.settings.onboarded = true
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29
+        if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2
             d.health[(today - i).iso] = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))
@@ -62,6 +69,7 @@ enum Demo {
                 d.faces.append(FaceEntry(day: day, angle: .front, guided: true, file: "demo-\(i + 1)",
                                          metrics: FaceMetrics(eyes: 9 - 2.2 * t + n(0.5), skin: 2.7 - 0.55 * t + n(0.12), hair: 2.2 + 2.1 * t + n(0.1))))
                 d.checks[day.iso] = DayChecks(creatine: i % 11 != 3)
+                if Ascent.cares(d, day), i % 7 != 2 { d.checks[day.iso]?.care = [.morning] }
             }
             if i == span, value("-done") == nil { break }
             let p = Planner.plan(d, on: day, today: day)

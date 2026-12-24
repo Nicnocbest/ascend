@@ -80,12 +80,12 @@ struct RootView: View {
     /// Nur für Screenshots: -care on, ask, first, serum oder gym und -open care-morning
     private func demo() {
         guard Demo.isOn else { return }
-        if let v = Demo.value("-care") {
+        if let v = Demo.value("-care"), v != "none" {
             var c = Care(from: store.today - 20)
-            c.serumDue = v == "ask" ? store.today : store.today + 3
+            c.serumDue = v == "ask" ? store.today : store.today + 5
             if v == "first" { c.serumFrom = store.today }
             if v == "serum" { c.serumFrom = store.today - 9 }
-            if v == "gym" { c.sweat = Date().addingTimeInterval(-300) }
+            if v == "gym" { c.sweat = Demo.now.addingTimeInterval(-300) }
             store.update { $0.care = c }
         }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }

@@ -62,8 +62,6 @@ struct PathSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var grown = 0.0
-    /// Hintergrund, den iOS einem großen Blatt gibt
-    private static let ground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
 
     var body: some View {
         let p = store.phase, bars = Block.outlook(store.data, today: store.today)
@@ -81,9 +79,9 @@ struct PathSheet: View {
                 .font(.footnote.weight(.semibold)).padding(.top, 10)
                 VStack(alignment: .leading, spacing: 0) {
                     part("Diese Woche", p.text)
-                    part("Jeden Morgen", "Nach einer guten Nacht kommt etwas dazu, nach einer schlechten wird es leichter.")
+                    part("Jeden Morgen", "Nach einer guten Nacht kommt etwas dazu, nach sehr wenig Schlaf wird es leichter.")
                     part("Nach jedem Training", "Alles geschafft? Dann mehr Wiederholungen, danach mehr Gewicht.")
-                    part("Für die Schulter", "Zwickt sie, wird es sofort leichter, bis es zweimal ruhig bleibt.")
+                    part("Für die Schulter", "Zwickt sie, wird es sofort leichter. Zwickt sie nochmal, springt eine schonende Übung ein.")
                 }
                 .padding(.top, 20)
             }
@@ -94,8 +92,9 @@ struct PathSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
-                .background { LinearGradient(colors: [Self.ground.opacity(0), Self.ground], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)).ignoresSafeArea() }
+                .background { LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)).ignoresSafeArea() }
         }
+        .background(.black)
         .onAppear { if calm { grown = 1 } else { withAnimation(.easeOut(duration: 1.3)) { grown = 1 } } }
     }
 
