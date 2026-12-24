@@ -18,6 +18,13 @@
 	<key>NSHealthShareUsageDescription</key><string>Ascend liest Schlaf, Ruhepuls und Atmung deiner Fitbit, um deinen Report zu schreiben.</string>
 	<key>NSHealthUpdateUsageDescription</key><string>Ascend schreibt nichts in Apple Health.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du Zeitraffer, Vergleich und Sternbild in Fotos sichern kannst.</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict><key>UIApplicationShortcutItemType</key><string>photo</string><key>UIApplicationShortcutItemTitle</key><string>Foto von heute</string><key>UIApplicationShortcutItemIconSymbolName</key><string>camera</string></dict>
+		<dict><key>UIApplicationShortcutItemType</key><string>training</string><key>UIApplicationShortcutItemTitle</key><string>Training</string><key>UIApplicationShortcutItemIconSymbolName</key><string>dumbbell</string></dict>
+		<dict><key>UIApplicationShortcutItemType</key><string>creatine</string><key>UIApplicationShortcutItemTitle</key><string>Kreatin genommen</string><key>UIApplicationShortcutItemIconSymbolName</key><string>checkmark</string></dict>
+		<dict><key>UIApplicationShortcutItemType</key><string>perfume</string><key>UIApplicationShortcutItemTitle</key><string>Parfüm ist drauf</string><key>UIApplicationShortcutItemIconSymbolName</key><string>checkmark</string></dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UILaunchScreen</key>

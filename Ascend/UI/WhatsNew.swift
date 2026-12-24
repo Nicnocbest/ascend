@@ -40,24 +40,24 @@ struct WhatsNewView: View {
 
     private static let list = [
         ("Journey", "Links dein Start, rechts immer das neueste Foto. Tipp auf Augenringe, Haut oder Haare, dann geht es nah ran."),
-        ("Werde ich krank?", "Die Antwort steht jetzt immer auf Home, mit einer eigenen Seite dahinter."),
         ("Mod Cut", "Haare, die jeden Tag ein Stück wachsen, und eine Karte für den Friseur."),
-        ("Schlaf", "Wie deine Nacht war und wann du heute ins Bett solltest."),
-        ("Training", "Aufwärmen mit der Strichfigur, Rekorde, alle Trainings zum Nachschauen. Deine neuen Scheiben sind schon eingetragen."),
+        ("Schlaf und „Werde ich krank?“", "Beides steht jetzt immer auf Home, mit einer eigenen Seite dahinter."),
+        ("Training", "Aufwärmen mit der Strichfigur, Rekorde und alle alten Trainings. Deine neuen Scheiben sind schon drin."),
+        ("Parfüm", "Steht auf Home und in der Mitteilung am Morgen. Abhaken geht direkt dort."),
         ("Dein Monat", "Am Monatsende ein Rückblick mit deinem eigenen Sternbild."),
     ]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Neu in Ascend").font(.largeTitle.weight(.bold)).padding(.top, 34).padding(.bottom, 16).accessibilityAddTraits(.isHeader)
+                Text("Neu in Ascend").font(.largeTitle.weight(.bold)).padding(.top, 30).padding(.bottom, 14).accessibilityAddTraits(.isHeader)
                 ForEach(Self.list, id: \.0) { title, text in
                     Hairline()
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).font(.body.weight(.semibold))
                         Text(text).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 12)
                     .accessibilityElement(children: .combine)
                 }
                 Hairline()
@@ -78,7 +78,7 @@ struct WhatsNewView: View {
         VStack(spacing: 4) {
             switch allowed {
             case .notDetermined:
-                Text("Damit Ascend dich morgens an Foto, Gesicht, Kreatin und Parfüm erinnert und dir sagt, wie deine Nacht war.")
+                Text("Morgens deine Nacht, Foto, Kreatin und Parfüm. Abends, wann du ins Bett solltest.")
                     .font(.footnote).foregroundStyle(Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 Button("Mitteilungen einschalten") {
                     Task {
@@ -116,7 +116,7 @@ struct WhatsNewView: View {
 
     /// Die Erinnerungen hat er sich gewünscht, deshalb gehen sie mit der Erlaubnis gleich an
     private func on() {
-        store.update { $0.settings.morningReminder = true; $0.settings.sundayReminder = true }
+        store.update { $0.settings.morningReminder = true; $0.settings.sundayReminder = true; $0.settings.bedtime = true }
         Notifier.schedule(store.data)
     }
 
