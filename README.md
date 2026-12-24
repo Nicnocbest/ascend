@@ -4,7 +4,12 @@ Nicolas' eigene App für Training, Gesicht, Körper und Schlaf bis zum 2. August
 
 **IPA holen:** Jeder Push auf `main` baut eine neue. Unter *Actions*, letzter Lauf, *Ascend-IPA* herunterladen und entpacken.
 
-**Aufs iPhone:** `pc/Ascend installieren.bat` doppelklicken. Daneben liegt der Ordner `Programm` mit `installieren.ps1`, `Ascend.ipa` und `plumesign.exe` (von [bitxeno/PlumeImpactor](https://github.com/bitxeno/PlumeImpactor)). Mit kostenloser Apple-ID läuft die App 7 Tage, danach einfach nochmal doppelklicken. Die Daten bleiben.
+**Aufs iPhone:** Neben den beiden `.bat`-Dateien liegt der Ordner `Programm` mit `installieren.ps1`, `Ascend.ipa` und `plumesign.exe` (von [bitxeno/PlumeImpactor](https://github.com/bitxeno/PlumeImpactor)).
+
+- `Ascend mit Apple Health.bat`: einmal mit der Apple-ID anmelden, dann darf Ascend an Apple Health. Apple weist neue Anmeldungen seit Dezember 2026 etwa jedes zweite Mal ab (Fehler -29004), dann nochmal probieren.
+- `Ascend installieren.bat`: nimmt die gespeicherte Anmeldung. Gibt es keine, öffnet es iloader, damit geht es ohne Apple Health.
+
+Mit kostenloser Apple-ID läuft die App 7 Tage, danach einfach nochmal doppelklicken. Die Daten bleiben.
 
 **Aufbau**
 

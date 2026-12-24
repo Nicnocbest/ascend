@@ -1,7 +1,9 @@
 ﻿# Spielt Ascend auf das angeschlossene iPhone. Läuft mit Windows PowerShell 5.1.
 # Anmeldung und Signieren macht plumesign (github.com/bitxeno/PlumeImpactor), das Passwort geht nur an Apple.
+# -Health: mit neuer Anmeldung, damit Ascend an Apple Health darf. iloader kann das nicht.
+# -Drop: Seriennummer des Zertifikats, für das du dich schon entschieden hast. Dann fragt es nicht nochmal.
 # -Still: läuft ohne Fragen, für das automatische Verlängern
-param([switch]$Probe, [switch]$Still)
+param([switch]$Probe, [switch]$Still, [switch]$Health, [string]$Drop = '')
 $ErrorActionPreference = 'Stop'
 $me = $MyInvocation.MyCommand.Path
 $here = Split-Path -Parent $me
@@ -12,19 +14,27 @@ $stamp = Join-Path $here 'Zuletzt.txt'
 $task = 'Ascend verlaengern'
 $base = $env:LOCALAPPDATA
 if (-not $base) { $base = $here }
+$iloader = Join-Path (Join-Path $base 'iloader') 'iloader.exe'
+$roaming = $env:APPDATA
 # Eigener Ordner für die Anmeldung, getrennt von anderen Programmen
 $env:APPDATA = Join-Path $base 'Ascend'
 $env:RUST_LOG = 'info'
 New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
 $accounts = Join-Path (Join-Path $env:APPDATA 'PlumeImpactor') 'accounts.json'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+# Hat Apple die Anmeldung beim letzten Mal abgewiesen und die Kennung liegt noch da? Dann muss sie erst weg.
+$last = if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' }
+$stale = $last -match '-29004' -and $last -notmatch 'anisette remove'
+$refused = $false
 [IO.File]::WriteAllText($log, "Ascend installieren, $(Get-Date -Format 'dd.MM.yyyy HH:mm')`r`n", $utf8)
 
 function Say([string]$t, [string]$c = 'Gray') { if ($Still) { Note $t } else { Write-Host "  $t" -ForegroundColor $c } }
-function Note([string]$t) { [IO.File]::AppendAllText($log, "$t`r`n", $utf8) }
+# Im Protokoll steht nie eine E-Mail-Adresse
+$mask = '[^\s''"]+@[^\s''"]+'
+function Note([string]$t) { [IO.File]::AppendAllText($log, ($t -replace $mask, '***') + "`r`n", $utf8) }
 
 function Start-Tool([string]$arguments) {
-    Note "> plumesign $($arguments -replace '\S+@\S+', '***')"
+    Note "> plumesign $arguments"
     $i = New-Object System.Diagnostics.ProcessStartInfo
     $i.FileName = $tool
     $i.Arguments = $arguments
@@ -81,26 +91,38 @@ function Find-Phone {
     }
 }
 
+# Apple merkt sich, welche Gerätekennung es abgewiesen hat. Der Hersteller von plumesign empfiehlt dann, sie zu löschen
+# und sich neu anzumelden. Das Passwort hat Apple bis dahin noch gar nicht geprüft.
+function Clear-Identity([string]$mail) { [void](Read-Tool (Start-Tool "anisette remove -u `"$mail`"") $null) }
+
 function Connect-Apple {
     Write-Host ''
     Say 'Melde dich mit deiner Apple-ID an, derselben wie bei iloader.' 'White'
     do { $mail = (Read-Host '  Apple-ID (E-Mail)').Trim().ToLower() } until ($mail -match '^[^\s"@]+@[^\s"@]+\.[^\s"@]+$')
     $secret = Read-Host '  Passwort (du siehst beim Tippen nur Sterne)' -AsSecureString
-    Say 'Melde an ...'
-    $p = Start-Tool "account login -u `"$mail`""
-    Send-Line $p (New-Object System.Net.NetworkCredential('', $secret)).Password
-    $r = Read-Tool $p {
-        param($q, $l)
-        if ($l -match 'Enter the code|Enter 2FA code') {
-            Write-Host ''
-            Say 'Auf deinem iPhone erscheint jetzt ein Code. Tipp dort auf "Erlauben".' 'White'
-            $code = (Read-Host '  Code').Trim() -replace '\s', ''
-            Send-Line $q $code
-            Say 'Prüfe den Code ...'
+    if ($stale) { Clear-Identity $mail; $script:stale = $false }
+    for ($n = 1; ; $n++) {
+        Say 'Melde an ...'
+        $p = Start-Tool "account login -u `"$mail`""
+        Send-Line $p (New-Object System.Net.NetworkCredential('', $secret)).Password
+        $r = Read-Tool $p {
+            param($q, $l)
+            if ($l -match 'Enter the code|Enter 2FA code') {
+                Write-Host ''
+                Say 'Auf deinem iPhone erscheint jetzt ein Code. Tipp dort auf "Erlauben".' 'White'
+                $code = (Read-Host '  Code').Trim() -replace '\s', ''
+                Send-Line $q $code
+                Say 'Prüfe den Code ...'
+            }
         }
+        if ($r.Ok) { Say 'Angemeldet.' 'Green'; return $true }
+        $why = [string](@($r.Lines | Where-Object { $_ -match '^Error|ERROR' })[-1])
+        if ($why -notmatch '-29004|environment mismatch') { break }
+        Clear-Identity $mail
+        Say 'Apple hat die Anmeldung abgewiesen, noch bevor dein Passwort geprüft wurde.' 'Yellow'
+        Say 'Das passiert zurzeit etwa jedes zweite Mal und liegt nicht an dir.'
+        if ($n -ge 3 -or (Read-Host '  Enter versucht es nochmal, mit "n" hörst du auf').Trim() -match '^n') { $script:refused = $true; return $false }
     }
-    if ($r.Ok) { Say 'Angemeldet.' 'Green'; return $true }
-    $why = [string](@($r.Lines | Where-Object { $_ -match '^Error|ERROR' })[-1])
     if ($why -match '-20101|-22406|password') { Say 'E-Mail oder Passwort stimmt nicht.' 'Yellow' }
     elseif ($why -match '2FA|-21669') { Say 'Der Code war falsch.' 'Yellow' }
     else { Say "Apple hat die Anmeldung abgelehnt: $($why -replace '^Error:\s*', '')" 'Yellow' }
@@ -119,22 +141,38 @@ function Install-Ascend([string]$phone, [string]$more) {
 }
 
 # Zertifikate sind bei Apple begrenzt. Was gelöscht wird, entscheidest du.
+# Die von Xcode ("Apple Development") kann plumesign nicht löschen, deshalb stehen sie nicht zur Wahl.
+$failed = @()
 function Select-Certificate($lines) {
     $list = @()
     foreach ($l in $lines) {
         if ($l -match 'could be revoked: `(.*?)` \(serial `(.*?)`, expires (.*?), machine `(.*?)`\)') {
-            $list += New-Object PSObject -Property @{ Serial = $Matches[2]; Machine = $Matches[4] }
+            $one = New-Object PSObject -Property @{ Name = $Matches[1]; Serial = $Matches[2]; Machine = $Matches[4]; Made = $null }
+            # Ein Zertifikat gilt genau ein Jahr
+            if ($Matches[3] -match '(\d{4})-(\d\d)-(\d\d)T') { $one.Made = New-Object DateTime(([int]$Matches[1] - 1), [int]$Matches[2], [int]$Matches[3]) }
+            if ($one.Name -notmatch '^Apple Development' -and $failed -notcontains $one.Serial) { $list += $one }
         }
     }
-    if (-not $list.Count) { return $null }
+    if (-not $list.Count) { Say 'Apple erlaubt kein weiteres Zertifikat, und von den vorhandenen lässt sich keins löschen.' 'Yellow'; return $null }
+    $old = @($list | Where-Object { $Drop -and $_.Serial -eq $Drop })
+    if ($old.Count) {
+        $day = if ($old[0].Made) { " vom $($old[0].Made.ToString('dd.MM.yyyy'))" } else { '' }
+        Say "Apple erlaubt nur wenige Zertifikate. Das alte$day kommt weg, wie besprochen."
+        return $Drop
+    }
     Write-Host ''
     Say 'Apple erlaubt nur wenige Zertifikate gleichzeitig, eins muss dafür weg.' 'White'
     Say 'Apps, die damit aufgespielt wurden, starten danach nicht mehr.'
     for ($k = 0; $k -lt $list.Count; $k++) {
-        $hint = ''
-        if ($list[$k].Machine -eq 'iloader') { $hint = '  (von heute, damit läuft nur Ascend, das kannst du nehmen)' }
-        Say ("{0}: {1}{2}" -f ($k + 1), $list[$k].Machine, $hint)
+        $c = $list[$k]
+        $text = $c.Machine
+        if ($c.Made) { $text += ", vom $($c.Made.ToString('dd.MM.yyyy'))" }
+        if ($c.Machine -eq 'iloader') { $text += '  (damit ist Ascend aufgespielt, das kommt gleich neu. Ohrwurm vielleicht auch)' }
+        elseif ($c.Made -and ((Get-Date) - $c.Made).TotalDays -gt 8) { $text += '  (Apps davon sind meist schon abgelaufen, sie halten nur 7 Tage)' }
+        Say ("{0}: {1}" -f ($k + 1), $text)
     }
+    # Was beim Warten getippt wurde, darf hier nicht als Antwort gelten
+    try { $Host.UI.RawUI.FlushInputBuffer() } catch { }
     $n = 0
     $a = (Read-Host '  Welche Nummer? (Enter bricht ab)').Trim()
     if ([int]::TryParse($a, [ref]$n) -and $n -ge 1 -and $n -le $list.Count) { return $list[$n - 1].Serial }
@@ -207,25 +245,59 @@ function Ask-Renew {
     [void](Read-Host '  Enter schließt das Fenster')
 }
 
-function Main {
+# Ohne Apple Health geht es schneller: In iloader ist die Anmeldung schon gespeichert.
+function Open-Iloader {
+    Note 'Weg: iloader'
+    $copied = $false
+    try { Set-Clipboard -Value $ipa; $copied = $true } catch { Note "Zwischenablage ging nicht: $($_.Exception.Message)" }
+    $env:APPDATA = $roaming
+    Remove-Item Env:RUST_LOG -ErrorAction SilentlyContinue
+    Start-Process $iloader
     Write-Host ''
-    Say 'Ascend auf dein iPhone spielen' 'White'
-    Say 'Deine Daten in der App bleiben dabei erhalten.'
+    Say 'iloader geht jetzt auf. Klick dort:' 'White'
+    Say '1. "Sign in"'
+    if ($copied) { Say '2. "Import IPA". Im neuen Fenster drückst du Strg+V und dann Enter.' }
+    else { Say '2. "Import IPA". Such dann im Ordner Ascend\Programm die Datei Ascend.ipa.' }
+    Say 'Steht da "Operation completed", läuft Ascend wieder 7 Tage.'
+    Write-Host ''
+    if (-not $Probe) { [void](Read-Host '  Enter schließt das Fenster') }
+}
+
+function Main {
     $phone = Find-Phone
     if (-not $phone) { return $false }
     Say 'iPhone gefunden.' 'Green'
     $known = Test-Login
-    if (-not $known) { for ($i = 0; $i -lt 3; $i++) { if (Connect-Apple) { $known = $true; break } } }
+    if (-not $known) { for ($i = 0; $i -lt 3 -and -not $refused; $i++) { if (Connect-Apple) { $known = $true; break } } }
     if (-not $known) { return $false }
     $more = ''
-    for ($i = 0; $i -lt 4; $i++) {
+    $freed = $false
+    # So lange wartet es zwischen den Versuchen, zusammen gut 20 Minuten
+    $pause = @(if ($env:PROBE_PAUSE) { 1, 1, 1 } else { 60, 60, 120, 180, 300, 300, 300 })
+    for ($i = 0; $i -lt 8; $i++) {
         $r = Install-Ascend $phone $more
         $all = $r.Lines -join "`n"
         if ($r.Ok -and $all -match 'Installation complete') { return $true }
         if ($all -match 'certificate_reset_required') {
+            # Eins ist schon gelöscht, Apple zählt es aber noch mit: warten statt noch eins zu löschen
+            if ($all -match 'Revoked certificate with serial' -or ($Drop -and $all -notmatch [regex]::Escape($Drop))) { $freed = $true }
+            if ($freed -and $pause.Count) {
+                Say ("Das alte Zertifikat ist gelöscht, Apple zählt es aber noch mit. Nächster Versuch um {0}." -f (Get-Date).AddSeconds($pause[0]).ToString('HH:mm'))
+                Start-Sleep -Seconds $pause[0]
+                $pause = @($pause | Select-Object -Skip 1)
+                $more = ''
+                $i--
+                continue
+            }
             $serial = Select-Certificate $r.Lines
             if (-not $serial) { return $false }
             $more = "--revoke-certificate $serial"
+            continue
+        }
+        if ($all -match 'Failed to revoke certificate (\w+)') {
+            $script:failed += $Matches[1]
+            $more = ''
+            Say 'Dieses Zertifikat lässt sich nicht löschen, nimm ein anderes.' 'Yellow'
             continue
         }
         if ($all -match 'session has expired|error 1100|Please log in|HTTP Some\(401\)|error 401') {
@@ -245,6 +317,11 @@ if ($Still) {
     exit
 }
 
+Write-Host ''
+Say 'Ascend auf dein iPhone spielen' 'White'
+Say 'Deine Daten in der App bleiben dabei erhalten.'
+if (-not $Health -and -not (Test-Login) -and (Test-Path $iloader)) { Open-Iloader; exit }
+
 $ok = $false
 try { $ok = Main } catch { Note "FEHLER $($_.Exception.Message)"; Say "Fehler: $($_.Exception.Message)" 'Yellow' }
 Write-Host ''
@@ -254,6 +331,11 @@ if ($ok) {
     Say 'Fertig! Ascend ist auf deinem iPhone.' 'Green'
     Write-Host ''
     if (-not $Probe -or $env:PROBE_ASK) { Ask-Renew }
+} elseif ($refused) {
+    Note 'ABGEWIESEN'
+    Say 'Probier es in ein paar Stunden nochmal. Ascend auf deinem iPhone läuft solange weiter.'
+    Write-Host ''
+    if (-not $Probe) { [void](Read-Host '  Enter schließt das Fenster') }
 } else {
     Note 'ABGEBROCHEN'
     Say 'Nicht fertig geworden. Schreib Claude, dann schaut er ins Protokoll.' 'Yellow'
