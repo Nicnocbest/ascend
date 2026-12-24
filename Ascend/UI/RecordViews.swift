@@ -79,6 +79,64 @@ struct Plates: View {
     }
 }
 
+/// Welche Scheiben es zuhause gibt. Danach richtet sich, wie schwer der Plan werden kann und was auf die Stange kommt.
+struct PlatesPage: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let have = store.data.settings.plates ?? Rack.home
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Beide Seiten müssen gleich schwer sein, deshalb zählen nur Paare.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                PlateBar(side: Rack.full, tall: 112).frame(maxWidth: .infinity).padding(.top, 30)
+                Figures(value: Num.with(Rack.full, "kg"), label: "passen auf jede Seite").padding(.top, 22).padding(.bottom, 20)
+                ForEach(Rack.sizes, id: \.self) { kg in
+                    Hairline()
+                    row(kg, have[Rack.key(kg)] ?? 0)
+                }
+                Hairline()
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+        }
+        .scrollIndicators(.hidden)
+        .background(.black)
+        .navigationTitle("Deine Scheiben")
+        .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: have)
+    }
+
+    private func row(_ kg: Double, _ count: Int) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Num.with(kg, "kg")).font(.body.weight(.semibold))
+                Text(note(count)).font(.subheadline).foregroundStyle(Ink.soft)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            key("minus", "Weniger Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count - 1) }.disabled(count == 0).opacity(count == 0 ? 0.4 : 1)
+            Text("\(count)").font(.tall(32)).frame(width: 52).contentTransition(.numericText()).animation(.snappy, value: count)
+                .accessibilityLabel(count == 1 ? "Eine Scheibe" : "\(count) Scheiben")
+            key("plus", "Mehr Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count + 1) }
+        }
+        .frame(minHeight: 72)
+    }
+
+    private func note(_ n: Int) -> String {
+        switch n {
+        case 0: return "keine"
+        case 1: return "nur eine, bleibt liegen"
+        default: return "\(n / 2) pro Seite" + (n % 2 == 1 ? ", eine bleibt liegen" : "")
+        }
+    }
+
+    private func key(_ icon: String, _ name: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44).background(Ink.fill, in: .circle) }
+            .buttonStyle(RowButton()).accessibilityLabel(name)
+    }
+}
+
 // MARK: Dein Weg
 
 /// Wie weit du bei einer Übung gekommen bist
