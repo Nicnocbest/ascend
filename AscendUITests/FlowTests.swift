@@ -76,6 +76,7 @@ final class FlowTests: XCTestCase {
 
         tap("Training starten")
         app.tap() // löst die Frage nach Mitteilungen auf, falls sie da ist
+        tap("Ohne Aufwärmen")
         for s in 1...2 {
             tap("Satz fertig")
             XCTAssert(app.staticTexts["Pause"].waitForExistence(timeout: 4), "Pause nach Satz \(s)")

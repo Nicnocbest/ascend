@@ -526,7 +526,7 @@ private func planWords() {
     check(Num.change(1.2, digits: 1, unit: "cm") == "+1,2\(gap)cm" && Num.change(-3) == "−3\(gap)%" && Num.change(0.4, digits: 1, unit: "") == "+0,4", "Veränderung mit Einheit")
     check(Progression.loadText(Library.get("bench"), 18.75) == "18,75\(gap)kg pro Seite" && Progression.loadText(Library.get("curl"), 12.5) == "12,5\(gap)kg plus Stange", "Gewicht")
 
-    check((6...7).contains(Science.training.count) && Set(Science.training.map(\.id)).count == Science.training.count && Set(Science.training.map(\.url)).count == Science.training.count, "Sechs bis sieben Studien, keine doppelt")
+    check((6...8).contains(Science.training.count) && Set(Science.training.map(\.id)).count == Science.training.count && Set(Science.training.map(\.url)).count == Science.training.count, "Sechs bis acht Studien, keine doppelt")
     // Alles, was im Training auf dem Bildschirm landet
     var texts = Science.training.flatMap { [$0.topic, $0.claim, $0.meaning, $0.source] }
     for e in Library.all { texts += [e.note, e.setup, e.mistake, e.tip ?? ""] + e.steps + e.levels }
