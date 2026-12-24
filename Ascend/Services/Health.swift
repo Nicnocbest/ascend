@@ -15,89 +15,259 @@ final class HealthService {
     }
 
     static let shared = HealthService()
-    private(set) var status: Status = .unknown
+    /// So weit geht es beim vollen Abgleich zurück
+    private static let far = 180
+
+    private(set) var status: Status = UserDefaults.standard.bool(forKey: "healthConnected") ? .connected : .unknown
     private(set) var lastSync: Date?
 
-    @ObservationIgnored private let store = HKHealthStore()
-
-    private var types: Set<HKObjectType> {
-        [HKQuantityType(.restingHeartRate), HKQuantityType(.respiratoryRate), HKQuantityType(.heartRateVariabilitySDNN),
-         HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis)]
-    }
+    @ObservationIgnored private let reader = HealthReader()
+    @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var counting: Task<Void, Never>?
+    @ObservationIgnored private var again: Task<Void, Never>?
 
     /// Fragt nach Zugriff und holt danach alles. Beim ersten Mal bis zu 180 Tage zurück.
     func connect(_ app: AppStore, days: Int = 180) async {
+        guard status != .working else { return }
         guard HKHealthStore.isHealthDataAvailable() else { status = .blocked; return }
+        let before = status
         status = .working
-        do {
-            try await store.requestAuthorization(toShare: [], read: types)
-        } catch {
-            status = .blocked
-            return
-        }
-        await sync(app, days: days)
+        guard let allowed = await reader.ask() else { status = before; return }
+        guard allowed else { status = .blocked; return }
+        UserDefaults.standard.set(true, forKey: "healthAsked")
+        // Erst die letzten Tage, dann ist heute sofort da
+        await sync(app, days: min(days, 14))
+        // Keine Antwort: so weiter wie vorher
+        if status == .working { status = before == .connected ? .connected : .empty }
+        if status == .connected { await sync(app, days: days) }
+        others(app, days: days)
     }
 
-    /// Holt die letzten Tage, ohne nochmal zu fragen
+    /// Holt beim Öffnen die letzten Tage, ohne nochmal zu fragen
     func refresh(_ app: AppStore) async {
-        guard UserDefaults.standard.bool(forKey: "healthConnected") else { return }
+        let d = UserDefaults.standard
+        guard status != .working, d.bool(forKey: "healthAsked") else { return }
+        if let running { await running.value }
+        // Fehlt die Nacht noch, kommst du vielleicht gerade aus Google Health zurück. Sonst reicht einmal pro Minute.
+        if let l = lastSync, Date().timeIntervalSince(l) < (waiting(app) ? 5 : 60) { return }
         await sync(app, days: 14)
-    }
-
-    private func sync(_ app: AppStore, days: Int) async {
-        let today = Day.today
-        var out: [Day: HealthDay] = [:]
-        let bpm = HKUnit.count().unitDivided(by: .minute())
-        for (day, v) in await daily(.restingHeartRate, bpm, .discreteAverage, days) { out[day, default: HealthDay()].restingHR = v }
-        for (day, v) in await daily(.respiratoryRate, bpm, .discreteAverage, days) { out[day, default: HealthDay()].respiration = v }
-        for (day, v) in await daily(.heartRateVariabilitySDNN, .secondUnit(with: .milli), .discreteAverage, days) { out[day, default: HealthDay()].hrv = v }
-        for (day, v) in await daily(.stepCount, .count(), .cumulativeSum, days) { out[day, default: HealthDay()].steps = v }
-        for (day, v) in await sleep(days) { out[day, default: HealthDay()].sleep = v }
-        out = out.filter { $0.key <= today }
-        app.mergeHealth(out)
-        let good = out.values.contains { $0.restingHR != nil || $0.sleep != nil }
-        status = good ? .connected : .empty
-        if good { UserDefaults.standard.set(true, forKey: "healthConnected") }
-        lastSync = Date()
-    }
-
-    private func daily(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ option: HKStatisticsOptions, _ days: Int) async -> [Day: Double] {
-        let cal = Calendar.current
-        let end = Date(), start = cal.startOfDay(for: cal.date(byAdding: .day, value: -days, to: end)!)
-        let q = HKStatisticsCollectionQueryDescriptor(
-            predicate: .quantitySample(type: HKQuantityType(id), predicate: HKQuery.predicateForSamples(withStart: start, end: end)),
-            options: option, anchorDate: start, intervalComponents: DateComponents(day: 1))
-        guard let r = try? await q.result(for: store) else { return [:] }
-        var out: [Day: Double] = [:]
-        r.enumerateStatistics(from: start, to: end) { s, _ in
-            let v = option == .cumulativeSum ? s.sumQuantity() : s.averageQuantity()
-            if let v { out[Day(s.startDate)] = v.doubleValue(for: unit) }
+        others(app, days: 14)
+        look(app)
+        // Google Health liefert alte Nächte erst nach und nach. Ganz zurück geht es alle sechs Stunden, am Anfang öfter.
+        let few = app.data.health.values.filter { $0.restingHR != nil }.count < HealthBaseline.needed
+        if status == .connected, Date().timeIntervalSince1970 - d.double(forKey: "healthFull") > (few ? 600 : 6 * 3600) {
+            await sync(app, days: Self.far)
         }
-        return out
     }
 
-    private func sleep(_ days: Int) async -> [Day: Double] {
-        let start = Calendar.current.date(byAdding: .day, value: -days - 1, to: Date())!
-        let q = HKSampleQueryDescriptor(
-            predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: HKQuery.predicateForSamples(withStart: start, end: nil))],
-            sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let samples = try? await q.result(for: store) else { return [:] }
-        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
-        return SleepMath.perDay(samples.filter { asleep.contains($0.value) }.map { ($0.startDate, $0.endDate) })
+    private func waiting(_ app: AppStore) -> Bool { app.data.health[Day.today.iso]?.sleep == nil }
+
+    /// Google Health schreibt manchmal erst, wenn du schon wieder hier bist. Fehlt morgens die Nacht, noch zweimal nachsehen.
+    private func look(_ app: AppStore) {
+        again?.cancel()
+        again = Task { [weak self] in
+            for pause in [15.0, 45] {
+                try? await Task.sleep(for: .seconds(pause))
+                guard let self, !Task.isCancelled, self.status == .connected, self.waiting(app),
+                      (5..<14).contains(Calendar.current.component(.hour, from: Date())) else { return }
+                await self.sync(app, days: 14)
+            }
+        }
+    }
+
+    /// Immer nur ein Abgleich gleichzeitig. Er läuft weiter, auch wenn du die Seite verlässt.
+    private func sync(_ app: AppStore, days: Int) async {
+        while let r = running { await r.value }
+        let t = Task {
+            await self.nights(app, days: days)
+            self.running = nil
+        }
+        running = t
+        await t.value
+    }
+
+    private func nights(_ app: AppStore, days: Int) async {
+        let now = Date(), reader = reader, known = app.data.health[Day(now).iso]?.sleep
+        let got = await Task.detached(priority: .userInitiated) { await reader.nights(days: days, known: known, now: now) }.value
+        // Gesperrt oder keine Antwort: Alles bleibt, wie es war
+        guard let got else { return }
+        put(app, got.days)
+        lastSync = Date()
+        let d = UserDefaults.standard
+        if got.sure, days >= Self.far { d.set(now.timeIntervalSince1970, forKey: "healthFull") }
+        if got.any {
+            status = .connected
+            d.set(true, forKey: "healthConnected")
+        } else if got.sure {
+            // In den letzten Tagen nichts dabei. Erst ganz zurück schauen, bevor es heißt, da ist nichts.
+            if days < Self.far { return await nights(app, days: Self.far) }
+            status = .empty
+            d.set(false, forKey: "healthConnected")
+        }
+    }
+
+    /// Training und Schritte laufen nebenher. Schritte bleiben auf manchen iPhones hängen und dürfen die Nacht nicht aufhalten.
+    private func others(_ app: AppStore, days: Int) {
+        let now = Date(), reader = reader
+        Task { if let w = await reader.strength(now: now) { app.strengthFound(ended: w.end, minutes: w.minutes) } }
+        guard counting == nil else { return }
+        counting = Task {
+            self.put(app, await reader.steps(days: days, now: now))
+            self.counting = nil
+        }
+    }
+
+    /// Nur, was sich geändert hat, sonst würde die App bei jedem Öffnen alles neu speichern
+    private func put(_ app: AppStore, _ days: [Day: HealthDay]) {
+        app.mergeHealth(days.filter { day, new in
+            let old = app.data.health[day.iso] ?? HealthDay()
+            var h = old
+            h.merge(new)
+            return h != old
+        })
     }
 }
 
-enum SleepMath {
-    /// Fasst überlappende Abschnitte zusammen. Eine Nacht zählt zu dem Tag, an dem du aufwachst.
-    static func perDay(_ parts: [(Date, Date)]) -> [Day: Double] {
-        var merged: [(Date, Date)] = []
-        for p in parts.sorted(by: { $0.0 < $1.0 }) where p.1 > p.0 {
-            if let l = merged.last, p.0 <= l.1 { merged[merged.count - 1].1 = max(l.1, p.1) } else { merged.append(p) }
+/// Alles, was mit Apple Health redet. Läuft nie auf dem Hauptthread, und jede Frage hat ein Zeitlimit.
+private struct HealthReader: @unchecked Sendable {
+    let store = HKHealthStore()
+
+    private static let perMinute = HKUnit.count().unitDivided(by: .minute())
+
+    private var types: Set<HKObjectType> {
+        [HKQuantityType(.restingHeartRate), HKQuantityType(.respiratoryRate), HKQuantityType(.heartRateVariabilitySDNN),
+         HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis), HKObjectType.workoutType()]
+    }
+
+    /// Fragt nach den Leserechten. false: Die App darf Apple Health gar nicht benutzen. nil: Es kam keine Antwort.
+    func ask() async -> Bool? {
+        do {
+            try await Patience.wait(300) { try await store.requestAuthorization(toShare: [], read: types) }
+            return true
+        } catch {
+            let code = (error as? HKError)?.code
+            return error is Patience.Late || code == .errorDatabaseInaccessible || code == .errorUserCanceled ? nil : false
         }
-        var out: [Day: Double] = [:]
-        // Ab 18 Uhr gehört der Schlaf schon zum nächsten Morgen
-        for (a, b) in merged { out[Day(a.addingTimeInterval(6 * 3600)), default: 0] += b.timeIntervalSince(a) / 3600 }
-        return out.filter { $0.value >= 1 && $0.value <= 18 }
+    }
+
+    /// nil heißt: keine Antwort. Gibt es nur keine Werte, kommt eine leere Liste.
+    private func query<T>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async -> T? {
+        for turn in 0..<3 {
+            do { return try await Patience.wait(seconds, work) } catch {
+                // Direkt nach dem Entsperren ist der Speicher manchmal noch einen Moment zu
+                guard turn < 2, (error as? HKError)?.code == .errorDatabaseInaccessible else { return nil }
+                try? await Task.sleep(for: .seconds(1.5))
+            }
+        }
+        return nil
+    }
+
+    // MARK: Nächte
+
+    struct Nights {
+        var days: [Day: HealthDay]
+        /// Es gibt überhaupt Werte
+        var any: Bool
+        /// Schlaf und Puls wurden beide beantwortet
+        var sure: Bool
+    }
+
+    func nights(days: Int, known: Double?, now: Date) async -> Nights? {
+        let today = Day(now), first = today - days, wait = days > 30 ? 40.0 : 12
+        // Einen Tag früher anfangen, sonst fehlt der ersten Nacht der Abend und sie sähe zu kurz aus
+        let start = Calendar.current.startOfDay(for: (first - 1).date)
+        async let s = sleep(since: start, wait)
+        async let p = values(.restingHeartRate, Self.perMinute, 30...130, since: start, wait)
+        async let b = values(.respiratoryRate, Self.perMinute, 5...40, since: start, wait)
+        async let v = values(.heartRateVariabilitySDNN, .secondUnit(with: .milli), 1...300, since: start, wait)
+        let parts = await s, pulse = await p
+        guard parts != nil || pulse != nil else { return nil }
+        let nights = SleepMath.nights(parts ?? [])
+        var whole = true
+        if let n = nights[today] {
+            whole = SleepMath.whole(n, known: known, moves: [], now: now)
+            if !whole { whole = SleepMath.whole(n, known: known, moves: await moves(since: n.end, now), now: now) }
+        }
+        let out = HealthDays.build(nights: nights, whole: whole, pulse: pulse ?? [], breath: await b ?? [], hrv: await v ?? [], first: first, now: now)
+        return Nights(days: out, any: !nights.isEmpty || pulse?.isEmpty == false, sure: parts != nil && pulse != nil)
+    }
+
+    private func sleep(since: Date, _ seconds: Double) async -> [SleepPart]? {
+        await query(seconds) {
+            let q = HKSampleQueryDescriptor(
+                predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: HKQuery.predicateForSamples(withStart: since, end: nil))],
+                sortDescriptors: [SortDescriptor(\.startDate)])
+            return try await q.result(for: store).map {
+                SleepPart(start: $0.startDate, end: $0.endDate, kind: Self.kind($0.value), source: $0.sourceRevision.source.bundleIdentifier)
+            }
+        }
+    }
+
+    private static func kind(_ value: Int) -> SleepPart.Kind {
+        guard let v = HKCategoryValueSleepAnalysis(rawValue: value) else { return .bed }
+        switch v {
+        case .asleepCore, .asleepDeep, .asleepREM: return .stage
+        case .asleepUnspecified: return .asleep
+        case .awake: return .awake
+        default: return .bed
+        }
+    }
+
+    private func values(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ likely: ClosedRange<Double>, since: Date, _ seconds: Double) async -> [HealthSample]? {
+        await query(seconds) {
+            let q = HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: HKQuantityType(id), predicate: HKQuery.predicateForSamples(withStart: since, end: nil))],
+                sortDescriptors: [SortDescriptor(\.startDate)])
+            let all = try await q.result(for: store).map {
+                HealthSample(start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit), source: $0.sourceRevision.source.bundleIdentifier)
+            }
+            return all.filter { likely.contains($0.value) }
+        }
+    }
+
+    /// Wann du dich seit dem Aufwachen bewegt hast
+    private func moves(since: Date, _ now: Date) async -> [Date] {
+        let l: [Date]? = await query(8) {
+            let q = HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: HKQuantityType(.stepCount), predicate: HKQuery.predicateForSamples(withStart: since, end: now))],
+                sortDescriptors: [SortDescriptor(\.startDate)])
+            return try await q.result(for: store).flatMap { [$0.startDate, $0.endDate] }
+        }
+        return l ?? []
+    }
+
+    // MARK: Schritte und Training
+
+    /// Schritte zählt Apple Health selbst zusammen, damit iPhone und Fitbit nicht doppelt zählen
+    func steps(days: Int, now: Date) async -> [Day: HealthDay] {
+        let start = Calendar.current.startOfDay(for: (Day(now) - days).date)
+        let l: [HealthSample]? = await query(days > 30 ? 40 : 12) {
+            let q = HKStatisticsCollectionQueryDescriptor(
+                predicate: .quantitySample(type: HKQuantityType(.stepCount), predicate: HKQuery.predicateForSamples(withStart: start, end: now)),
+                options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1))
+            return try await q.result(for: store).statistics().compactMap { s in
+                s.sumQuantity().map { HealthSample(start: s.startDate, end: s.endDate, value: $0.doubleValue(for: .count())) }
+            }
+        }
+        var out: [Day: HealthDay] = [:]
+        // Die Mitte des Tages bleibt auch bei der Zeitumstellung am richtigen Tag
+        for s in l ?? [] { out[Day(s.middle)] = HealthDay(steps: s.value) }
+        return out
+    }
+
+    /// Ein Krafttraining, das gerade erst vorbei ist. Nur eindeutige Arten, sonst käme die Erinnerung auch nach dem Fußball.
+    func strength(now: Date) async -> HealthWorkout? {
+        let strong: Set<HKWorkoutActivityType> = [.traditionalStrengthTraining, .functionalStrengthTraining, .coreTraining]
+        let l: [HealthWorkout]? = await query(12) {
+            let q = HKSampleQueryDescriptor(
+                predicates: [.workout(HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-3 * 3600), end: nil))],
+                sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)])
+            return try await q.result(for: store).map { w in
+                let time = w.duration > 0 ? w.duration : w.endDate.timeIntervalSince(w.startDate)
+                return HealthWorkout(end: w.endDate, minutes: Int(time / 60), strength: strong.contains(w.workoutActivityType), source: w.sourceRevision.source.bundleIdentifier)
+            }
+        }
+        return HealthDays.strength(l ?? [], own: Bundle.main.bundleIdentifier ?? "", now: now)
     }
 }
 
@@ -131,19 +301,23 @@ struct ImportHealthIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        let app = AppStore.shared, now = Date(), today = Day(now)
         var out: [Day: HealthDay] = [:]
-        if kind == .schlaf {
-            for (d, h) in SleepMath.perDay(Array(zip(starts, ends))) { out[d, default: HealthDay()].sleep = h }
-        } else {
-            var sums: [Day: [Double]] = [:]
-            for (v, s) in zip(values, starts) where v > 0 { sums[Day(s), default: []].append(v) }
-            for (d, v) in sums {
-                let m = v.reduce(0, +) / Double(v.count)
-                if kind == .puls { out[d, default: HealthDay()].restingHR = m } else { out[d, default: HealthDay()].respiration = m }
+        let samples = zip(values, starts).filter { $0.0 > 0 }.map { HealthSample(start: $0.1, end: $0.1, value: $0.0) }
+        switch kind {
+        case .schlaf:
+            let known = app.data.health[today.iso]?.sleep
+            for (d, n) in SleepMath.nights(zip(starts, ends).map { SleepPart(start: $0.0, end: $0.1) }) where d <= today {
+                // Auch hier zählt eine halbe Nacht noch nicht
+                if d < today || SleepMath.whole(n, known: known, moves: [], now: now) { out[d] = HealthDay(sleep: n.hours) }
             }
+        case .puls:
+            for (d, v) in HealthDays.pulse(samples) { out[d] = HealthDay(restingHR: v) }
+        case .atmung:
+            for (d, v) in HealthDays.night(samples) { out[d] = HealthDay(respiration: v) }
         }
-        AppStore.shared.mergeHealth(out)
-        AppStore.shared.save()
+        app.mergeHealth(out)
+        app.save()
         return .result()
     }
 }
