@@ -167,7 +167,8 @@ struct WarnView: View {
         let today = store.today
         return VStack(alignment: .leading, spacing: 0) {
             title("Ruh dich aus")
-            Text(r.detail).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            Text([Sick.since(i, today) + ".", r.facts, "Dein Training wartet, bis du wieder fit bist. Verpasst hast du nichts."].filter { !$0.isEmpty }.joined(separator: " "))
+                .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             if i.from >= today - 2 {
                 Text("Seit wann bist du krank?").font(.subheadline.weight(.semibold)).padding(.top, 22)
                 Segments(options: [today - 2, today - 1, today], selected: i.from, name: { d in ["Heute", "Gestern", "Vorgestern"][min(2, max(0, today - d))] }) { store.sick(from: $0) }
@@ -324,6 +325,8 @@ private struct WarnNights: View {
         var id: String
         var values: [Double?]
         var range: HealthBaseline.Range?
+        /// Grenzen des Normalbereichs müssen nicht auf die Minute stimmen
+        var even: (Double) -> Double = { $0 }
         var text: (Double) -> String
     }
 
@@ -357,14 +360,14 @@ private struct WarnNights: View {
         let all: [Measure] = [
             Measure(id: "Ruhepuls", values: days.map { book[$0]?.restingHR }, range: book.pulse(before: newest)) { Num.de($0, 0) },
             Measure(id: "Atmung", values: days.map { book[$0]?.respiration }, range: book.breath(before: newest)) { Num.de($0, 1) },
-            Measure(id: "Schlaf", values: days.map { book[$0]?.sleep }, range: book.sleep(before: newest)) { Num.hours($0) },
+            Measure(id: "Schlaf", values: days.map { book[$0]?.sleep }, range: book.sleep(before: newest), even: { ($0 * 6).rounded() / 6 }) { Num.hours($0) },
         ]
         return all.filter { m in m.values.contains { $0 != nil } }
     }
 
     private func row(_ m: Measure, _ slot: Int, _ day: Day) -> some View {
         let v = m.values.indices.contains(slot) ? m.values[slot] : nil
-        let normal = m.range.map { "sonst \(m.text($0.low)) bis \(m.text($0.high))" } ?? ""
+        let normal = m.range.map { "sonst \(m.text(m.even($0.low))) bis \(m.text(m.even($0.high)))" } ?? ""
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(m.id).font(.body.weight(.semibold)).fixedSize()

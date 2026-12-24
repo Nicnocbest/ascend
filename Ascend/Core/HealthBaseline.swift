@@ -213,13 +213,13 @@ enum HealthBaseline {
 
     /// Krank gemeldet: keine Warnung mehr, nur wie weit der Puls noch weg ist
     private static func resting(_ book: Book, _ i: Ill, _ today: Day, _ have: Int) -> Reading {
-        var facts = ""
+        var facts = "", next = "Dein Training wartet auf dich."
         if let hr = book[today]?.restingHR, let r = book.pulse(before: today) {
             let more = Int((hr - r.mid).rounded())
             facts = more >= 2 ? "Ruhepuls \(Num.de(hr, 0)), das sind \(more) mehr als sonst." : "Ruhepuls \(Num.de(hr, 0)), wieder wie sonst."
+            if more < 2 { next = "Dein Puls ist wieder wie sonst." }
         }
-        let detail = [Sick.since(i, today) + ".", facts, "Dein Training wartet, bis du wieder fit bist."].filter { !$0.isEmpty }.joined(separator: " ")
-        return Reading(level: .calm, title: "Ruh dich aus", detail: detail, answer: "Krank gemeldet", facts: facts, nights: have, day: today)
+        return Reading(level: .calm, title: "Ruh dich aus", detail: Sick.since(i, today) + ". " + next, answer: "Krank gemeldet", facts: facts, nights: have, day: today)
     }
 
     // MARK: Frühere Warnungen

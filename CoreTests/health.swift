@@ -400,9 +400,9 @@ private func sickData() {
     check(HealthBaseline.level(b, on: begin + 41) == .alert && HealthBaseline.level(b, on: begin + 45) == .calm && HealthBaseline.level(b, on: begin + 54) == .watch, "Gemeldet heißt: keine Warnung")
     b.ill = [Ill(from: begin + 50)]
     let r = HealthBaseline.reading(b, today: begin + 51)
-    check(r.answer == "Krank gemeldet" && r.detail == "Krank seit gestern. Ruhepuls 68, das sind 10 mehr als sonst. Dein Training wartet, bis du wieder fit bist.", "Text, solange du krank bist: \(r.detail)")
+    check(r.answer == "Krank gemeldet" && r.detail == "Krank seit gestern. Dein Training wartet auf dich." && r.facts == "Ruhepuls 68, das sind 10 mehr als sonst.", "Text, solange du krank bist: \(r.detail) \(r.facts)")
     b.health[(begin + 51).iso]!.restingHR = 58
-    check(HealthBaseline.reading(b, today: begin + 51).facts == "Ruhepuls 58, wieder wie sonst.", "Puls ist wieder normal")
+    check(HealthBaseline.reading(b, today: begin + 51).facts == "Ruhepuls 58, wieder wie sonst." && HealthBaseline.reading(b, today: begin + 51).detail.hasSuffix("Dein Puls ist wieder wie sonst."), "Puls ist wieder normal")
 
     // Alte Daten ohne das Feld bleiben lesbar, neue überstehen das Speichern
     do {
