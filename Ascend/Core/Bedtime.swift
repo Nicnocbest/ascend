@@ -13,6 +13,8 @@ enum Bedtime {
     static let dusk = 18.0
     /// So viel früher pro Abend, wenn es bis zum Ziel noch weit ist
     static let step = 1.0 / 3
+    /// Weniger soll es auch auf dem Weg dahin nicht sein
+    static let least = 6.0
     /// So viel früher nach harten Tagen oder kurzen Nächten
     static let bonus = 0.5
     /// Vor 20 Uhr schickt dich hier niemand ins Bett
@@ -47,18 +49,17 @@ enum Bedtime {
         /// "Dann sind es 9 Stunden bis 7:30"
         var then: String { "Dann sind es \(Bedtime.about(sleep)) bis \(Bedtime.text(wake))" }
 
-        /// Die Rechnung dahinter, in einem Satz
+        /// Die Rechnung dahinter
         var why: String {
             switch early {
-            case .tired: return "Eine halbe Stunde früher, weil die letzten zwei Nächte kurz waren."
-            case let .hard(days):
-                return days == 1 ? "Eine halbe Stunde früher, weil heute Fußball und Training war." : "Eine halbe Stunde früher, denn das waren \(days == 2 ? "zwei" : "drei") harte Tage am Stück."
+            case .tired: return "\(then). Eine halbe Stunde früher, weil die letzten zwei Nächte kurz waren."
+            case .hard(days: 1): return "\(then). Eine halbe Stunde früher, weil heute Fußball und Training war."
+            case let .hard(days): return "\(then). Eine halbe Stunde früher, weil du \(days == 2 ? "zwei" : "drei") Tage am Stück hart trainiert hast."
             case nil: break
             }
-            if ramp { return "Jeden Abend etwas früher, bis \(Bedtime.text(aim)). So gewöhnst du dich dran." }
+            if ramp { return "\(then). Jeden Abend etwas früher, bis \(Bedtime.text(aim))." }
             let lie = Int((awake * 12).rounded()) * 5
-            let rest = lie < 5 ? "" : " und \(lie) Minuten, die du nachts wach bist"
-            return "9 Stunden Schlaf, dazu 15 Minuten zum Einschlafen\(rest)."
+            return "Für \(Bedtime.about(Bedtime.goal)) Schlaf bis \(Bedtime.text(wake)), dazu 15 Minuten zum Einschlafen\(lie < 5 ? "" : " und \(lie) Minuten, die du nachts wach bist")."
         }
     }
 
@@ -163,11 +164,12 @@ enum Bedtime {
 
     static func plan(_ data: AppData, for day: Day, _ cal: Calendar = .current) -> Plan {
         let up = wake(data, on: day), lie = awake(data, before: day), rise = date(up.hour, day, cal)
-        // Zurückgerechnet mit echten Stunden, damit auch die Nacht der Zeitumstellung stimmt
-        let aim = max(earliest, five(hour(rise.addingTimeInterval(-(goal + drift + lie) * 3600), day, cal)))
+        /// Zurückgerechnet mit echten Stunden, damit auch die Nacht der Zeitumstellung stimmt
+        func back(_ hours: Double) -> Double { max(earliest, five(hour(rise.addingTimeInterval(-(hours + drift + lie) * 3600), day, cal))) }
+        let aim = back(goal)
         var bed = aim
-        // Gut eine halbe Stunde früher als sonst geht einfach so, mehr nur in kleinen Schritten
-        if let now = asleep(data, before: day).map({ $0 - drift }), now - aim > 0.6 { bed = five(now - step) }
+        // Gut eine halbe Stunde früher als sonst geht einfach so, mehr nur in kleinen Schritten. Zu wenig Schlaf schlägt die App trotzdem nie vor.
+        if let now = asleep(data, before: day).map({ $0 - drift }), now - aim > 0.6 { bed = min(five(now - step), back(least)) }
         let why = early(data, before: day)
         if why != nil { bed = max(earliest, bed - bonus) }
         let sleep = rise.timeIntervalSince(date(bed, day, cal)) / 3600 - drift - lie
@@ -181,7 +183,7 @@ enum Bedtime {
         return (0..<count).map { i in
             let p = plan(d, for: first + i, cal)
             var h = d.health[p.day.iso] ?? HealthDay()
-            h.merge(HealthDay(sleep: p.sleep, bed: p.bed + drift, wake: p.wake))
+            h.merge(HealthDay(sleep: p.sleep, bed: p.bed + drift, wake: p.wake, awake: p.awake))
             d.health[p.day.iso] = h
             return p
         }

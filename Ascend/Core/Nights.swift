@@ -25,13 +25,13 @@ enum Nights {
     }
 
     /// Die neueste Nacht, höchstens drei Tage alt
-    static func latest(_ data: AppData, today: Day) -> Night? {
-        (0...3).lazy.compactMap { night(data, today - $0) }.first
+    static func latest(_ data: AppData, until last: Day) -> Night? {
+        (0...3).lazy.compactMap { night(data, last - $0) }.first
     }
 
-    /// Geschlafene Stunden, days zählt rückwärts ab today
-    private static func hours(_ data: AppData, _ days: ClosedRange<Int>, today: Day) -> [Double] {
-        days.compactMap { data.health[(today - $0).iso]?.sleep }
+    /// Geschlafene Stunden, days zählt rückwärts ab last
+    private static func hours(_ data: AppData, _ days: ClosedRange<Int>, until last: Day) -> [Double] {
+        days.compactMap { data.health[(last - $0).iso]?.sleep }
     }
 
     // MARK: Eine Nacht
@@ -63,7 +63,7 @@ enum Nights {
     /// Was die Nacht heißt, in einem Satz
     static func verdict(_ data: AppData, _ n: Night) -> String {
         let miss = Int(((enough - n.sleep) * 60).rounded()), full = miss < 10
-        let past = hours(data, 1...28, today: n.day)
+        let past = hours(data, 1...28, until: n.day)
         guard past.count >= 5, let mid = HealthBaseline.median(past) else {
             return full ? "Genug. Empfohlen sind in deinem Alter 8 bis 10 Stunden." : "Empfohlen sind in deinem Alter 8 bis 10 Stunden, es fehlen also \(much(miss))."
         }
@@ -93,9 +93,9 @@ enum Nights {
     }
 
     /// Ab drei Nächten in der letzten Woche
-    static func trend(_ data: AppData, today: Day) -> Trend? {
+    static func trend(_ data: AppData, until last: Day) -> Trend? {
         func mean(_ v: [Double]) -> Double { v.reduce(0, +) / Double(max(1, v.count)) }
-        let now = hours(data, 0...6, today: today), before = hours(data, 7...34, today: today)
+        let now = hours(data, 0...6, until: last), before = hours(data, 7...34, until: last)
         guard now.count >= 3 else { return nil }
         let average = mean(now)
         return Trend(average: average, change: before.count >= 7 ? Int(((average - mean(before)) * 60).rounded()) : nil)
@@ -112,9 +112,9 @@ enum Nights {
     }
 
     /// Wie regelmäßig du einschläfst, in einem Satz. Zählt die letzten zwei Wochen.
-    static func rhythm(_ data: AppData, today: Day) -> String {
+    static func rhythm(_ data: AppData, until last: Day) -> String {
         let l = (0...13).compactMap { i -> (day: Day, bed: Double)? in
-            let d = today - i
+            let d = last - i
             return data.health[d.iso]?.bed.map { (d, $0) }
         }
         guard l.count >= needed else {
