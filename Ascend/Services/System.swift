@@ -228,7 +228,6 @@ enum Notifier {
         n.removePendingNotificationRequests(withIdentifiers: News.ids.filter { id in !l.contains { $0.id == id } })
         l.forEach(add)
         if d.settings.perfume == false || News.done(d, .perfume, .today) { n.removeDeliveredNotifications(withIdentifiers: News.ids.filter { $0.hasPrefix("perfume") }) }
-        BedtimeNotice.schedule(d)
     }
 
     // MARK: Neuigkeiten

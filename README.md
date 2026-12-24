@@ -26,12 +26,27 @@ Mit kostenloser Apple-ID läuft die App 7 Tage, danach einfach nochmal doppelkli
 2. Von Woche zu Woche: Vier Wochen lang kommen Sätze dazu, dann eine leichte Woche, dann schwerer von vorn. Jeder Muskel bekommt 12 bis 20 Sätze pro Woche.
 3. Jeden Morgen: Schlaf, Ruhepuls und die letzten Tage ergeben die Tagesform. Locker, Normal oder Voll. Höchstens jedes dritte Training wird wegen einer schlechten Nacht locker.
 
+Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheiben, in den Einstellungen unter „Deine Scheiben“ lassen sie sich ändern. Davor kommt das Aufwärmen (`Core/Warmup.swift`), danach stehen neue Rekorde da.
+
+**Mitteilungen**
+
+- `Core/News.swift`: Texte und Zeiten. Morgens genau eine mit Ton: die Nacht und was noch offen ist, abhaken geht direkt dort. Parfüm kommt nach 25 Minuten nochmal, falls offen. An Wochenenden und in den Ferien (NRW) später.
+- `Core/Bedtime.swift`: Schlafenszeit, 45 Minuten vorher eine Mitteilung. In den letzten vier Ferientagen geht es jeden Morgen etwas früher raus.
+- `Services/Background.swift`: Apple Health weckt die App, sobald eine neue Nacht oder ein Training da ist
+- `Core/HealthBaseline.swift`, `Core/Ill.swift`: „Werde ich krank?“ ab der sechsten Nacht
+
+**Journey**
+
+- `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
+- `Core/Hair.swift`, `Core/ModCut.swift`: der gezeichnete Kopf, die Etappen und die Karte für den Friseur
+- `Core/Recap.swift`: der Rückblick am Monatsende
+
 **Pflege und Essen**
 
 - `Core/Care.swift`: welche Schritte wann dran sind, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
 - `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
 - `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 
-**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[messung]` prüft die Bilderkennung, `[only]` baut nichts.
+**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[messung]` prüft die Bilderkennung, `[bilder 01 65]` macht nur diese Screenshots, `[only]` baut nichts.
 
 Fotos und Werte liegen nur auf dem iPhone. In dieses Repo gehören keine.

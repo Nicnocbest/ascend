@@ -33,18 +33,25 @@ enum News {
 
     // MARK: Wann
 
-    /// Weihnachts-, Oster- und Sommerferien in NRW und die Feiertage dazwischen, jeweils erster und letzter Tag
+    /// Ferien in NRW und die Feiertage dazwischen, jeweils erster und letzter Tag
     private static let holidays = [
         (Day(2026, 12, 23), Day(2027, 1, 6)), (Day(2027, 3, 22), Day(2027, 4, 3)), (Day(2027, 5, 6), Day(2027, 5, 6)),
         (Day(2027, 5, 17), Day(2027, 5, 18)), (Day(2027, 5, 27), Day(2027, 5, 27)), (Day(2027, 7, 19), Day(2027, 8, 31)),
+        (Day(2027, 10, 23), Day(2027, 11, 6)), (Day(2027, 12, 24), Day(2028, 1, 8)),
     ]
 
     /// Wochenende, Ferien oder Feiertag: Da darfst du ausschlafen
     static func free(_ day: Day) -> Bool { day.weekday >= 5 || holidays.contains { day >= $0.0 && day <= $0.1 } }
 
-    /// Wann die Mitteilung am Morgen kommt
-    static func time(_ s: Settings, free: Bool) -> (hour: Int, minute: Int) {
-        free ? (s.weekendHour ?? 9, s.weekendMinute ?? 30) : (s.reminderHour, s.reminderMinute)
+    /// Wann die Mitteilung am Morgen kommt. Hast du für freie Tage nichts eingestellt, eine Viertelstunde nachdem du da meist aufwachst.
+    static func time(_ d: AppData, free: Bool, today: Day) -> (hour: Int, minute: Int) {
+        let s = d.settings
+        guard free else { return (s.reminderHour, s.reminderMinute) }
+        if let h = s.weekendHour { return (h, s.weekendMinute ?? 0) }
+        // Zählt nur Nächte vor heute. So bleibt die Zeit den ganzen Tag gleich, und keine Mitteilung kommt zweimal.
+        let next = (0..<7).map { today + $0 }.first(where: Self.free) ?? today
+        let h = Bedtime.habit(d, on: next).map { min(12, max(8, (($0 + 0.25) * 4).rounded() / 4)) } ?? 9.5
+        return (Int(h), Int((h * 60).rounded()) % 60)
     }
 
     private static func date(_ day: Day, _ t: (hour: Int, minute: Int), _ cal: Calendar) -> Date {
@@ -56,9 +63,9 @@ enum News {
     static func asleep(_ at: Date, _ cal: Calendar = .current) -> Bool { !(6..<22).contains(cal.component(.hour, from: at)) }
 
     /// Vor deiner Morgenzeit auch, da schläfst du vielleicht noch
-    private static func early(_ s: Settings, _ now: Date, _ cal: Calendar) -> Bool {
+    private static func early(_ d: AppData, _ now: Date, _ cal: Calendar) -> Bool {
         let day = Day(now, calendar: cal)
-        return asleep(now, cal) || now < date(day, time(s, free: free(day)), cal)
+        return asleep(now, cal) || now < date(day, time(d, free: free(day), today: day), cal)
     }
 
     // MARK: Was noch offen ist
@@ -163,21 +170,27 @@ enum News {
     // MARK: Was regelmäßig kommt
 
     /// Alle Kennungen, die `plan` vergibt
-    static let ids = ["morning", "perfume", "care-evening"].flatMap { id in (1...7).map { "\(id)-\($0)" } } + ["sunday"]
+    static let ids = ["morning", "perfume", "care-evening", "bedtime"].flatMap { id in (1...7).map { "\(id)-\($0)" } } + ["sunday"]
 
     /// Für jeden Wochentag der nächste Termin. Was an dem Tag schon erledigt ist, fehlt.
     /// Hat ein Tag seinen eigenen Text oder seine eigene Zeit, kommt er nur einmal. Sonst wiederholt er sich, auch wenn du die App länger nicht öffnest.
     static func plan(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
-        let s = d.settings, today = Day(now, calendar: cal)
-        // An diesen Abenden steht das Waschen schon in der Erinnerung ans Schlafengehen
-        let nights = s.bedtime == true ? Set(Bedtime.calls(d, now: now, cal).map { Day($0.at, calendar: cal) }) : []
+        let s = d.settings, today = Day(now, calendar: cal), school = time(d, free: false, today: today), off = time(d, free: true, today: today)
         var out: [Note] = []
+        /// An diesen Abenden steht das Waschen schon in der Erinnerung ans Schlafengehen
+        var nights: Set<Day> = []
+        // Wann du ins Bett solltest, ist jeden Tag etwas anders. Deshalb ist jeder Abend einzeln eingetragen.
+        for c in s.bedtime == true ? Bedtime.calls(d, now: now, cal) : [] {
+            let day = Day(c.at, calendar: cal)
+            nights.insert(day)
+            out.append(Note(id: "bedtime-\((day.weekday + 1) % 7 + 1)", title: c.title, body: c.text, when: .at(c.at)))
+        }
         for i in 0..<7 {
             let first = today + i, w = (first.weekday + 1) % 7 + 1
             /// late: so viele Minuten nach der Morgenzeit. own: Dieser Tag hat seinen eigenen Text.
             func next(late: Int = 0, _ own: (Day) -> Bool = { _ in false }) -> (day: Day, when: Note.When) {
                 func clock(_ free: Bool) -> (hour: Int, minute: Int) {
-                    let t = time(s, free: free), m = min(1439, t.hour * 60 + t.minute + late)
+                    let t = free ? off : school, m = min(1439, t.hour * 60 + t.minute + late)
                     return (m / 60, m % 60)
                 }
                 let day = date(first, clock(free(first)), cal) > now ? first : first + 7, t = clock(free(day))
@@ -230,7 +243,7 @@ enum News {
         // Parfüm bleibt liegen, bis es abgehakt ist, alles andere, bis du die App öffnest. Vom Tag davor gilt nur noch die Warnung.
         out.drop = cards.filter { c in
             if c.id.hasPrefix("perfume") { return c.day < today || perfumed }
-            if c.id.hasPrefix("morning") || c.id == night { return c.day < today || open }
+            if c.id.hasPrefix("morning") || c.id == night || c.id.hasPrefix("bedtime") { return c.day < today || open }
             return c.id == sick && open
         }
         .map(\.id)
@@ -247,17 +260,17 @@ enum News {
         }
         if alarm, s.sickNews != false {
             let r = HealthBaseline.reading(d, today: today)
-            out.post.append(Note(id: sick, title: r.title, body: r.detail, quiet: early(s, now, cal)))
+            out.post.append(Note(id: sick, title: r.title, body: r.detail, quiet: early(d, now, cal)))
             out.warned = true
         }
         if let n = night(d, on: today), morningHours.contains(cal.component(.hour, from: now)) {
             if d.told != today {
                 out.told = true
                 // Sie kommt gleich mit der Erinnerung, steht schon in ihr, oder die Warnung sagt es
-                let soon = s.morningReminder && now < date(today, time(s, free: free(today)), cal)
+                let soon = s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
                 if new == nil || !soon && lies == nil, !out.warned {
                     // Der eine Ton am Morgen gehört der Erinnerung
-                    out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder || early(s, now, cal)))
+                    out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder || early(d, now, cal)))
                 }
             } else if let c = cards.last(where: { $0.day == today && $0.id == night }), !same(c, n.title, n.body) {
                 out.post.append(Note(id: night, title: n.title, body: n.body, quiet: true))

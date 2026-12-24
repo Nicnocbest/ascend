@@ -26,7 +26,7 @@ struct SleepRow: View {
             .buttonStyle(RowButton())
         }
         // Neue Nacht da oder hart trainiert: Dann passt auch die Erinnerung von heute Abend nicht mehr
-        .onChange(of: Bedtime.plan(store.data, for: Bedtime.morning(after: Demo.now))) { BedtimeNotice.schedule(store.data) }
+        .onChange(of: Bedtime.plan(store.data, for: Bedtime.morning(after: Demo.now))) { Notifier.schedule(store.data) }
     }
 }
 
@@ -246,7 +246,7 @@ private struct Tonight: View {
             Hairline()
         }
         .animation(.snappy, value: plan)
-        .onChange(of: plan) { BedtimeNotice.schedule(store.data) }
+        .onChange(of: plan) { Notifier.schedule(store.data) }
         .alert("Mitteilungen sind aus", isPresented: $blocked) {
             Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
             Button("Abbrechen", role: .cancel) {}
@@ -272,7 +272,7 @@ private struct Tonight: View {
         }
     }
 
-    /// Gilt je für Werktage und Wochenende
+    /// Gilt je für Schultage und freie Tage
     private var own: some View {
         HStack(spacing: 12) {
             Text(Bedtime.scope(store.data, plan))
@@ -307,7 +307,7 @@ private struct Tonight: View {
             Task {
                 let ok = on ? await Notifier.allow() : true
                 store.update { $0.settings.bedtime = on && ok ? true : nil }
-                BedtimeNotice.schedule(store.data)
+                Notifier.schedule(store.data)
                 if on && !ok { blocked = true }
             }
         })

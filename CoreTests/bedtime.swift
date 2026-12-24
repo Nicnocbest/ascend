@@ -4,7 +4,8 @@ import Foundation
 func testBedtime() {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
-    let wed = Day(2026, 12, 23)
+    // Mitten im Schuljahr, damit sechs Wochen davor und danach genug Schultage liegen
+    let wed = Day(2027, 1, 20)
     func at(_ d: Day, _ h: Int, _ m: Int = 0) -> Date { cal.date(from: DateComponents(year: d.ymd.y, month: d.ymd.m, day: d.ymd.d, hour: h, minute: m))! }
     /// Nächte rückwärts ab last: jeweils eingeschlafen, aufgewacht und dazwischen wach
     func data(_ last: Day = wed, _ nights: [(bed: Double, wake: Double, awake: Double)]) -> AppData {
@@ -31,26 +32,31 @@ func testBedtime() {
     check(Bedtime.usual([6.5] + Array(repeating: 9.5, count: 20)) == 9.5 && Bedtime.usual([11] + Array(repeating: 7, count: 20)) == 7, "Eine Ausnahme")
     check(Bedtime.usual([6.5, 6.5] + Array(repeating: 9.5, count: 40)) == 6.5 && Bedtime.usual([9.5, 9.5] + Array(repeating: 6.5, count: 40)) == 9.5, "Zwei Nächte im neuen Takt")
 
-    // Aufstehen: ohne Werte 7 und 9 Uhr, Werktage und Wochenende getrennt, selbst gewählt gewinnt
+    // Aufstehen: ohne Werte 6:30 und 9 Uhr, Schultage und freie Tage getrennt, selbst gewählt gewinnt
     let blank = AppData(startDay: wed)
-    check(Bedtime.wake(blank, on: wed + 1).hour == 7 && Bedtime.wake(blank, on: wed + 3).hour == 9, "Ohne Werte")
+    check(Bedtime.wake(blank, on: wed + 1).hour == 6.5 && Bedtime.wake(blank, on: wed + 3).hour == 9, "Ohne Werte")
     let split = data((wed).self, (0..<21).map { i in Bedtime.free(wed - i) ? (0.5, 9.75, 0.5) : (-1, 6.6, 0.5) })
     check(Bedtime.wake(split, on: wed + 1).hour == Bedtime.five(6.6) && Bedtime.wake(split, on: wed + 3).hour == 9.75, "Werktag \(Bedtime.wake(split, on: wed + 1)), Samstag \(Bedtime.wake(split, on: wed + 3))")
     var own = split
     own.settings.wakeWork = 6.25
-    check(Bedtime.wake(own, on: wed + 1) == (6.25, true) && Bedtime.wake(own, on: wed + 3) == (9.75, false) && plan(own, wed + 1).chosen, "Selbst gewählt gilt nur für Werktage")
-    check(Bedtime.scope(own, plan(own, wed + 1)) == "Gilt für alle Werktage.", Bedtime.scope(own, plan(own, wed + 1)))
+    check(Bedtime.wake(own, on: wed + 1) == (6.25, true) && Bedtime.wake(own, on: wed + 3) == (9.75, false) && plan(own, wed + 1).chosen, "Selbst gewählt gilt nur für Schultage")
+    check(Bedtime.scope(own, plan(own, wed + 1)) == "Gilt für alle Schultage.", Bedtime.scope(own, plan(own, wed + 1)))
     own.settings.wakeFree = 7
-    check(Bedtime.scope(own, plan(own, wed + 3)) == "Gilt fürs ganze Wochenende. Zuletzt bist du gegen 9:45 aufgewacht.", Bedtime.scope(own, plan(own, wed + 3)))
-    // Ferien bis 6. Januar, danach halb sieben: am dritten Schultag stimmt es
+    check(Bedtime.scope(own, plan(own, wed + 3)) == "Gilt für Wochenende und Ferien. Zuletzt bist du gegen 9:45 aufgewacht.", Bedtime.scope(own, plan(own, wed + 3)))
+    // Ferien bis 6. Januar: Am ersten Schultag gilt wieder der Schulwecker, auch wenn du bis dahin immer um zehn aufgestanden bist
     let school = Day(2027, 1, 7)
-    func term(_ days: Int) -> AppData {
-        let last = school + days - 1
-        return data(last, (0..<30).map { i in let d = last - i; return d >= school && !Bedtime.free(d) ? (-0.5, 6.5, 0.4) : (0.75, 9.5, 0.4) })
-    }
-    check(Bedtime.wake(term(1), on: school + 1).hour == 9.5, "Ein früher Tag könnte Zufall sein")
-    check(Bedtime.wake(term(2), on: school + 4).hour == 6.5 && Bedtime.wake(term(4), on: school + 4).hour == 6.5, "Nach zwei Schultagen gilt der neue Takt, auch übers Wochenende")
-    check(Bedtime.wake(data(wed, [(2, 14.5, 0)]), on: wed + 1).hour == 7, "Unmögliche Aufwachzeiten zählen nicht")
+    let term = data(school - 5, (0..<40).map { i in Bedtime.free(school - 5 - i) ? (1, 10, 0.4) : (-0.75, 6.5, 0.4) })
+    check(Bedtime.wake(term, on: school).hour == 6.5 && Bedtime.wake(term, on: school + 2).hour == 10 && Bedtime.wake(term, on: school - 5).hour == 10, "Schule und Ferien getrennt")
+    // Die letzten vier Ferientage geht es jeden Morgen ein Stück früher raus
+    let ease = Bedtime.next(term, now: at(school - 5, 17), count: 6, cal)
+    check(ease.map { Bedtime.text($0.wake) } == ["9:30", "8:45", "8:00", "7:15", "6:30", "6:30"] && ease.prefix(4).allSatisfy { $0.school == school } && ease[4].school == nil, "Letzte Ferientage: \(ease.map { Bedtime.text($0.wake) })")
+    check(ease[0].why.hasSuffix("bis 9:30. Donnerstag ist wieder Schule, deshalb jeden Tag etwas früher raus."), ease[0].why)
+    check(zip(ease, ease.dropFirst()).allSatisfy { $0.bed >= $1.bed - 0.001 } && ease.allSatisfy { $0.sleep >= 5.99 }, "Und abends früher ins Bett: \(ease.map { Bedtime.text($0.bed) })")
+    var mine = term
+    mine.settings.wakeFree = 11
+    check(plan(mine, school - 2).wake == 11 && plan(mine, school - 2).school == nil, "Selbst gewählt gewinnt")
+    check(plan(term, school - 6).school == nil && (1...4).allSatisfy { plan(term, Day(2027, 5, 14) + $0).school == nil } && plan(term, wed + 4).school == nil, "Weit weg, Pfingsten oder ein normales Wochenende: keine Umstellung")
+    check(Bedtime.wake(data(wed, [(2, 14.5, 0)]), on: wed + 1).hour == 6.5, "Unmögliche Aufwachzeiten zählen nicht")
 
     // Neun Stunden plus Wachzeit und Einschlafen
     let calm = data(wed, Array(repeating: (-1.75, 7.75, 0.5), count: 14))
@@ -59,7 +65,7 @@ func testBedtime() {
     check(p.then == "Dann sind es 9\u{00A0}Stunden bis 7:45" && p.why == "Für 9\u{00A0}Stunden Schlaf bis 7:45, dazu 15 Minuten zum Einschlafen und 30 Minuten, die du nachts wach bist.", p.why)
     check(plan(data(wed, [(-1.75, 7.75, 2.5)]), wed + 1).awake == 0.75, "Unruhige Nächte zählen höchstens mit einer Dreiviertelstunde")
 
-    check(plan(blank, wed + 1).why == "Für 9\u{00A0}Stunden Schlaf bis 7:00, dazu 15 Minuten zum Einschlafen und etwa 25 Minuten, die man nachts wach ist.", "Noch nicht gemessen: \(plan(blank, wed + 1).why)")
+    check(plan(blank, wed + 1).why == "Für 9\u{00A0}Stunden Schlaf bis 6:30, dazu 15 Minuten zum Einschlafen und etwa 25 Minuten, die man nachts wach ist.", "Noch nicht gemessen: \(plan(blank, wed + 1).why)")
 
     // Weit weg vom Ziel: jeden Abend ein Stück früher, bis es passt
     let late = data(wed, Array(repeating: (0.0, 6.5, 0.5), count: 20))
@@ -94,7 +100,7 @@ func testBedtime() {
     check(plan(data(wed, Array(repeating: (1.0, 6.7, 0.4), count: 30)), wed + 1).early == .tired, "Unter sechs Stunden ist immer zu wenig")
 
     // Harte Tage: Fußball und Training am selben Tag oder drei am Stück. Montags ist Fußball.
-    let mon = Day(2026, 12, 21)
+    let mon = Day(2027, 1, 18)
     var hard = calm
     train(&hard, mon)
     check(plan(hard, mon + 1).early == .hard(days: 1) && plan(hard, mon + 2).early == nil, "Fußball und Training am Montag")
@@ -138,6 +144,33 @@ func testBedtime() {
     var lark = blank
     lark.settings.wakeWork = 4; lark.settings.wakeFree = 4
     check(Bedtime.calls(lark, now: at(wed, 12), cal).allSatisfy { cal.component(.hour, from: $0.at) >= 19 } && plan(lark, wed + 1).bed == -4, "Nie vor 19 Uhr, ins Bett nie vor 20 Uhr")
+
+    // Für iOS: jeder Abend einzeln, und das Waschen steht gleich mit drin
+    var both = late
+    both.care = Care(from: wed - 10)
+    both.care?.evening = true
+    both.settings.bedtime = true
+    var notes = News.plan(both, now: at(wed, 17), cal)
+    check(notes.count == 7 && Set(notes.map(\.id)).count == 7 && notes.allSatisfy { $0.id.hasPrefix("bedtime-") && News.ids.contains($0.id) } && notes[0].id == "bedtime-4", "Eine Mitteilung pro Abend: \(notes.map(\.id))")
+    check(notes[0].body == "Gesicht waschen und eincremen, um 23:25 ins Bett. Dann sind es etwa 6½\u{00A0}Stunden bis 6:30." && notes[0].when == .at(at(wed, 22, 40)), notes[0].body)
+    both.checks[wed.iso] = DayChecks(care: [.evening])
+    notes = News.plan(both, now: at(wed, 17), cal)
+    check(notes[0].body.hasPrefix("Um 23:25 ins Bett.") && notes[1].body.hasPrefix("Gesicht waschen"), "Schon gewaschen: \(notes[0].body)")
+    both.settings.bedtime = nil
+    check(News.plan(both, now: at(wed, 17), cal).map(\.id) == ["care-evening-5", "care-evening-6", "care-evening-7", "care-evening-1", "care-evening-2", "care-evening-3"], "Ohne Schlafenszeit wie bisher um 21 Uhr")
+    owl.care = both.care
+    owl.settings.bedtime = true
+    check(News.plan(owl, now: at(wed, 17), cal).filter { $0.id.hasPrefix("care-evening") }.count == 5, "Geht es erst nach Mitternacht ins Bett, bleibt es bei 21 Uhr")
+    let lying = [News.Card(id: "bedtime-4", day: wed)]
+    check(News.update(both, now: at(wed, 23), open: false, cards: lying, cal).drop.isEmpty && News.update(both, now: at(wed + 1, 7), open: false, cards: lying, cal).drop == ["bedtime-4"] && News.update(both, now: at(wed, 23), open: true, cards: lying, cal).drop == ["bedtime-4"], "Liegt da, bis du die App öffnest oder ein neuer Tag anfängt")
+
+    // An freien Tagen meldet sich der Morgen eine Viertelstunde, nachdem du meist aufwachst
+    check(News.time(term, free: true, today: school - 5) == (10, 15) && News.time(blank, free: true, today: wed) == (9, 30) && News.time(term, free: false, today: wed) == (7, 0), "\(News.time(term, free: true, today: school - 5))")
+    var fresh = term
+    fresh.health[(school - 5).iso]?.wake = 12.5
+    check(News.time(fresh, free: true, today: school - 5) == (10, 15), "Die neue Nacht verschiebt den Morgen nicht mehr, sonst käme er zweimal")
+    fresh.settings.weekendHour = 11
+    check(News.time(fresh, free: true, today: school - 5) == (11, 0), "Selbst eingestellt gewinnt")
 
     // Neue Felder fehlen in alten Daten
     do {
@@ -220,7 +253,7 @@ private func testNights() {
     func rhythm(_ beds: [Double]) -> String { Nights.rhythm(data(beds.map { ($0, 7) }), until: wed) }
     check(rhythm([-1]) == "Noch vier Nächte, dann steht hier, wie regelmäßig du schläfst." && rhythm([-1, -1, -1, -1]).hasPrefix("Noch eine Nacht,"), rhythm([-1]))
     check(rhythm(Array(repeating: -1.5, count: 14)) == "Du schläfst jeden Abend etwa um die gleiche Zeit ein, gegen halb elf.", "Regelmäßig")
-    check(rhythm((0..<14).map { Bedtime.free(wed - $0) ? 0.5 : -1 }) == "Unter der Woche schläfst du gegen elf ein, am Wochenende gegen halb eins.", "Wochenende später")
+    check(rhythm((0..<14).map { Bedtime.free(wed - $0) ? 0.5 : -1 }) == "Vor der Schule schläfst du gegen elf ein, sonst gegen halb eins.", "Wochenende später")
     check(rhythm((0..<14).map { $0 % 2 == 0 ? -2 : 1 }) == "Du schläfst mal um zehn, mal um eins ein.", rhythm((0..<14).map { $0 % 2 == 0 ? -2 : 1 }))
     check(rhythm((0..<14).map { $0 % 3 == 0 ? -1.5 : -0.5 }) == "Du schläfst meist zwischen halb elf und halb zwölf ein.", rhythm((0..<14).map { $0 % 3 == 0 ? -1.5 : -0.5 }))
 

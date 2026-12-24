@@ -138,9 +138,11 @@ enum Nights {
         let s = l.map(\.bed).sorted(), cut = s.count >= 8 ? 1 : 0, low = s[cut], high = s[s.count - 1 - cut]
         let mid = HealthBaseline.median(s) ?? low
         if high - low <= 0.75 { return "Du schläfst jeden Abend etwa um die gleiche Zeit ein, gegen \(word(mid))." }
+        /// Wie weit die mittlere Hälfte auseinanderliegt. Ist das mehr als der Unterschied, sagen die beiden Mitten nichts.
+        func wide(_ v: [Double]) -> Double { let s = v.sorted(); return s[s.count * 3 / 4] - s[s.count / 4] }
         let work = l.filter { !Bedtime.free($0.day) }.map(\.bed), off = l.filter { Bedtime.free($0.day) }.map(\.bed)
-        if work.count >= 3, off.count >= 2, let a = HealthBaseline.median(work), let b = HealthBaseline.median(off), abs(a - b) >= 0.9, word(a) != word(b) {
-            return "Unter der Woche schläfst du gegen \(word(a)) ein, am Wochenende gegen \(word(b))."
+        if work.count >= 3, off.count >= 2, let a = HealthBaseline.median(work), let b = HealthBaseline.median(off), abs(a - b) >= 0.9, abs(a - b) > max(wide(work), wide(off)), word(a) != word(b) {
+            return "Vor der Schule schläfst du gegen \(word(a)) ein, sonst gegen \(word(b))."
         }
         if high - low >= 1.75 { return "Du schläfst mal um \(word(low)), mal um \(word(high)) ein." }
         return "Du schläfst meist zwischen \(word(low)) und \(word(high)) ein."

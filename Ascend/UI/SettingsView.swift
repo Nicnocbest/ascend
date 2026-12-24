@@ -91,7 +91,7 @@ struct SettingsView: View {
         say("Sicherung geladen.")
         // Auf einem neuen iPhone weiß iOS noch nichts von den Erinnerungen
         let s = store.data.settings
-        if s.morningReminder || s.sundayReminder { Task { if await Notifier.allow() { Notifier.schedule(s) } } }
+        if s.morningReminder || s.sundayReminder || s.bedtime == true { Task { if await Notifier.allow() { Notifier.schedule(store.data) } } }
     }
 
     // MARK: Dein Plan
@@ -151,10 +151,11 @@ struct SettingsView: View {
             if allowed == .denied || allowed == .notDetermined { silent }
             Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", News.words(store.data, store.today)) }
             if store.data.settings.morningReminder {
-                DatePicker("Unter der Woche", selection: time(free: false), displayedComponents: .hourAndMinute)
+                DatePicker("An Schultagen", selection: time(free: false), displayedComponents: .hourAndMinute)
                 DatePicker("Wochenende und Ferien", selection: time(free: true), displayedComponents: .hourAndMinute)
                 Toggle(isOn: remind(\.settings.perfume)) { two("Parfüm", "\(News.later) Minuten später nochmal, falls offen") }
             }
+            Toggle(isOn: ask({ $0.settings.bedtime == true }) { $0.settings.bedtime = $1 ? true : nil }) { two("Abends", "45 Minuten bevor du ins Bett solltest") }
             Toggle(isOn: remind(\.settings.nightNews)) { two("Wie die Nacht war", "Sobald sie morgens da ist") }
             Toggle(isOn: remind(\.settings.sickNews)) { two("Wenn ich krank werden könnte", "Sobald dein Ruhepuls auffällig ist") }
             Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
@@ -186,12 +187,13 @@ struct SettingsView: View {
             .contentShape(.rect)
         }
         .buttonStyle(RowButton())
+        .padding(.vertical, 10)
         .listRowSeparator(.hidden)
     }
 
     private func time(free: Bool) -> Binding<Date> {
         Binding(get: {
-            let t = News.time(store.data.settings, free: free)
+            let t = News.time(store.data, free: free, today: store.today)
             return Calendar.current.date(from: DateComponents(hour: t.hour, minute: t.minute)) ?? Date()
         }, set: { v in
             let c = Calendar.current.dateComponents([.hour, .minute], from: v), h = c.hour ?? 7, m = c.minute ?? 0

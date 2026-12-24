@@ -44,6 +44,8 @@ enum Bedtime {
         var early: Early? = nil
         /// Die Aufstehzeit hast du selbst gewählt
         var chosen = false
+        /// Die Ferien sind fast vorbei: An diesem Tag ist wieder Schule, bis dahin geht es jeden Morgen etwas früher raus
+        var school: Day? = nil
 
         /// Es geht jeden Abend ein Stück früher
         var ramp: Bool { early == nil && bed - aim > 0.09 }
@@ -59,6 +61,7 @@ enum Bedtime {
             case let .hard(days): return "\(then). Eine halbe Stunde früher, weil du \(days == 2 ? "zwei" : "drei") Tage am Stück hart trainiert hast."
             case nil: break
             }
+            if let school { return "\(then). \(school.longName) ist wieder Schule, deshalb jeden Tag etwas früher raus." }
             if ramp { return "\(then). Jeden Abend etwas früher, bis \(Bedtime.text(aim))." }
             let lie = Int(((awake ?? Bedtime.lie) * 12).rounded()) * 5
             let rest = lie < 5 ? "" : awake == nil ? " und etwa \(lie) Minuten, die man nachts wach ist" : " und \(lie) Minuten, die du nachts wach bist"
@@ -105,11 +108,11 @@ enum Bedtime {
 
     // MARK: Deine Gewohnheit
 
-    /// Samstag und Sonntag schläfst du anders als unter der Woche
-    static func free(_ day: Day) -> Bool { day.weekday >= 5 }
+    /// Am Wochenende, in den Ferien und an Feiertagen schläfst du anders als vor der Schule
+    static func free(_ day: Day) -> Bool { News.free(day) }
 
     /// Median, bei dem die neuesten Nächte am meisten zählen, die neueste steht vorn.
-    /// Fangen Ferien oder Schule an, gilt nach zwei Nächten der neue Takt. Eine einzelne Ausnahme ändert nichts.
+    /// Nach zwei Nächten gilt ein neuer Takt. Eine einzelne Ausnahme ändert nichts.
     static func usual(_ v: [Double]) -> Double? {
         let w = v.indices.map { pow(0.7, Double($0)) }, half = w.reduce(0, +) / 2
         var sum = 0.0
@@ -120,7 +123,7 @@ enum Bedtime {
         return nil
     }
 
-    /// Werte der letzten sechs Wochen vor diesem Tag, die neuesten zuerst, nur Werktage oder nur Wochenende
+    /// Werte der letzten sechs Wochen vor diesem Tag, die neuesten zuerst, nur Schultage oder nur freie Tage
     private static func past(_ data: AppData, before day: Day, _ key: KeyPath<HealthDay, Double?>, _ likely: ClosedRange<Double>) -> [Double] {
         (1...42).map { day - $0 }.filter { free($0) == free(day) }.compactMap { data.health[$0.iso]?[keyPath: key] }.filter(likely.contains)
     }
@@ -131,12 +134,21 @@ enum Bedtime {
     /// Wann du aufstehst: selbst gewählt, sonst so wie zuletzt an solchen Tagen
     static func wake(_ data: AppData, on day: Day) -> (hour: Double, chosen: Bool) {
         if let own = free(day) ? data.settings.wakeFree : data.settings.wakeWork { return (own, true) }
-        return (habit(data, on: day) ?? (free(day) ? 9 : 7), false)
+        return (habit(data, on: day) ?? (free(day) ? 9 : 6.5), false)
     }
 
-    /// Für welche Tage deine eigene Zeit gilt. Passt sie nicht mehr zu deinen Nächten, zum Beispiel in den Ferien, steht das dabei.
+    /// Die letzten vier Tage der Ferien: jeden Morgen eine Dreiviertelstunde näher an den Schulwecker. Mit einem Schlag drei Stunden früher aufstehen klappt nicht.
+    private static func back(_ data: AppData, _ day: Day, _ usual: Double) -> (hour: Double, school: Day)? {
+        guard let days = (1...4).first(where: { !free(day + $0) }) else { return nil }
+        let school = day + days, up = wake(data, on: school).hour, hour = up + 0.75 * Double(days)
+        // Ein langes Wochenende ist noch keine Umstellung
+        guard (1...6).allSatisfy({ free(school - $0) }), hour < usual else { return nil }
+        return (hour, school)
+    }
+
+    /// Für welche Tage deine eigene Zeit gilt. Passt sie nicht mehr zu deinen Nächten, steht das dabei.
     static func scope(_ data: AppData, _ p: Plan) -> String {
-        let days = free(p.day) ? "Gilt fürs ganze Wochenende." : "Gilt für alle Werktage."
+        let days = free(p.day) ? "Gilt für Wochenende und Ferien." : "Gilt für alle Schultage."
         guard let h = habit(data, on: p.day), abs(h - p.wake) >= 1 else { return days }
         return "\(days) Zuletzt bist du gegen \(text(h)) aufgewacht."
     }
@@ -182,17 +194,19 @@ enum Bedtime {
     }
 
     static func plan(_ data: AppData, for day: Day, _ cal: Calendar = .current) -> Plan {
-        let up = wake(data, on: day), measured = awake(data, before: day), lie = measured ?? Self.lie, rise = date(up.hour, day, cal)
+        var up = wake(data, on: day), school: Day?
+        if !up.chosen, free(day), let b = back(data, day, up.hour) { (up.hour, school) = (b.hour, b.school) }
+        let measured = awake(data, before: day), lie = measured ?? Self.lie, rise = date(up.hour, day, cal)
         /// Zurückgerechnet mit echten Stunden, damit auch die Nacht der Zeitumstellung stimmt
-        func back(_ hours: Double) -> Double { max(earliest, five(hour(rise.addingTimeInterval(-(hours + drift + lie) * 3600), day, cal))) }
-        let aim = back(goal)
+        func before(_ hours: Double) -> Double { max(earliest, five(hour(rise.addingTimeInterval(-(hours + drift + lie) * 3600), day, cal))) }
+        let aim = before(goal)
         var bed = aim
         // Gut eine halbe Stunde früher als sonst geht einfach so, mehr nur in kleinen Schritten. Zu wenig Schlaf schlägt die App trotzdem nie vor.
-        if let now = asleep(data, before: day).map({ $0 - drift }), now - aim > 0.6 { bed = min(five(now - step), back(least)) }
+        if let now = asleep(data, before: day).map({ $0 - drift }), now - aim > 0.6 { bed = min(five(now - step), before(least)) }
         let why = early(data, before: day)
         if why != nil { bed = max(earliest, bed - bonus) }
         let sleep = rise.timeIntervalSince(date(bed, day, cal)) / 3600 - drift - lie
-        return Plan(day: day, bed: bed, wake: up.hour, aim: aim, sleep: sleep, awake: measured, early: why, chosen: up.chosen)
+        return Plan(day: day, bed: bed, wake: up.hour, aim: aim, sleep: sleep, awake: measured, early: why, chosen: up.chosen, school: school)
     }
 
     /// Heute und die Tage danach, so als hieltest du dich daran

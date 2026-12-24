@@ -78,7 +78,7 @@ struct WhatsNewView: View {
         VStack(spacing: 4) {
             switch allowed {
             case .notDetermined:
-                Text("Morgens deine Nacht, Foto, Kreatin und Parfüm. Abends, wann du ins Bett solltest.")
+                Text("Morgens deine Nacht, Foto, Kreatin und Parfüm, an Schultagen um 6:40. Abends, wann du ins Bett solltest.")
                     .font(.footnote).foregroundStyle(Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 Button("Mitteilungen einschalten") {
                     Task {
@@ -116,7 +116,13 @@ struct WhatsNewView: View {
 
     /// Die Erinnerungen hat er sich gewünscht, deshalb gehen sie mit der Erlaubnis gleich an
     private func on() {
-        store.update { $0.settings.morningReminder = true; $0.settings.sundayReminder = true; $0.settings.bedtime = true }
+        store.update { d in
+            d.settings.morningReminder = true
+            d.settings.sundayReminder = true
+            d.settings.bedtime = true
+            // 7 Uhr war nur die Voreinstellung. So bleibt vor der Schule Zeit für alles, und Parfüm meldet sich um 7:05 nochmal.
+            if (d.settings.reminderHour, d.settings.reminderMinute) == (7, 0) { (d.settings.reminderHour, d.settings.reminderMinute) = (6, 40) }
+        }
         Notifier.schedule(store.data)
     }
 

@@ -748,7 +748,7 @@ struct CareSetup: View {
                     DatePicker("Uhrzeit", selection: $time, displayedComponents: .hourAndMinute).padding(.bottom, 14)
                 }
                 Hairline()
-                Toggle(isOn: $care.evening) { two("Abends um 21 Uhr", "Waschen und eincremen vor dem Schlafen") }.frame(minHeight: 72)
+                Toggle(isOn: $care.evening) { two("Abends", store.data.settings.bedtime == true ? "Zusammen mit der Schlafenszeit" : "Um 21 Uhr waschen und eincremen") }.frame(minHeight: 72)
                 Text("Brennt etwas oder wird es rot, lass es weg. Tut ein Pickel richtig weh oder bleiben Narben, geh zum Hautarzt.")
                     .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
