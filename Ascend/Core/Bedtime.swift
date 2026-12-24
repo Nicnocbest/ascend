@@ -125,10 +125,20 @@ enum Bedtime {
         (1...42).map { day - $0 }.filter { free($0) == free(day) }.compactMap { data.health[$0.iso]?[keyPath: key] }.filter(likely.contains)
     }
 
+    /// Wann du an solchen Tagen zuletzt aufgewacht bist
+    static func habit(_ data: AppData, on day: Day) -> Double? { usual(past(data, before: day, \.wake, 4...13)).map(five) }
+
     /// Wann du aufstehst: selbst gewählt, sonst so wie zuletzt an solchen Tagen
     static func wake(_ data: AppData, on day: Day) -> (hour: Double, chosen: Bool) {
         if let own = free(day) ? data.settings.wakeFree : data.settings.wakeWork { return (own, true) }
-        return (usual(past(data, before: day, \.wake, 4...13)).map(five) ?? (free(day) ? 9 : 7), false)
+        return (habit(data, on: day) ?? (free(day) ? 9 : 7), false)
+    }
+
+    /// Für welche Tage deine eigene Zeit gilt. Passt sie nicht mehr zu deinen Nächten, zum Beispiel in den Ferien, steht das dabei.
+    static func scope(_ data: AppData, _ p: Plan) -> String {
+        let days = free(p.day) ? "Gilt fürs ganze Wochenende." : "Gilt für alle Werktage."
+        guard let h = habit(data, on: p.day), abs(h - p.wake) >= 1 else { return days }
+        return "\(days) Zuletzt bist du gegen \(text(h)) aufgewacht."
     }
 
     /// Wann du gerade einschläfst. War es letzte Nacht schon früher als sonst, gilt das, so geht es jeden Abend ein Stück weiter.

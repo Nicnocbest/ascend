@@ -163,36 +163,40 @@ private struct LastNight: View {
     }
 
     private func split(_ parts: [Nights.Part]) -> some View {
-        let all = max(0.1, parts.reduce(0) { $0 + $1.hours })
         // Bei sehr großer Schrift stehen die Werte untereinander
         let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 0))
         return VStack(alignment: .leading, spacing: 12) {
-            GeometryReader { g in
-                let wide = max(0, Double(g.size.width) - 2 * Double(parts.count - 1))
-                HStack(spacing: 2) {
-                    ForEach(parts) { p in
-                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(shade(p.kind)).frame(width: max(2, wide * p.hours / all))
-                    }
-                }
-            }
-            .frame(height: 12)
-            .clipShape(.rect(cornerRadius: 6))
-            .accessibilityHidden(true)
-            row {
+            strip(parts)
+            row { ForEach(parts) { p in part(p) } }
+        }
+    }
+
+    private func strip(_ parts: [Nights.Part]) -> some View {
+        let all = max(0.1, parts.reduce(0) { $0 + $1.hours }), gaps = 2 * Double(parts.count - 1)
+        return GeometryReader { g in
+            let wide = max(0, Double(g.size.width) - gaps)
+            HStack(spacing: 2) {
                 ForEach(parts) { p in
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(shade(p.kind)).frame(width: 8, height: 8)
-                            Text(p.kind.rawValue).font(.footnote).foregroundStyle(Ink.soft).lineLimit(1)
-                        }
-                        Text(Num.hours(p.hours)).font(.tall(28)).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(p.kind.rawValue): \(Nights.spoken(p.hours))")
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(shade(p.kind)).frame(width: max(2, wide * p.hours / all))
                 }
             }
         }
+        .frame(height: 12)
+        .clipShape(.rect(cornerRadius: 6))
+        .accessibilityHidden(true)
+    }
+
+    private func part(_ p: Nights.Part) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(shade(p.kind)).frame(width: 8, height: 8)
+                Text(p.kind.rawValue).font(.footnote).foregroundStyle(Ink.soft).lineLimit(1)
+            }
+            Text(Num.hours(p.hours)).font(.tall(28)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(p.kind.rawValue): \(Nights.spoken(p.hours))")
     }
 
     // MARK: Noch keine Nacht
@@ -271,7 +275,7 @@ private struct Tonight: View {
     /// Gilt je für Werktage und Wochenende
     private var own: some View {
         HStack(spacing: 12) {
-            Text(Bedtime.free(plan.day) ? "Die Aufstehzeit gilt fürs ganze Wochenende." : "Die Aufstehzeit gilt für alle Werktage.")
+            Text(Bedtime.scope(store.data, plan))
                 .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button { set(nil) } label: { Text("Zurücksetzen").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(.rect) }
                 .buttonStyle(RowButton())
@@ -342,7 +346,7 @@ private struct Weeks: View {
                 head.frame(minHeight: 60).padding(.top, 8)
             }
             .padding(.horizontal, 24)
-            NightBars(plans: plans, count: count, picked: $picked, said: said).frame(height: 300).padding(.top, 18)
+            NightBars(plans: plans, last: last, count: count, picked: $picked, said: said).frame(height: 300).padding(.top, 18)
             VStack(alignment: .leading, spacing: 14) {
                 Text(legend(span)).font(.footnote).foregroundStyle(Ink.soft)
                 Text(Nights.rhythm(store.data, until: last))
@@ -356,15 +360,14 @@ private struct Weeks: View {
 
     // MARK: Schnitt oder eine Nacht
 
-    @ViewBuilder private var head: some View {
+    /// Immer dieselbe Zeile, damit die Zahl vom Schnitt zur Nacht rollt
+    private var head: some View {
         if let d = picked {
             let p = plans.first { $0.day == d }, n = Nights.night(store.data, d)
-            line(n.map { Num.hours($0.sleep) } ?? p.map { Num.hours($0.sleep) } ?? "", "\(d.longName), \(d.dayMonth)", about(n, p))
-        } else if let t = Nights.trend(store.data, until: last) {
-            line(Num.hours(t.average), "Schnitt der letzten Woche", t.text, t.grown)
-        } else {
-            line("", "So geht es weiter", "Gestrichelt ist dein Plan für die nächsten Abende.")
+            return line((n?.sleep ?? p?.sleep).map(Num.hours) ?? "", "\(d.longName), \(d.dayMonth)", about(n, p))
         }
+        guard let t = Nights.trend(store.data, until: last) else { return line("", "So geht es weiter", "Gestrichelt ist dein Plan für die nächsten Abende.") }
+        return line(Num.hours(t.average), "Schnitt der letzten Woche", t.text, t.grown)
     }
 
     private func about(_ n: Nights.Night?, _ p: Bedtime.Plan?) -> String {
@@ -410,6 +413,7 @@ private struct Weeks: View {
 /// Jede Nacht ein Balken, oben ist Abend und unten Morgen
 private struct NightBars: View {
     var plans: [Bedtime.Plan]
+    var last: Day
     var count: Int
     @Binding var picked: Day?
     var said: String
@@ -420,23 +424,14 @@ private struct NightBars: View {
     var body: some View {
         GeometryReader { g in
             let c = NightChart(store.data, plans: plans, count: count, width: Double(g.size.width), height: Double(g.size.height))
-            ZStack(alignment: .topLeading) {
-                back(c, g.size)
-                ForEach(c.bars) { b in
-                    bar(b, c)
-                    Text(b.name).font(.caption2).foregroundStyle(b.day == today ? .white : Ink.soft).fixedSize().position(x: b.x, y: Double(g.size.height) - 9)
-                }
-            }
-            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .contentShape(.rect)
-            .onTapGesture { p in
-                let d = c.day(at: Double(p.x))
-                withAnimation(.snappy(duration: 0.25)) { picked = d == picked ? nil : d }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Deine Nächte")
-            .accessibilityValue(said)
-            .accessibilityAdjustableAction { way in step(c, way == .increment ? 1 : -1) }
+            picture(c, g.size)
+                .contentShape(.rect)
+                .onTapGesture { p in tap(c.day(at: Double(p.x))) }
+                .accessibilityElement()
+                .accessibilityLabel("Deine Nächte")
+                .accessibilityValue(said)
+                .accessibilityAdjustableAction { way in step(c, way == .increment ? 1 : -1) }
+                .accessibilityAction { picked = nil }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .animation(calm ? nil : .smooth(duration: 0.5), value: count)
@@ -444,10 +439,22 @@ private struct NightBars: View {
         .onScrollVisibilityChange(threshold: 0.35) { if $0 { grown = true } }
     }
 
-    private var today: Day { (plans.first?.day ?? store.today + 1) - 1 }
+    private func picture(_ c: NightChart, _ size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            back(c, size)
+            ForEach(c.bars) { b in
+                bar(b, c)
+                Text(b.name).font(.caption2).foregroundStyle(b.day == last ? .white : Ink.soft).fixedSize().position(x: b.x, y: Double(size.height) - 9)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    /// Nochmal antippen zeigt wieder den Schnitt
+    private func tap(_ d: Day?) { withAnimation(.snappy(duration: 0.25)) { picked = d == picked ? nil : d } }
 
     private func step(_ c: NightChart, _ by: Int) {
-        guard let i = c.bars.firstIndex(where: { $0.day == picked }) else { picked = today; return }
+        guard let i = c.bars.firstIndex(where: { $0.day == picked }) else { picked = last; return }
         picked = c.bars[min(c.bars.count - 1, max(0, i + by))].day
     }
 

@@ -39,6 +39,9 @@ func testBedtime() {
     var own = split
     own.settings.wakeWork = 6.25
     check(Bedtime.wake(own, on: wed + 1) == (6.25, true) && Bedtime.wake(own, on: wed + 3) == (9.75, false) && plan(own, wed + 1).chosen, "Selbst gewählt gilt nur für Werktage")
+    check(Bedtime.scope(own, plan(own, wed + 1)) == "Gilt für alle Werktage.", Bedtime.scope(own, plan(own, wed + 1)))
+    own.settings.wakeFree = 7
+    check(Bedtime.scope(own, plan(own, wed + 3)) == "Gilt fürs ganze Wochenende. Zuletzt bist du gegen 9:45 aufgewacht.", Bedtime.scope(own, plan(own, wed + 3)))
     // Ferien bis 6. Januar, danach halb sieben: am dritten Schultag stimmt es
     let school = Day(2027, 1, 7)
     func term(_ days: Int) -> AppData {
