@@ -21,7 +21,7 @@ check(Day(2027, 1, 4).isoWeek == 1, "KW 1")
 for i in stride(from: -40000, to: 40000, by: 37) { let d = Day(index: i), c = d.ymd; if Day(c.y, c.m, c.d) != d { check(false, "Rundreise \(i)") } }
 check(Num.de(18.75) == "18,75" && Num.de(20) == "20" && Num.de(-3.10, 1) == "−3,1", "Zahlen")
 check(Num.hours(7.7) == "7:42" && Num.clock(95) == "1:35", "Zeit")
-check(Num.change(6.4) == "+6 %" && Num.change(-0.2) == "0 %", "Veränderung \(Num.change(-0.2))")
+check(Num.change(6.4) == "+6\u{00A0}%" && Num.change(-0.2) == "0\u{00A0}%", "Veränderung \(Num.change(-0.2))")
 
 // MARK: Übungen
 for f in Focus.allCases { for p in Place.allCases {
@@ -138,7 +138,7 @@ check(s.target == 8 && s.hold == 0, "Zwei ruhige Trainings")
 for t in 9...12 { s = Progression.next(bench, s, log(bench, [s.target, s.target, s.target, s.target], s)).state; check(s.target == t, "Wiederholung \(t)") }
 s = Progression.next(bench, s, log(bench, [12, 12, 12, 12], s)).state
 check(s.load == 20 && s.target == 8, "Dann mehr Gewicht: \(s)")
-var x = Progression.next(bench, s, log(bench, [8, 7, 6, 5], s)); check(x.state.load == 20 && x.state.stall == 1, "Einmal schlecht")
+var x = Progression.next(bench, s, log(bench, [8, 7, 6, 5], s)); check(x.state.load == 20 && x.state.stall == 2, "Einmal schlecht")
 x = Progression.next(bench, x.state, log(bench, [8, 7, 6, 5], x.state)); check(x.state.load == 18.75, "Zweimal schlecht: leichter")
 x = Progression.next(bench, s, log(bench, [8, 8], s, pain: true)); check(x.state.load == 17.5 && x.state.hold == 2, "Schulter: leichter \(x.state)")
 s = ExerciseState(load: 0, target: 25); x = Progression.next(push, s, log(push, [25, 25, 25, 25], s)); check(x.state.level == 1 && x.state.target == 12, "Nächste Stufe")
@@ -199,7 +199,7 @@ for id in ["bench", "row", "curl", "pushUpFeet", "dips", "pullUp", "plank"] {
 print("  Tagesform an Trainingstagen: voll \(forms[.strong] ?? 0), normal \(forms[.normal] ?? 0), locker \(forms[.easy] ?? 0). Leichte Wochen: \(lightWeeks.count). Längstes Training \(longest) Minuten")
 check(phases == Set(0..<5), "Alle Wochen im Block kommen vor")
 check((3...7).contains(lightWeeks.count), "Leichte Woche alle fünf Wochen: \(lightWeeks.count)")
-check(longest <= 65, "Kein Training über 65 Minuten: \(longest)")
+check(longest <= 60, "Kein Training über 60 Minuten: \(longest)")
 check(abs((n[.push] ?? 0) - (n[.pull] ?? 0)) <= 1, "Brust und Rücken gleich oft")
 check(sim.state("bench").load >= 21.25 && sim.state("row").load >= 13.75, "Gewicht wächst mit der Kraft")
 check((10...40).contains(Strength.overall(sim)!), "Kraft steigt plausibel: \(Strength.overall(sim)!)")
@@ -241,13 +241,13 @@ do {
     let c = AppData(startDay: mon), list = Planner.exercises(c, .push, .home)
     let base = Dosing.doses(c, list, form: .normal, phase: .init(index: 0)), third = Dosing.doses(c, list, form: .normal, phase: .init(index: 2))
     check(zip(base, list).allSatisfy { $0.0.sets == $0.1.sets && !$0.0.open }, "Woche 1 normal")
-    check(third.map(\.sets).reduce(0, +) == base.map(\.sets).reduce(0, +) + (c.state("bench").hold > 0 ? 1 : 2), "Woche 3 hat mehr Sätze")
+    check(third.map(\.sets).reduce(0, +) == base.map(\.sets).reduce(0, +) + 2, "Woche 3 hat mehr Sätze")
     var ready = c; ready.states["bench"] = ExerciseState(load: 20, target: 8)
     let full = Dosing.doses(ready, list, form: .strong, phase: .init(index: 1))
-    check(full[0].sets == list[0].sets + 2 && full[1].open && !full[4].open, "Voll: mehr Sätze und offener letzter Satz")
+    check(full[0].sets == list[0].sets + 1 && full[1].sets == list[1].sets + 1 && full[1].open && !full[4].open, "Voll: mehr Sätze und offener letzter Satz")
     check(!full[0].open && !full[2].open && !Dosing.mayOpen(Library.get("floorPress")), "Unter der Stange und bei der Schulter nie bis ans Limit")
     let soft = Dosing.doses(ready, list, form: .easy, phase: .init(index: 1))
-    check(soft[0].light && soft[0].sets == 3 && soft[0].load == 17.5, "Locker: weniger Sätze und Gewicht (\(soft[0]))")
+    check(soft[0].light && soft[0].sets == 2 && soft[0].load == 17.5, "Locker: weniger Sätze und Gewicht (\(soft[0]))")
     check(Dosing.doses(ready, list, form: .strong, phase: .init(index: 4)).allSatisfy(\.light), "In der leichten Woche bleibt es leicht")
     check(!Dosing.doses(c, list, form: .strong, phase: .init(index: 1))[0].open == (c.state("bench").hold > 0), "Gereizte Schulter bekommt nichts dazu")
     print("  \(Dosing.summary(full, list)) | \(Dosing.summary(soft, list)) | \(Dosing.summary(third, list)) | \(Dosing.summary(base, list))")
@@ -276,7 +276,7 @@ do {
     func bench(_ load: Double, _ reps: [Int], light: Bool? = nil) -> ExerciseLog { ExerciseLog(id: "bench", target: 8, sets: reps.map { SetLog(reps: $0, load: load, level: 0) }, light: light) }
     hist.sessions = [Session(day: mon, focus: .push, place: .home, minutes: 40, logs: [bench(18.75, [8, 8, 7, 6])]), Session(day: mon + 3, focus: .push, place: .home, minutes: 40, logs: [bench(16.25, [8, 8, 8], light: true)], light: true)]
     check(Strength.last(hist, "bench", before: mon + 3)!.sets.map(\.reps) == [8, 8, 7, 6] && Strength.last(hist, "bench", before: mon) == nil, "Letztes Mal")
-    check(Strength.milestone(hist, bench(20, [8, 8, 8, 8])) == "Zum ersten Mal mit 20 kg pro Seite", "Neues Gewicht")
+    check(Strength.milestone(hist, bench(20, [8, 8, 8, 8])) == "Zum ersten Mal mit 20\u{00A0}kg pro Seite", "Neues Gewicht")
     check(Strength.milestone(hist, bench(18.75, [9, 9, 9, 9])) == nil && Strength.milestone(hist, bench(20, [5, 4])) == nil, "Kein falscher Rekord")
     check(Volume.weeks(hist, until: mon + 8).map(\.sets) == [7, 0], "Sätze pro Woche")
 
@@ -402,7 +402,7 @@ do {
     // Ein Training geschafft
     one.sessions.append(Session(day: wed, focus: .push, place: .home, minutes: 40, logs: Planner.exercises(one, .push, .home).map { e in ExerciseLog(id: e.id, target: e.start, sets: (0..<e.sets).map { _ in SetLog(reps: e.start, load: e.load, level: 0) }) }))
     let two = Report.load(one, shown: wed, today: wed)
-    check(two[0].done == 19 && two[0].planned == start[0].planned, "Geschafft und geplant ergeben zusammen den Plan: \(two[0])")
+    check(two[0].done == 16 && two[0].planned == start[0].planned, "Geschafft und geplant ergeben zusammen den Plan: \(two[0])")
     check(Report.week(one, monday: wed.weekStart, today: wed).lead == "1 von 3 Trainings geschafft.", "Die erste Woche zählt ab dem Start: \(Report.week(one, monday: wed.weekStart, today: wed).lead)")
     // Vergangene Wochen zeigen nur, was war
     let old = Report.load(sim, shown: Day(2027, 3, 7), today: Day(2027, 5, 5))
@@ -451,5 +451,6 @@ do {
 }
 
 MainActor.assumeIsolated { testWorkout() }
+testPlan()
 print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
 exit(failed == 0 ? 0 : 1)

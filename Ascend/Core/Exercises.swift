@@ -14,12 +14,29 @@ enum Focus: String, Codable, CaseIterable {
 
 enum LoadKind: String, Codable { case weight, reps, hold }
 
+/// Wofür der Plan die Sätze pro Woche zählt
+enum Muscle: String, CaseIterable {
+    case chest, triceps, back, biceps, front, rear, abs
+    var label: String {
+        switch self {
+        case .chest: return "Brust"
+        case .triceps: return "Trizeps"
+        case .back: return "Rücken"
+        case .biceps: return "Bizeps"
+        case .front: return "Schulter vorn"
+        case .rear: return "Schulter hinten"
+        case .abs: return "Bauch"
+        }
+    }
+}
+
 struct Exercise: Identifiable, Hashable {
     let id: String
     let name: String
     let muscles: String
     let kind: LoadKind
-    let sets: Int
+    /// Sätze bei vier Trainings pro Woche. Beim Tauschen gilt die Zahl vom Platz im Plan.
+    var sets: Int
     /// Wiederholungen oder Sekunden: von … bis
     let lo: Int
     let hi: Int
@@ -55,7 +72,7 @@ enum Library {
         // MARK: Brust und Trizeps
         Exercise(
             id: "bench", name: "Bankdrücken", muscles: "Brust, Trizeps", kind: .weight,
-            sets: 4, lo: 8, hi: 12, start: 8, load: 18.75, step: 1.25, note: "pro Seite", rest: 120, shoulder: true,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 18.75, step: 1.25, note: "pro Seite", rest: 120, shoulder: true,
             setup: "Augen unter der Stange, Füße fest am Boden. Griff etwas breiter als die Schultern.",
             steps: [
                 "Zieh die Schulterblätter nach hinten unten und lass sie da.",
@@ -63,11 +80,11 @@ enum Library {
                 "Drück hoch, bis die Arme fast gestreckt sind.",
             ],
             mistake: "Ellbogen seitlich ganz raus. Das geht direkt auf die Schulter.",
-            tip: "Lass immer zwei Wiederholungen übrig, vor allem wenn niemand daneben steht.",
+            tip: "Wärm dich mit der leeren Stange auf. Lass immer zwei Wiederholungen übrig und drück am besten nur, wenn jemand da ist.",
             swaps: ["floorPress", "pushUp"]),
         Exercise(
             id: "floorPress", name: "Bodendrücken", muscles: "Brust, Trizeps", kind: .weight,
-            sets: 4, lo: 8, hi: 12, start: 8, load: 17.5, step: 1.25, note: "pro Seite", rest: 120,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 17.5, step: 1.25, note: "pro Seite", rest: 120,
             setup: "Leg dich auf den Boden, Knie angewinkelt, Stange über der Brust.",
             steps: [
                 "Senk die Stange, bis die Oberarme den Boden berühren.",
@@ -91,7 +108,7 @@ enum Library {
             swaps: ["pushUp"]),
         Exercise(
             id: "pushUp", name: "Liegestütze", muscles: "Brust, Trizeps", kind: .reps,
-            sets: 4, lo: 12, hi: 25, start: 15, rest: 90, levels: slower,
+            sets: 3, lo: 12, hi: 25, start: 15, rest: 90, levels: slower,
             setup: "Hände etwas breiter als die Schultern, Körper gerade.",
             steps: [
                 "Spann Bauch und Po an.",
@@ -113,7 +130,7 @@ enum Library {
             swaps: ["dips", "triceps"]),
         Exercise(
             id: "dips", name: "Dips", muscles: "Untere Brust, Trizeps", kind: .reps,
-            sets: 3, lo: 6, hi: 12, start: 8, rest: 105, shoulder: true, levels: slower,
+            sets: 2, lo: 6, hi: 12, start: 8, rest: 105, shoulder: true, levels: slower,
             setup: "Stütz dich auf die Holme, Arme gestreckt, Schultern weg von den Ohren.",
             steps: [
                 "Lehn den Oberkörper leicht nach vorne.",
@@ -149,7 +166,7 @@ enum Library {
             swaps: ["rowDB"]),
         Exercise(
             id: "row", name: "Langhantelrudern", muscles: "Oberer Rücken, hintere Schulter", kind: .weight,
-            sets: 4, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "pro Seite", rest: 105,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "pro Seite", rest: 105,
             setup: "Knie leicht gebeugt, Oberkörper nach vorne geneigt, Rücken gerade.",
             steps: [
                 "Zieh die Stange zum Bauchnabel, nicht zur Brust.",
@@ -161,7 +178,7 @@ enum Library {
             swaps: ["rowDB"]),
         Exercise(
             id: "rowDB", name: "Rudern mit einem Arm", muscles: "Breiter Rücken, Bizeps", kind: .reps,
-            sets: 3, lo: 10, hi: 20, start: 10, note: "10 kg, je Arm", rest: 75,
+            sets: 3, lo: 10, hi: 20, start: 10, note: "10\u{00A0}kg, je Arm", rest: 90,
             levels: slowerTop,
             setup: "Eine Hand auf einem Stuhl abstützen, Rücken gerade wie ein Tisch.",
             steps: [
@@ -173,18 +190,18 @@ enum Library {
             swaps: ["pullUp"]),
         Exercise(
             id: "curl", name: "Bizeps-Curls", muscles: "Bizeps", kind: .weight,
-            sets: 3, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "plus Stange", rest: 75,
+            sets: 2, lo: 8, hi: 12, start: 8, load: 12.5, step: 2.5, note: "plus Stange", rest: 75,
             setup: "Steh gerade, Ellbogen fest am Körper.",
             steps: [
                 "Beug die Arme, ohne die Ellbogen nach vorne zu schieben.",
                 "Oben kurz anspannen.",
-                "Drei Sekunden runterlassen. Da wächst der Bizeps am meisten.",
+                "Drei Sekunden runterlassen, da arbeitet der Bizeps weiter.",
             ],
             mistake: "Aus dem Rücken schwingen.",
             swaps: ["curlDB"]),
         Exercise(
             id: "curlDB", name: "Kurzhantel-Curls", muscles: "Bizeps", kind: .reps,
-            sets: 3, lo: 8, hi: 16, start: 8, note: "10 kg, je Arm", rest: 60,
+            sets: 2, lo: 8, hi: 16, start: 8, note: "10\u{00A0}kg, je Arm", rest: 75,
             levels: slowerTop,
             setup: "Steh gerade, Ellbogen fest am Körper.",
             steps: [
@@ -196,7 +213,7 @@ enum Library {
             swaps: ["hammer"]),
         Exercise(
             id: "hammer", name: "Hammer Curls", muscles: "Oberarm außen, Unterarm", kind: .reps,
-            sets: 3, lo: 8, hi: 14, start: 10, note: "Kurzhanteln, je Arm", rest: 60,
+            sets: 2, lo: 8, hi: 14, start: 10, note: "Kurzhanteln, je Arm", rest: 75,
             levels: slowerTop,
             setup: "Handflächen zeigen zueinander, wie beim Hämmern.",
             steps: [
@@ -222,7 +239,7 @@ enum Library {
             swaps: ["plank", "flutter"]),
         Exercise(
             id: "flutter", name: "Butterfly Kicks", muscles: "Unterer Bauch", kind: .hold,
-            sets: 3, lo: 30, hi: 60, start: 30, step: 5, rest: 45, abs: true, levels: ["normal", "Schultern angehoben"],
+            sets: 2, lo: 30, hi: 60, start: 30, step: 5, rest: 60, abs: true, levels: ["normal", "Schultern angehoben"],
             setup: "Leg dich auf den Rücken, Hände unter den Po.",
             steps: [
                 "Drück den unteren Rücken in den Boden.",
@@ -233,7 +250,7 @@ enum Library {
             swaps: ["dragon", "plank"]),
         Exercise(
             id: "plank", name: "Plank", muscles: "Bauch, unterer Rücken", kind: .hold,
-            sets: 3, lo: 40, hi: 90, start: 45, step: 5, rest: 45, abs: true, levels: ["normal", "ein Bein angehoben", "mit Rucksack"],
+            sets: 3, lo: 40, hi: 90, start: 45, step: 5, rest: 60, abs: true, levels: ["normal", "ein Bein angehoben", "mit Rucksack"],
             setup: "Ellbogen unter den Schultern, Körper gerade.",
             steps: [
                 "Spann Bauch und Po an.",
@@ -248,7 +265,19 @@ enum Library {
 
     static func get(_ id: String) -> Exercise { byID[id] ?? all[0] }
 
-    /// Welche Übungen an welchem Ort zum Tag gehören
+    /// Hauptmuskel und Helfer. Ein Satz zählt für den Hauptmuskel ganz und für die Helfer halb, so wie in der größten Auswertung (Pelland 2025).
+    static let work: [String: (main: Muscle, help: [Muscle])] = [
+        "bench": (.chest, [.triceps, .front]), "floorPress": (.chest, [.triceps, .front]), "pushUp": (.chest, [.triceps, .front]),
+        "pushUpFeet": (.chest, [.triceps, .front]), "dips": (.chest, [.triceps, .front]), "pushUpClose": (.triceps, [.chest, .front]), "triceps": (.triceps, []),
+        "pullUp": (.back, [.biceps]), "row": (.back, [.biceps, .rear]), "rowDB": (.back, [.biceps, .rear]),
+        "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, []),
+        "dragon": (.abs, []), "flutter": (.abs, []), "plank": (.abs, []),
+    ]
+
+    /// Was dafür einspringt, wenn die Schulter wiederholt zwickt
+    static func gentle(_ id: String) -> String? { get(id).shoulder ? get(id).swaps.first { !get($0).shoulder } : nil }
+
+    /// Welche Übungen an welchem Ort zum Tag gehören. Bei vier Trainings pro Woche bekommt damit jeder Muskel 12 bis 20 Sätze.
     static func base(_ focus: Focus, _ place: Place) -> [String] {
         switch (focus, place) {
         case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter"]
