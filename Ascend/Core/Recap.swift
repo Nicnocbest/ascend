@@ -204,6 +204,14 @@ struct Asterism: Equatable {
 
     static let height = 1.2
 
+    struct Speck: Equatable { var x: Double; var y: Double; var size: Double; var light: Double }
+
+    /// Ganz feiner Staub dahinter, damit auch drei Sterne in einem Himmel stehen
+    static func dust(_ month: Month) -> [Speck] {
+        var d = Dice(month.index &* 977 &+ 5)
+        return (0..<70).map { _ in Speck(x: d.next(), y: d.next() * height, size: 0.5 + 0.35 * d.next(), light: 0.08 + 0.16 * d.next()) }
+    }
+
     /// In der Reihenfolge der Tage
     var stars: [Star]
     /// In der Reihenfolge, in der sie sich ziehen: jede setzt an einer früheren an
