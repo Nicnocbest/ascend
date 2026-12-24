@@ -225,12 +225,21 @@ struct BustView: View {
             .animation(.easeInOut(duration: look == .good ? 1.1 : 0.45), value: look)
             BustModel(stage: stage)
                 .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .clear, location: 0.99)], startPoint: .top, endPoint: .bottom) }
-            if let limit { TiltScale(angle: stage.needle.angle, limit: limit, look: look) }
+            if let limit { Scale(needle: stage.needle, limit: limit, look: look) }
         }
         .onChange(of: look, initial: true) { stage.light(look) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+/// Eigene Ansicht, damit bei jeder Messung nur das Maßband neu gezeichnet wird
+private struct Scale: View {
+    let needle: BustStage.Needle
+    var limit: Double
+    var look: BustStage.Look
+
+    var body: some View { TiltScale(angle: needle.angle, limit: limit, look: look) }
 }
 
 /// Maßband im Bogen um den Kopf: links bist du gerade, hinter dem langen Strich krumm

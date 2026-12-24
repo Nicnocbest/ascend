@@ -36,16 +36,19 @@ struct PostureFitView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(.success, trigger: step) { _, n in n == .done }
         .onAppear {
+            // Du schaust dabei nicht aufs iPhone, sperren darf es sich trotzdem nicht
+            UIApplication.shared.isIdleTimerDisabled = true
             service.onPose = { stage.pose($0, $1, $2) }
             service.beginFit()
         }
         .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
             job?.cancel()
             service.endFit()
         }
         .task {
             while !Task.isCancelled {
-                feels = service.feels
+                feels = service.feels()
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }

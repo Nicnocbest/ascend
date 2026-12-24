@@ -41,12 +41,14 @@ final class PostureService {
     @ObservationIgnored private var beats = 0
     @ObservationIgnored private var heard = Date.distantPast
     @ObservationIgnored private var since = Date()
-    /// Seit der letzten Sekunde gemessen
+    /// Seit dem letzten `settle` gemessen
     @ObservationIgnored private var drops = PostureDay()
     /// Wie `streak`, aber bei jeder Messung. Angezeigt wird nur einmal pro Sekunde.
     @ObservationIgnored private var run = 0.0
     /// Zu diesem Tag gehört, was noch nicht gespeichert ist
     @ObservationIgnored private var day = Day.today
+    /// Ascend ist nicht zu sehen. Dann wird weiter gemessen und gewarnt, aber nichts gezeichnet, das spart Akku.
+    @ObservationIgnored private var hidden = UIApplication.shared.applicationState == .background
     @ObservationIgnored private var lastYaw: Double?
     @ObservationIgnored private var gaze = 0.0
     // Einmessen
@@ -61,14 +63,42 @@ final class PostureService {
     var active: Bool { phase != .off }
     /// Ab so viel Grad wird gewarnt
     var limit: Double { (store.data.fit ?? PostureFit()).limit(rules.strict) }
+    /// Welches Licht auf der Figur liegt
+    var look: BustStage.Look {
+        guard phase == .on, !held else { return .idle }
+        return state == .good ? .good : state == .bent ? .bent : .warned
+    }
 
     private init() {
         sensor = Demo.head ?? AirPods()
         sensor.onSample = { [weak self] in self?.take($0) }
-        // Im Hintergrund kann iOS die App jederzeit beenden, deshalb nicht erst auf die nächste Minute warten
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { PostureService.shared.keep() }
+        let c = NotificationCenter.default
+        c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.hide() } }
+        c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.back() } }
+        c.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.hide() } }
+    }
+
+    /// Ab hier kann iOS die App jederzeit beenden, deshalb gleich speichern
+    private func hide() {
+        hidden = true
+        settle()
+        keep()
+        if active {
+            // Die Kamera kann die Spur angehalten haben. Ohne sie würde iOS Ascend jetzt schlafen legen.
+            tone.start()
+        } else if fitting {
+            // Weggegangen, statt sich einzumessen. Dann soll nichts weiterlaufen.
+            sensor.stop()
+            tone.stop()
         }
+    }
+
+    private func back() {
+        hidden = false
+        if fitting, !denied, !active { tone.start(); sensor.start() }
+        guard phase == .on, !held else { return }
+        settle()
+        show()
     }
 
     /// Gespeichertes und das, was gerade dazukommt
@@ -83,6 +113,7 @@ final class PostureService {
     func start() {
         denied = sensor.denied
         guard !denied else { return }
+        keep()
         load()
         watch.reset()
         (state, streak, angle, left, run) = (.good, 0, 0, 0, 0)
@@ -173,15 +204,22 @@ final class PostureService {
             }
         case .on:
             guard !held else { break }
-            settle()
+            if !hidden { settle() }
             if Date().timeIntervalSince(heard) > 2.5 {
+                settle()
                 phase = .waiting
                 since = Date()
                 watch.reset()
                 rest()
             }
         }
-        if beats % 60 == 0 { keep() }
+        let midnight = day != Day.today
+        if midnight || beats % 120 == 0 {
+            settle()
+            keep()
+        }
+        // Der neue Tag fängt auch bei der längsten Strecke von vorn an
+        if midnight { (run, streak) = (0, 0) }
     }
 
     // MARK: Messen
@@ -205,12 +243,18 @@ final class PostureService {
         guard phase == .on else { return }
         let r = watch.add(s.t, a.front)
         if watch.state == .good { drops.good += r.seconds; run += r.seconds } else { drops.bent += r.seconds }
-        if state != watch.state { state = watch.state }
-        let d = Int(watch.angle.rounded()), n = Int(watch.left.rounded(.up))
-        if d != angle { angle = d }
-        if n != left { left = n }
         if let e = r.event { tell(e) }
+        guard !hidden else { return }
+        show()
         onPose?(watch.angle, a.side, gaze)
+    }
+
+    /// Nur setzen, was sich geändert hat, sonst zeichnet die Seite bei jeder Messung neu
+    private func show() {
+        let a = Int(watch.angle.rounded()), n = Int(watch.left.rounded(.up))
+        if state != watch.state { state = watch.state }
+        if a != angle { angle = a }
+        if n != left { left = n }
     }
 
     private func tell(_ e: PostureGuard.Event) {
@@ -224,31 +268,30 @@ final class PostureService {
             }
             if r.sound { tone.warn() }
             if r.buzz { tone.buzz() }
-            if r.notice, UIApplication.shared.applicationState == .background { Notifier.slouch() }
+            if r.notice, hidden { Notifier.slouch() }
         case .back:
             if r.praise { tone.good() }
             Notifier.unslouch()
         }
     }
 
-    /// Was seit der letzten Sekunde dazukam. Um Mitternacht fängt ein neuer Tag an.
+    /// Was seit dem letzten Mal dazukam
     private func settle() {
         guard drops.total > 0 else { return }
-        if day != Day.today { keep() }
         streak = run
         drops.best = run
         fresh.add(drops)
         drops = PostureDay()
     }
 
-    /// Einmal pro Minute und bei jedem Halt speichern
+    /// Alle zwei Minuten und bei jedem Halt speichern
     private func keep() {
         if fresh != PostureDay() {
             guard store.loaded else { return }
             let mine = fresh, when = Demo.today ?? day
             fresh = PostureDay()
             store.update { Posture.add(mine, on: when, to: &$0) }
-            if UIApplication.shared.applicationState == .background { store.save() }
+            if hidden { store.save() }
         }
         day = Day.today
     }
@@ -277,8 +320,11 @@ final class PostureService {
         }
     }
 
-    /// Kommen gerade Werte an?
-    var feels: Bool { Date().timeIntervalSince(heard) < 1.5 }
+    /// Kommen gerade Werte an? Vielleicht hast du die Frage nach der Bewegung auch gerade abgelehnt.
+    func feels() -> Bool {
+        if denied != sensor.denied { denied = sensor.denied }
+        return Date().timeIntervalSince(heard) < 1.5
+    }
 
     func collect() { bag = [] }
 

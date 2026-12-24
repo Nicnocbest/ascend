@@ -231,7 +231,7 @@ enum Posture {
         case .sore: return "Beim Rudern kommt etwas dazu, sobald deine Schulter ruhig ist."
         case nil:
             let k = min(n, Block.busy(d) ? 1 : 2)
-            return "Deshalb kommt am Rückentag \(k == 1 ? "ein Satz" : "bis zu zwei Sätze") Rudern dazu, außer in leichten Trainings."
+            return "Deshalb \(k == 1 ? "kommt am Rückentag ein Satz" : "kommen am Rückentag bis zu zwei Sätze") Rudern dazu, außer in leichten Trainings."
         }
     }
 

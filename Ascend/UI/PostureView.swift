@@ -102,20 +102,14 @@ struct PostureView: View {
     private var fitted: Bool { store.data.fit != nil }
     private var now: PostureDay { service.today(store.data, store.today) }
 
-    private var look: BustStage.Look {
-        guard service.phase == .on, !service.held else { return .idle }
-        return service.state == .good ? .good : service.state == .bent ? .bent : .warned
-    }
-
     var body: some View {
         stack
-            .sensoryFeedback(.warning, trigger: look) { (_: BustStage.Look, n: BustStage.Look) in n == .warned }
-            .sensoryFeedback(.success, trigger: look) { (o: BustStage.Look, n: BustStage.Look) in o == .warned && n == .good }
             .confirmationDialog("Wie lange Pause?", isPresented: $pausing, titleVisibility: .visible) { breaks }
             .fullScreenCover(isPresented: $fitting, onDismiss: link) { if let stage { PostureFitView(stage: stage) } }
             .fullScreenCover(isPresented: $drilling) { DrillView() }
             .onAppear(perform: open)
-            .onDisappear { service.onPose = nil }
+            // Beim Einmessen bewegt sich dieselbe Figur weiter
+            .onDisappear { if !fitting { service.onPose = nil } }
     }
 
     private var stack: some View {
@@ -153,7 +147,7 @@ struct PostureView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 figure
-                status.frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+                PostureNow(fitted: fitted).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
                 controls.padding(.top, 12)
                 if fitted || now.total > 0 {
                     day.padding(.top, 40)
@@ -172,75 +166,22 @@ struct PostureView: View {
         .background(.black)
     }
 
-    /// Die Figur macht nach, was die AirPods messen
-    private func link() { service.onPose = { [stage] in stage?.pose($0, $1, $2, $0 == 0 && $1 == 0 && $2 == 0 ? 0.7 : 0.09) } }
+    /// Die Figur macht nach, was die AirPods messen. Nach dem Einmessen kommt auch das Licht von hier zurück.
+    private func link() {
+        service.onPose = { [stage] in stage?.pose($0, $1, $2, $0 == 0 && $1 == 0 && $2 == 0 ? 0.7 : 0.09) }
+        stage?.light(service.look)
+    }
 
     // MARK: Live
 
     private var figure: some View {
         ZStack {
             Color.clear
-            if let stage { BustView(stage: stage, look: look, limit: fitted ? service.limit : nil).transition(.opacity) }
+            if let stage { PostureBust(stage: stage, fitted: fitted).transition(.opacity) }
         }
         .frame(height: 330)
         .padding(.horizontal, -24)
         .animation(.easeOut(duration: 0.4), value: stage == nil)
-    }
-
-    @ViewBuilder private var status: some View {
-        if service.denied {
-            words("Bewegung ist nicht erlaubt", "Schalte in den iPhone-Einstellungen unter Ascend „Bewegung & Fitness“ ein, dann kann Ascend die AirPods lesen.")
-        } else if service.active, service.held {
-            words("Pause", "Solange du trainierst, wird nicht gemessen. Danach geht es von allein weiter.")
-        } else {
-            switch service.phase {
-            case .off:
-                if fitted {
-                    words("Bereit", "Steck die AirPods ein und setz dich hin. Du kannst das iPhone danach sperren.")
-                } else {
-                    words("Wie gerade sitzt du?", "Deine AirPods merken, wenn dein Kopf nach vorn kippt, und warnen dich im Ohr. Miss dich einmal ein, das dauert 20 Sekunden.")
-                }
-            case .waiting: words("Wartet auf die AirPods", "Steck beide ein. Sie müssen mit diesem iPhone verbunden sein.")
-            case let .paused(until):
-                VStack(alignment: .leading, spacing: 4) {
-                    head("Pause")
-                    HStack(spacing: 0) {
-                        Text("Weiter in ")
-                        Text(timerInterval: Date.now...max(.now, until), countsDown: true).monospacedDigit()
-                    }
-                    .foregroundStyle(Ink.soft)
-                }
-            case .on:
-                switch service.state {
-                case .good: words("Gerade", "\(service.angle)° nach vorn\(service.streak < 60 ? "" : ", seit \(Posture.time(service.streak))")")
-                case .bent: words("Krumm", "\(service.angle)° nach vorn, Warnung in \(service.left) Sekunden")
-                case .warned: alarm
-                }
-            }
-        }
-    }
-
-    private func head(_ t: String) -> some View { Text(t).font(.title.weight(.bold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
-
-    private func words(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            head(title)
-            Text(text).foregroundStyle(Ink.soft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// Eine Warnung ist weiß
-    private var alarm: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Kopf hoch").font(.title.weight(.bold))
-            Text("\(service.angle)° nach vorn. Schultern zurück, Blick geradeaus.").monospacedDigit().fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.black)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 13)
-        .background(.white, in: .rect(cornerRadius: 26))
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var controls: some View {
@@ -357,6 +298,79 @@ struct PostureView: View {
             mark()
         }
         .frame(minHeight: 72)
+    }
+}
+
+private struct PostureBust: View {
+    let stage: BustStage
+    var fitted: Bool
+    private let service = PostureService.shared
+
+    var body: some View { BustView(stage: stage, look: service.look, limit: fitted ? service.limit : nil) }
+}
+
+/// Was gerade gemessen wird. Eigene Ansicht, damit sich bei jeder Kopfbewegung nur diese Zeilen ändern und nicht die ganze Seite.
+private struct PostureNow: View {
+    var fitted: Bool
+    private let service = PostureService.shared
+
+    var body: some View {
+        if service.denied {
+            words("Bewegung ist nicht erlaubt", "Schalte in den iPhone-Einstellungen unter Ascend „Bewegung & Fitness“ ein, dann kann Ascend die AirPods lesen.")
+        } else if service.active, service.held {
+            words("Pause", "Solange du trainierst, wird nicht gemessen. Danach geht es von allein weiter.")
+        } else {
+            switch service.phase {
+            case .off:
+                if fitted {
+                    words("Bereit", "Steck die AirPods ein und setz dich hin. Du kannst das iPhone danach sperren.")
+                } else {
+                    words("Wie gerade sitzt du?", "Deine AirPods merken, wenn dein Kopf nach vorn kippt, und warnen dich im Ohr. Miss dich einmal ein, das dauert 20 Sekunden.")
+                }
+            case .waiting: words("Wartet auf die AirPods", "Steck beide ein. Sie müssen mit diesem iPhone verbunden sein.")
+            case let .paused(until): rest(until)
+            case .on:
+                switch service.state {
+                case .good: words("Gerade", "\(max(0, service.angle))° nach vorn\(service.streak < 60 ? "" : ", seit \(Posture.time(service.streak))")")
+                case .bent: words("Krumm", "\(service.angle)° nach vorn, Warnung in \(service.left) \(service.left == 1 ? "Sekunde" : "Sekunden")")
+                case .warned: alarm
+                }
+            }
+        }
+    }
+
+    private func head(_ t: String) -> some View { Text(t).font(.title.weight(.bold)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
+
+    private func words(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            head(title)
+            Text(text).foregroundStyle(Ink.soft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func rest(_ until: Date) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            head("Pause")
+            HStack(spacing: 0) {
+                Text("Weiter in ")
+                Text(timerInterval: Date.now...max(.now, until), countsDown: true).monospacedDigit()
+            }
+            .foregroundStyle(Ink.soft)
+        }
+    }
+
+    /// Eine Warnung ist weiß
+    private var alarm: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Kopf hoch").font(.title.weight(.bold))
+            Text("\(service.angle)° nach vorn. Schultern zurück, Blick geradeaus.").monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
+        .background(.white, in: .rect(cornerRadius: 26))
+        .accessibilityElement(children: .combine)
     }
 }
 

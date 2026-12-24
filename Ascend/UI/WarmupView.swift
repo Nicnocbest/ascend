@@ -47,9 +47,12 @@ struct WarmupView: View {
                     .sensoryFeedback(.impact(weight: .light), trigger: Int(clock.left(now).rounded(.up))) { _, n in timed && (1...3).contains(n) }
             }
             Button("Weiter") { forward() }.buttonStyle(SolidButton())
-            Button(index == 0 ? skip ?? "" : "Überspringen") { done(2 * index >= steps.count) }
-                .opacity(skip == nil ? 0 : 1).disabled(skip == nil).accessibilityHidden(skip == nil)
-                .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, 4)
+            if let skip {
+                Button(index == 0 ? skip : "Überspringen") { done(2 * index >= steps.count) }
+                    .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, 4)
+            } else {
+                Color.clear.frame(height: 16)
+            }
         }
         .padding(.horizontal, 24)
         .sensoryFeedback(.success, trigger: beat)
