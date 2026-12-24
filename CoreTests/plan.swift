@@ -310,7 +310,7 @@ private func planNights() {
     }
     // Krank geht vor, auch wenn das letzte Training schon locker war
     var ill = AppData(startDay: monday)
-    for i in 0..<50 { ill.health[(monday - i + 1).iso] = HealthDay(sleep: 7.6, restingHR: i == 0 ? 66 : 58 + Double(i % 3 - 1)) }
+    for i in 0..<50 { ill.health[(monday - i + 1).iso] = HealthDay(sleep: 7.6, restingHR: i == 0 ? 70 : 58 + Double(i % 3 - 1)) }
     ill.sessions = [session(monday - 1, .push, light: true)]
     check(Readiness.of(ill, on: monday + 1).form == .easy && Readiness.of(ill, on: monday + 1).sick, "Kranker Puls bleibt locker")
 }

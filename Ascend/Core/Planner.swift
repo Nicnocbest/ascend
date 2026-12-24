@@ -6,6 +6,8 @@ struct DayPlan: Equatable, Identifiable {
     var focus: Focus?
     var place: Place
     var done: Bool
+    /// Krank gemeldet, deshalb Pause
+    var ill = false
     var id: Int { day.index }
 }
 
@@ -29,14 +31,14 @@ enum Planner {
         var next = nextFocus(data, before: min(first, today))
         return (0..<count).map { i in
             let day = first + i
-            let kind = data.week[day.weekday]
+            let ill = Sick.on(data, day, today: today), kind = ill ? .rest : data.week[day.weekday]
             let place = data.place(on: day)
             if let s = data.session(on: day) {
                 next = s.focus.other
                 return DayPlan(day: day, kind: kind, focus: s.focus, place: s.place, done: true)
             }
-            if day < today { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
-            guard kind.trains else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
+            // Vergangene, freie und kranke Tage
+            guard day >= today, kind.trains else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false, ill: ill) }
             let f = next
             next = f.other
             return DayPlan(day: day, kind: kind, focus: f, place: place, done: false)
@@ -314,8 +316,10 @@ enum Ascent {
         }
     }
 
-    static func planned(_ data: AppData, _ day: Day) -> Int {
-        2 + (data.week[day.weekday].trains ? 1 : 0) + (cares(data, day) ? 1 : 0)
+    /// So viele Haken gehören zu diesem Tag. Bist du krank, wird nichts erwartet.
+    static func planned(_ data: AppData, _ day: Day, today: Day? = nil) -> Int {
+        if Sick.on(data, day, today: today ?? day) { return 0 }
+        return 2 + (data.week[day.weekday].trains ? 1 : 0) + (cares(data, day) ? 1 : 0)
     }
 
     /// Gehört die Pflege an diesem Tag schon dazu?
@@ -345,7 +349,7 @@ enum Ascent {
         let first = data.startDay, last = max(first + 1, data.goalDay)
         let span = last - first
         var total = 0
-        for i in 0..<span { total += planned(data, first + i) }
+        for i in 0..<span { total += planned(data, first + i, today: today) }
         let goal = Double(max(1, total))
         var sum = 0, should = 0
         var line: [(x: Double, y: Double)] = [(0, 0)]
@@ -353,7 +357,7 @@ enum Ascent {
         for i in 0...(end - first) {
             let d = first + i
             sum += ticks(data, d)
-            if d < today { should += planned(data, d) }
+            if d < today { should += planned(data, d, today: today) }
             line.append((min(1, Double(i + 1) / Double(span)), min(1, Double(sum) / goal)))
         }
         let before = sum - (end == today ? ticks(data, today) : 0)

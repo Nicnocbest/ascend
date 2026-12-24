@@ -110,6 +110,8 @@ enum Demo {
             n.rem = h * 0.22
             d.health[today.iso] = n
         }
+        // So viele Tage schon krank gemeldet
+        if let n = value("-ill").flatMap(Int.init) { Sick.start(&d, from: today - n) }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
             let t = Double(k)
             d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),

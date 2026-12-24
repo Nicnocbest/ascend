@@ -154,6 +154,26 @@ final class FlowTests: XCTestCase {
         shot("weg")
     }
 
+    /// „Werde ich krank?“ aufmachen, krank melden, im Plan ist Pause, wieder fit
+    func testSick() {
+        launch(["-demo", "-tab", "0", "-today", "2026-12-23"])
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Werde ich krank?'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 8), "Die Zeile steht immer auf Home")
+        row.tap()
+        XCTAssert(app.staticTexts["Deine letzten 14 Nächte"].waitForExistence(timeout: 5), "Die Seite dahinter geht auf")
+        shot("krank-seite")
+        app.swipeUp()
+        tap("Ich bin krank")
+        XCTAssert(app.buttons["Ich bin wieder fit"].firstMatch.waitForExistence(timeout: 4), "Krank gemeldet")
+        tap("Fertig")
+        app.tabBars.buttons["Training"].tap()
+        XCTAssert(app.staticTexts["Ruh dich aus"].firstMatch.waitForExistence(timeout: 5), "Im Plan ist Pause")
+        XCTAssertFalse(app.buttons["Training starten"].exists, "Kein Training, solange du krank bist")
+        shot("krank-plan")
+        app.buttons["Ich bin wieder fit"].firstMatch.tap()
+        XCTAssert(app.buttons["Training starten"].waitForExistence(timeout: 5), "Am selben Tag zurückgenommen: alles wie vorher")
+    }
+
     /// Mitteilungen erlauben, falls iOS danach fragt
     private func allow() {
         let s = XCUIApplication(bundleIdentifier: "com.apple.springboard")

@@ -74,6 +74,7 @@ struct TrainingView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 15).fill(now ? Color.white : .clear)
                 if d.done { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(now ? .black : Ink.gain) }
+                else if d.ill { Image(systemName: "bed.double").font(.system(size: 15)).foregroundStyle(now ? .black : Ink.soft) }
                 else {
                     switch d.kind {
                     case .training, .both: Image(systemName: "dumbbell").font(.system(size: 17)).foregroundStyle(ink)
@@ -87,7 +88,7 @@ struct TrainingView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(d.day.longName), \(d.focus?.title ?? d.kind.label)\(d.kind == .both ? ", auch Fußball" : "")\(d.place == .dad ? ", bei Papa" : "")\(d.done ? ", geschafft" : "")")
+        .accessibilityLabel("\(d.day.longName), \(d.focus?.title ?? (d.ill ? "ausruhen" : d.kind.label))\(d.kind == .both ? ", auch Fußball" : "")\(d.place == .dad ? ", bei Papa" : "")\(d.done ? ", geschafft" : "")")
         .accessibilityHint("Tag ändern")
     }
 
@@ -224,12 +225,14 @@ struct TrainingView: View {
 
     private var off: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(plan.kind == .football ? "Heute ist Fußball" : "Heute ist Pause").font(.title2.weight(.semibold))
-            Text(plan.kind == .football
+            Text(plan.ill ? "Ruh dich aus" : plan.kind == .football ? "Heute ist Fußball" : "Heute ist Pause").font(.title2.weight(.semibold))
+            Text(plan.ill ? "Verpasst hast du nichts. Danach geht es mit \(Planner.nextFocus(store.data, before: store.today + 1).title) weiter, die ersten Tage locker."
+                 : plan.kind == .football
                  ? "Das deckt deine Beine ab. Morgen geht es mit \(Planner.nextFocus(store.data, before: store.today + 1).title) weiter, wenn Training dran ist."
                  : "Muskeln wachsen in der Pause, nicht beim Training. Iss genug Eiweiß und schlaf lang.")
                 .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Button("Trotzdem trainieren") { withAnimation { extra = store.today } }.buttonStyle(SolidButton(quiet: true)).padding(.top, 16)
+            Button(plan.ill ? "Ich bin wieder fit" : "Trotzdem trainieren") { withAnimation { if plan.ill { store.fit() } else { extra = store.today } } }
+                .buttonStyle(SolidButton(quiet: true)).padding(.top, 16)
         }
     }
 

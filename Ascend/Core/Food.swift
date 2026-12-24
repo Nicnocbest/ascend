@@ -454,7 +454,7 @@ enum FoodPlan {
 
     /// Die Mahlzeit, die am besten nach dem Training passt, möglichst in den nächsten zwei Stunden
     static func after(_ data: AppData, on day: Day) -> Meal? {
-        guard data.week[day.weekday].trains || data.session(on: day) != nil else { return nil }
+        guard data.week[day.weekday].trains && !Sick.on(data, day, today: day) || data.session(on: day) != nil else { return nil }
         guard let end = ended(data, on: day) else { return .dinner }
         let next = Meal.allCases.first { end + 0.5 < $0.until } ?? .snack
         // Ist es bis dahin noch lange hin, isst du etwas zwischendurch
@@ -470,7 +470,7 @@ enum FoodPlan {
 
     /// Hinweis für Fußballtage
     static func hint(_ data: AppData, on day: Day) -> String? {
-        guard data.week[day.weekday].plays else { return nil }
+        guard data.week[day.weekday].plays, !Sick.on(data, day, today: day) else { return nil }
         let what = data.avoid?.contains(.gluten) == true ? "Reis, Kartoffeln oder Obst" : "Nudeln, Brot oder Obst"
         return "Heute ist Fußball. Iss zwei bis drei Stunden vorher etwas mit Kohlenhydraten, zum Beispiel \(what)."
     }

@@ -3,7 +3,6 @@ import SwiftUI
 struct ReportView: View {
     @Environment(AppStore.self) private var store
     @State private var back = 0
-    @State private var fitbit = false
 
     private var monday: Day { store.today.weekStart - 7 * back }
     /// Letzter gezeigter Tag: heute oder der Sonntag einer vergangenen Woche
@@ -19,13 +18,16 @@ struct ReportView: View {
                 pager
                 Text(r.lead).font(.title2.weight(.semibold)).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
                 HabitGrid(monday: monday).padding(.top, 22)
-                if back == 0, health.level == .alert || health.level == .watch { early(health).padding(.top, 30) }
+                if back == 0, health.level == .alert { early(health).padding(.top, 30) }
                 if back == 0 { RecapCard().padding(.top, 30) }
                 sets
                 changed(r.changed)
                 sleep(r.sleep)
                 pulse(r.pulse)
-                if back == 0, health.level == .learning { early(health).padding(.top, 42) }
+                // Steht oben schon die weiße Karte oder bist du krank gemeldet, braucht es die Zeile nicht
+                if back == 0, health.level != .alert, !store.form.sick {
+                    WarnRow().padding(.vertical, 6).overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }.padding(.top, 34)
+                }
                 if back == 0 { ahead(r).padding(.top, 42) }
             }
             .padding(.horizontal, 24)
@@ -36,9 +38,6 @@ struct ReportView: View {
         .modifier(DemoScroll())
         .modifier(TopEdge())
         .background(.black)
-        .sheet(isPresented: $fitbit) {
-            NavigationStack { FitbitView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { fitbit = false } } } }
-        }
     }
 
     // MARK: Woche wählen
@@ -81,28 +80,24 @@ struct ReportView: View {
 
     // MARK: Krank werden?
 
+    /// Nur kurz, denn alles Weitere steht auf der Seite dahinter
     private func early(_ r: HealthBaseline.Reading) -> some View {
-        let loud = r.level == .alert
-        // Ganz am Anfang kennt die App noch gar nichts
-        let blank = r.level == .learning && r.missing >= HealthBaseline.needed
-        return VStack(alignment: .leading, spacing: 5) {
-            Text(r.title).font(.headline)
-            Text(r.detail).font(.subheadline).opacity(0.75).fixedSize(horizontal: false, vertical: true)
-            if r.level == .learning, r.missing > 0, !blank {
-                HStack(spacing: 4) {
-                    ForEach(0..<HealthBaseline.needed, id: \.self) { i in
-                        Capsule().fill(Color.white.opacity(i < HealthBaseline.needed - r.missing ? 1 : 0.2)).frame(height: 4)
-                    }
+        Button { Way.shared.open = .warn } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(r.title).font(.headline)
+                    Text(r.facts).font(.subheadline).opacity(0.75)
                 }
-                .padding(.top, 10)
-                .accessibilityHidden(true)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).opacity(0.4)
             }
-            if blank { Button("Fitbit verbinden") { fitbit = true }.buttonStyle(SolidButton(quiet: true)).padding(.top, 14) }
+            .foregroundStyle(.black)
+            .padding(20)
+            .background(.white, in: .rect(cornerRadius: 26))
         }
-        .foregroundStyle(loud ? Color.black : .white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(loud ? Color.white : Ink.fill, in: .rect(cornerRadius: 26))
+        .buttonStyle(RowButton())
     }
 
     // MARK: Sätze pro Woche
@@ -454,7 +449,8 @@ struct HabitGrid: View {
         let hit = days.filter(done).map(\.longName).joined(separator: ", ")
         return HStack(spacing: 0) {
             Text(name).font(.subheadline).frame(width: 78, alignment: .leading)
-            ForEach(days, id: \.index) { d in dot(done(d), rest(d), d).frame(maxWidth: .infinity) }
+            // An kranken Tagen fehlt nichts, da ist einfach Pause
+            ForEach(days, id: \.index) { d in dot(done(d), rest(d) || Sick.on(store.data, d, today: store.today), d).frame(maxWidth: .infinity) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hit.isEmpty ? "\(name): noch nicht" : "\(name): \(hit)")
