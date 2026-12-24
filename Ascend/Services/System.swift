@@ -168,7 +168,6 @@ enum Notifier {
     static func refresh(_ app: AppStore) async {
         // Sind die Daten noch nicht lesbar, würde das alle Erinnerungen löschen
         guard !Demo.isOn, app.loaded, await allowed() else { return }
-        BedtimeNotice.clear()
         schedule(app.data)
         planExpiry()
         await app.tell()
