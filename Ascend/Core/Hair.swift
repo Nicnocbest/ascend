@@ -386,9 +386,9 @@ struct HairView {
     }
 
     /// Wie viele Ebenen übereinander liegen. Jede deckt die darunter mit einem schmalen dunklen Rand ab.
-    static let floors = 10
+    static let floors = 8
     /// Stufen von dunkel bis weiß und von weiß bis Pfirsich
-    static let grays = 9, warms = 5
+    static let grays = 7, warms = 4
 
     private var floors: [[Line]]
 
@@ -400,6 +400,9 @@ struct HairView {
         for s in Hair.strands {
             let k = min(s.skin.count - 1, Int(s.full * 0.7 / Hair.step)), deep = s.skin[k].z + s.lift[k].z
             guard deep > -0.9, let first = s.out.firstIndex(where: { $0.z * 9.5 > -0.9 }), first < 6 else { continue }
+            // Enge Schlaufen am Rand sehen nach Drahtbürste aus
+            let end = min(s.skin.count - 1, Int(s.full / Hair.step)), a = s.skin[first] + s.lift[first], b = s.skin[end] + s.lift[end]
+            guard Pt(x: b.x - a.x, y: b.y - a.y).length > 0.62 * Double(end - first) * Hair.step else { continue }
             let tone = s.out.enumerated().map { i, w -> Double in
                 let shine = 0.42 + 0.62 * pow(max(0, w.dot(light)), 1.4)
                 // Am Ansatz und hinter dem Kopf dunkel, unten liegende Haare auch

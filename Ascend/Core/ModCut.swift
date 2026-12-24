@@ -106,7 +106,7 @@ struct ModCut: Equatable {
         switch n.kind {
         case .neck where due <= 7: return "Lass jetzt nur Nacken und Konturen machen, die Seiten bleiben dran."
         case .neck: return "Lass gerade nichts schneiden, auch nicht an den Seiten."
-        case .ear: return "Die Seiten stehen jetzt gern mal ab. Das geht vorbei, sobald sie über dem Ohr liegen."
+        case .ear: return "Stehen die Seiten ab, ist das normal und geht vorbei."
         case .book where due <= 3: return "Mach jetzt einen Termin für die Tage ab dem \(goal.dayMonth)."
         case .book: return "Die Seiten bleiben dran, bald ist es so weit."
         case .cut: return "Jetzt nichts mehr schneiden lassen."
