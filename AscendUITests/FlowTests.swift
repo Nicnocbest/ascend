@@ -126,7 +126,7 @@ final class FlowTests: XCTestCase {
 
     /// Morgens: Schlaf einstellen, Tagesform ansehen, lockerer machen, im Training wiederfinden
     func testMorning() {
-        launch(["-demo", "-tab", "0", "-night", "none"])
+        launch(["-demo", "-tab", "0", "-night", "none", "-today", "2026-12-23"])
         let ruler = app.otherElements["Schlaf"].firstMatch
         XCTAssert(ruler.waitForExistence(timeout: 8), "Maßband ist da")
         ruler.coordinate(withNormalizedOffset: .init(dx: 0.57, dy: 0.5)).press(forDuration: 0.1, thenDragTo: ruler.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.5)))

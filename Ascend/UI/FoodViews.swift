@@ -169,11 +169,13 @@ private struct SunPath: View {
     var selected: Meal
     var tap: (Meal) -> Void
     private let high: CGFloat = 132
+    /// So weit darf das Licht nach oben über den Bogen hinaus
+    private let air: CGFloat = 80
 
     var body: some View {
         let i = Double(meals.firstIndex(of: selected) ?? 0), n = Double(max(1, meals.count))
         ZStack(alignment: .top) {
-            SunArc(at: (i + 0.5) / n, count: meals.count).frame(height: high)
+            SunArc(at: (i + 0.5) / n, count: meals.count, air: air).frame(height: high + air).padding(.top, -air)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(meals) { m in
                     Button { tap(m) } label: {
@@ -205,6 +207,7 @@ private struct SunArc: View, Animatable {
     /// 0…1, wo die Sonne gerade steht
     var at: Double
     var count: Int
+    var air: Double
 
     var animatableData: Double {
         get { at }
@@ -213,7 +216,7 @@ private struct SunArc: View, Animatable {
 
     var body: some View {
         Canvas { c, size in
-            let w = Double(size.width), low = Double(size.height) - 14, top = 34.0
+            let w = Double(size.width), low = Double(size.height) - 14, top = air + 34
             // Eine flache Parabel, morgens und abends am Horizont
             func point(_ t: Double) -> CGPoint { CGPoint(x: t * w, y: low - (low - top) * 4 * t * (1 - t)) }
             func disc(_ p: CGPoint, _ r: Double) -> Path { Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
@@ -255,9 +258,9 @@ private struct DishView: View {
         VStack(alignment: .leading, spacing: 0) {
             if slot.after { Text("Passt nach dem Training").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.gain).padding(.bottom, 5) }
             VStack(alignment: .leading, spacing: 0) {
-                // Immer Platz für zwei Zeilen, damit beim Tauschen nichts springt
+                // Immer Platz für zwei Zeilen, damit die Knöpfe beim Tauschen nicht springen
                 Text(d.name).font(.title.weight(.bold)).lineLimit(3).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading).accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .bottomLeading).accessibilityAddTraits(.isHeader)
                 HStack(alignment: .top, spacing: 30) {
                     Figures(value: "\(d.minutes)", label: "Minuten")
                     Figures(value: "\(d.protein)\(Num.gap)g", label: "Eiweiß")

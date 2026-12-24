@@ -309,8 +309,7 @@ struct HomeView: View {
             Hairline()
             FoodRow()
             Hairline()
-            // Sonntags erst, wenn auch die Seiten drin sind. Sonst stünde das neben einem offenen Kreis.
-            if Ascent.full(store.data, today), faceDone {
+            if complete {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: "sparkle").foregroundStyle(Ink.gain)
                     Text("Alles drin. Über deinem Berg leuchtet ein neuer Stern.").fixedSize(horizontal: false, vertical: true)
@@ -318,8 +317,11 @@ struct HomeView: View {
                 .font(.subheadline).padding(.top, 16).transition(.opacity)
             }
         }
-        .animation(.snappy, value: Ascent.full(store.data, today) && faceDone)
+        .animation(.snappy, value: complete)
     }
+
+    /// Alles drin. Sonntags erst mit beiden Seiten und nach dem Training erst nach dem Waschen, sonst stünde das neben einem offenen Kreis.
+    private var complete: Bool { Ascent.full(store.data, today) && faceDone && CarePlan.due(store.data, now: Demo.now) == nil }
 
     /// "Bei Papa, zwei Sätze mehr, etwa 45 Minuten"
     private func workout(_ f: Focus, _ p: DayPlan) -> String {

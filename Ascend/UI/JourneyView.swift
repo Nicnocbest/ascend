@@ -124,6 +124,9 @@ struct JourneyView: View {
                     if c.kind != list.last?.kind { Hairline() }
                 }
             }
+            if let t = sinceSerum {
+                Text(t).font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
+            }
             if list.contains(where: { $0.sure && $0.value < 0 && $0.kind != .hair }) {
                 Text("Haut und Augen schwanken, zum Beispiel nach kurzen Nächten. Entscheidend ist die Linie über Wochen.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
@@ -133,6 +136,13 @@ struct JourneyView: View {
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Hat das Augenserum etwas gebracht? Ehrlich, auch wenn nichts zu sehen ist.
+    private var sinceSerum: String? {
+        guard let from = store.data.care?.serumFrom, let c = FaceTrend.around(from, .eyes, faces: shots) else { return nil }
+        let what = !c.sure ? "kein klarer Unterschied." : "\(c.text), \(c.value > 0 ? "heller" : "dunkler"). Das kann auch am Schlaf liegen."
+        return "Augenringe seit dem Serum am \(from.dayMonth): " + what
     }
 
     /// Werte so gedreht, dass nach oben immer besser heißt
@@ -405,7 +415,7 @@ struct WaitingView: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.14), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
-            if let have { half(have) } else { FaceGuide(wide: 0.46, middle: 0.29) }
+            if let have { half(have) } else { FaceGuide(wide: 0.42, middle: 0.25) }
             shade
             VStack(spacing: 6) {
                 Spacer(minLength: 0)
@@ -634,7 +644,11 @@ struct OutlineView: View {
                     let reach = (after.metrics.shoulders ?? 40) / 2 + 9
                     let a = at(-reach, after.height * 0.86), b = at(reach, after.height * 0.56)
                     var warm = c
-                    warm.clip(to: Path(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)))
+                    // Nach unten läuft das Licht weich aus
+                    warm.clipToLayer { l in
+                        let fade = Gradient(stops: [.init(color: .white, location: 0), .init(color: .white, location: 0.6), .init(color: .white.opacity(0), location: 1)])
+                        l.fill(Path(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)), with: .linearGradient(fade, startPoint: CGPoint(x: 0, y: a.y), endPoint: CGPoint(x: 0, y: b.y)))
+                    }
                     warm.addFilter(.shadow(color: Ink.glow, radius: 7))
                     for _ in 0..<2 { warm.fill(more, with: .color(Ink.gain)) }
                 }

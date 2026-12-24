@@ -201,6 +201,14 @@ enum FaceTrend {
         return Change(kind: kind, value: v, sure: abs(v) >= kind.noise)
     }
 
+    /// Vorher und nachher um einen Tag herum, zum Beispiel seit dem Augenserum. Zählt erst eine Woche danach und ab drei Fotos auf jeder Seite.
+    static func around(_ day: Day, _ kind: Kind, faces: [FaceEntry]) -> Change? {
+        let before = faces.filter { $0.guided && $0.day <= day && $0.metrics[keyPath: kind.key] != nil }, after = faces.filter { $0.guided && $0.day >= day + 7 && $0.metrics[keyPath: kind.key] != nil }
+        guard kind != .hair, before.count > 2, after.count > 2, let a = now(before, kind.key), let b = now(after, kind.key) else { return nil }
+        let v = max(-100, min(100, (a - b) / max(a, kind == .eyes ? 8 : 1) * 100))
+        return Change(kind: kind, value: v, sure: abs(v) >= kind.noise)
+    }
+
     /// Fortschritt zum Mod Cut nach Kalender, 0…1
     static func modCut(_ s: Settings, today: Day) -> Double {
         let span = max(1, s.modCut - s.lastCut)

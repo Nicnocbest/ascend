@@ -24,6 +24,16 @@ func testCare() {
     check(items(.workout, data { $0.items = [] }, at(12, 25, 17)) == [.wash], "Wasser geht immer")
     check(items(.morning, data { $0.items = [.wash] }, at(12, 25, 8)) == [.wash], "Keine Creme, kein Schritt")
 
+    // Was das Serum gebracht hat
+    let start = Day(2026, 12, 29)
+    func shots(_ before: Double, _ after: Double, _ days: Int) -> [FaceEntry] {
+        (-6..<days).map { i in FaceEntry(day: start + i, angle: .front, guided: true, file: "f", metrics: FaceMetrics(eyes: i <= 0 ? before : after, skin: 2)) }
+    }
+    check(FaceTrend.around(start, .eyes, faces: shots(10, 8, 7)) == nil, "In der ersten Woche noch kein Urteil")
+    check(FaceTrend.around(start, .eyes, faces: shots(10, 8, 12)).map { $0.sure && abs($0.value - 20) < 0.01 } == true, "Augenringe heller")
+    check(FaceTrend.around(start, .eyes, faces: shots(10, 9.8, 12))?.sure == false, "Kaum etwas ist kein Unterschied")
+    check(FaceTrend.around(start, .hair, faces: shots(10, 8, 12)) == nil && FaceTrend.around(start, .eyes, faces: []) == nil, "Nur Haut und Augen, nur mit Fotos")
+
     // Alle Texte: ein bis drei Sätze, keine Ausrufe, keine Striche
     var seen: [CareStep] = []
     for on in [false, true] { for first in [false, true] { for list in [[CareItem.wash, .cream, .sun], [.cream], []] {

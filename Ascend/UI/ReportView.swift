@@ -53,7 +53,7 @@ struct ReportView: View {
         .sensoryFeedback(.selection, trigger: back)
     }
 
-    /// Geht es in eine Richtung nicht weiter, ist der Pfeil weg
+    /// Geht es in eine Richtung nicht weiter, ist der Pfeil blass. In der allerersten Woche sind beide weg.
     private func arrow(_ icon: String, _ name: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40)
@@ -61,7 +61,7 @@ struct ReportView: View {
         }
         .buttonStyle(.plain)
         .disabled(!on)
-        .opacity(on ? 1 : 0)
+        .opacity(on ? 1 : monday > earliest || back > 0 ? 0.3 : 0)
         .accessibilityHidden(!on)
         .accessibilityLabel(name)
     }
