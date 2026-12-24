@@ -121,14 +121,14 @@ enum Report {
     private static func posture(_ data: AppData, _ monday: Day) -> ReportLine? {
         let w = Posture.week(data, until: monday + 6), b = Posture.week(data, until: monday - 1)
         guard w.sum.total >= 60 else { return nil }
-        var line = ReportLine(tone: .neutral, text: "Haltung", note: "Gerade in \(Posture.time(w.sum.total)), die du gemessen hast.", value: "\(w.sum.percent)\(Num.gap)%")
+        var line = ReportLine(tone: .neutral, text: "Haltung", note: "So viel der Zeit warst du gerade, gemessen in \(Posture.time(w.sum.total)).", value: "\(w.sum.percent)\(Num.gap)%")
         guard w.enough, b.enough else { return line }
         let gap = w.sum.percent - b.sum.percent
         if abs(gap) < 3 {
-            line.note = "So viel warst du gerade, wie in der Woche davor."
+            line.note = "So viel der Zeit warst du gerade, etwa wie in der Woche davor."
         } else {
             line.tone = gap > 0 ? .better : .attention
-            line.note = "So viel warst du gerade, \(gap > 0 ? "mehr" : "weniger") als in der Woche davor mit \(b.sum.percent)\(Num.gap)%."
+            line.note = "So viel der Zeit warst du gerade, \(gap > 0 ? "mehr" : "weniger") als in der Woche davor mit \(b.sum.percent)\(Num.gap)%."
         }
         return line
     }

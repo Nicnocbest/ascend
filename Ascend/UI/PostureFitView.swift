@@ -11,6 +11,8 @@ struct PostureFitView: View {
     @State private var step = Step.ready
     @State private var measuring = false
     @State private var feels = false
+    /// So lange kommt schon nichts an, in Sekunden
+    @State private var quiet = 0.0
     @State private var job: Task<Void, Never>?
     private let service = PostureService.shared
     /// Im Simulator geht es schneller
@@ -50,6 +52,7 @@ struct PostureFitView: View {
         .task {
             while !Task.isCancelled {
                 feels = service.feels()
+                quiet = feels ? 0 : quiet + 0.3
                 try? await Task.sleep(for: .milliseconds(300))
             }
         }
@@ -69,7 +72,7 @@ struct PostureFitView: View {
         switch step {
         case .ready:
             if service.denied { return "Schalte in den iPhone-Einstellungen unter Ascend „Bewegung & Fitness“ ein." }
-            return feels ? "Eine Stimme sagt dir gleich, wie du sitzen sollst. Leg das iPhone weg und schau geradeaus." : "Beide rein, und sie müssen mit diesem iPhone verbunden sein, nicht mit dem PC."
+            return feels ? "Eine Stimme sagt dir gleich, wie du sitzen sollst. Leg das iPhone weg und schau geradeaus." : "Beide rein, und sie müssen mit diesem iPhone verbunden sein, nicht mit dem PC." + (quiet > 12 ? " Es klappt mit AirPods ab der 3. Generation, AirPods Pro und AirPods Max." : "")
         case .straight: return measuring ? "Bleib so." : "Kopf hoch, Schultern zurück, Blick geradeaus."
         case .slump: return measuring ? "Bleib so." : "Sitz so, wie du sonst am Schreibtisch zusammensackst."
         case .done:
@@ -107,7 +110,9 @@ struct PostureFitView: View {
 
     private func go() {
         job?.cancel()
+        UIApplication.shared.isIdleTimerDisabled = true
         job = Task {
+            service.refit()
             service.slump = false
             guard let a = await measure(.straight, "Setz dich gerade hin und schau geradeaus.") else { return }
             service.assume(a)
@@ -117,6 +122,7 @@ struct PostureFitView: View {
             service.finishFit(a, b)
             service.tone.say("Fertig. Du kannst dich wieder aufrichten.")
             step = .done
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 

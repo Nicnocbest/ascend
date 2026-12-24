@@ -14,6 +14,8 @@ enum Demo { static let isOn = false; static var today: Day? { nil }; static var 
   var denied = false
   /// nil: Die AirPods sind draußen
   var angle: Double? = 0
+  /// Zur Schulter
+  var side = 0.0
   private(set) var running = false
   /// So viel Zeit wurde gemeldet, seit start
   var sent = 0.0, t = 0.0
@@ -23,6 +25,6 @@ enum Demo { static let isOn = false; static var today: Day? { nil }; static var 
     running = true
     clock = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in MainActor.assumeIsolated { Script.shared.beat() } }
   }
-  private func beat() { t += 0.1; guard let a = angle else { return }; sent += 0.1; let r = a * .pi / 180; onSample?(HeadSample(t: t, gravity: Vec(y: sin(r), z: -cos(r)), yaw: 0)) }
+  private func beat() { t += 0.1; guard let a = angle else { return }; sent += 0.1; let r = a * .pi / 180, s = side * .pi / 180; onSample?(HeadSample(t: t, gravity: Vec(x: sin(s), y: cos(s) * sin(r), z: -cos(s) * cos(r)), yaw: 0)) }
   func stop() { running = false; clock?.invalidate(); clock = nil }
 }

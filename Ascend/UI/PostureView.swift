@@ -3,6 +3,8 @@ import SwiftUI
 extension AppStore {
     /// So viele Sätze Rudern kommen heute in diesem Training wegen deiner Haltung dazu
     func rowed(_ list: [Exercise]) -> Int {
+        // Ein angefangenes Training behält, womit es losging
+        if let d = data.draft, d.runs(on: today) { return (d.extra ?? [:]).values.reduce(0, +) }
         let plain = Dosing.doses(data, list, form: form.form, phase: phase)
         return zip(doses(list), plain).reduce(0) { $0 + $1.0.sets - $1.1.sets }
     }
@@ -39,7 +41,8 @@ struct PostureRow: View {
         case .waiting: return "Wartet auf deine AirPods"
         case .paused: return "Kurz angehalten"
         case .on:
-            if service.state != .good { return "Gerade krumm, \(service.angle)° nach vorn" }
+            if service.flat { return "Im Liegen zählt es nicht" }
+            if service.state != .good { return "Jetzt krumm, \(service.angle)° nach vorn" }
             return x.total < 60 ? "Du sitzt gerade" : "Du sitzt gerade, heute \(percent)"
         case .off:
             if Posture.advised(x) { return "Heute viel krumm, mach drei Minuten Übungen" }
@@ -158,7 +161,7 @@ struct PostureView: View {
                 }
                 drill.padding(.top, 34)
                 more
-                Text("Die AirPods messen nur, wie weit dein Kopf nach vorn kippt, nicht deinen Rücken. Sitzt du krumm und schaust trotzdem geradeaus, merken sie das nicht. Schaust du lange nach unten aufs Handy, zählt das als krumm.")
+                Text("Die AirPods messen nur, wie weit dein Kopf nach vorn kippt, nicht deinen Rücken. Sitzt du krumm und schaust trotzdem geradeaus, merken sie das nicht. Schaust du lange nach unten aufs Handy, zählt das als krumm. Im Liegen zählt nichts.")
                     .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 18)
             }
             .padding(.horizontal, 24)
@@ -332,6 +335,7 @@ private struct PostureNow: View {
                 }
             case .waiting: words("Wartet auf die AirPods", "Steck beide ein. Sie müssen mit diesem iPhone verbunden sein.")
             case let .paused(until): rest(until)
+            case .on where service.flat: words("Im Liegen", "Dann sagt die Kopfneigung nichts über deine Haltung. Sobald du sitzt, geht es weiter.")
             case .on:
                 switch service.state {
                 case .good: words("Gerade", "\(max(0, service.angle))° nach vorn\(service.streak < 60 ? "" : ", seit \(Posture.time(service.streak))")")
@@ -481,7 +485,7 @@ struct PostureRulesView: View {
                 Hairline()
                 Button("Ton anhören") { service.tone.sample() }.buttonStyle(SolidButton(quiet: true)).padding(.top, 24)
                 Button("Neu einmessen", action: refit).buttonStyle(SolidButton(quiet: true)).padding(.top, 10)
-                Text("Die Messung läuft weiter, wenn du das iPhone sperrst oder andere Apps nutzt. Wisch Ascend dabei nur nicht aus der App-Übersicht nach oben weg.")
+                Text("Die Messung läuft weiter, wenn du das iPhone sperrst oder andere Apps nutzt. Wisch Ascend dabei nur nicht aus der App-Übersicht nach oben weg. Sitzt du gerade und die Figur nicht, miss dich neu ein.")
                     .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 20)
             }
             .tint(Ink.gain)

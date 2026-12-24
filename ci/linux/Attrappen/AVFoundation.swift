@@ -72,3 +72,8 @@ public func CVPixelBufferGetBytesPerRow(_ b: CVPixelBuffer) -> Int { 0 }
 public enum CGImageAlphaInfo: UInt32 { case noneSkipFirst = 6 }
 public struct CGBitmapInfo: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let byteOrder32Little = CGBitmapInfo(rawValue: 1) }
 public final class CGContext { public init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) {}; public func draw(_ i: CGImage, in: CGRect) {} }
+
+public final class AVAudioSessionPortDescription { public let portType: AVAudioSession.Port; public init(_ p: AVAudioSession.Port) { portType = p } }
+public final class AVAudioSessionRouteDescription { public let outputs: [AVAudioSessionPortDescription]; public init(_ o: [AVAudioSession.Port]) { outputs = o.map(AVAudioSessionPortDescription.init) } }
+extension AVAudioSession { public struct Port: Hashable, RawRepresentable, Sendable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let bluetoothA2DP = Port(rawValue: "a2dp"), bluetoothHFP = Port(rawValue: "hfp"), bluetoothLE = Port(rawValue: "le"), headphones = Port(rawValue: "phones"), usbAudio = Port(rawValue: "usb"), builtInSpeaker = Port(rawValue: "speaker") } }
+extension AVAudioSession { public var currentRoute: AVAudioSessionRouteDescription { AVAudioSessionRouteDescription([]) } }

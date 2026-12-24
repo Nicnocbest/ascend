@@ -45,6 +45,24 @@ func testPosture() {
     let hole = w.add(500, 25)
     check(hole.event == nil && hole.seconds == 0, "Aussetzer zählen nicht und warnen nicht")
 
+    // Liegen: auf dem Rücken, auf der Seite, auf dem Bauch
+    for (front, side) in [(-70.0, 0.0), (15, 80), (15, -80), (88, 0)] {
+        w.reset(); var seconds = 0.0, events = 0
+        for i in 0..<1000 { let x = w.add(Double(i) * 0.04, front, side); seconds += x.seconds; events += x.event == nil ? 0 : 1 }
+        check(w.flat && seconds == 0 && events == 0 && w.state == .good && w.angle == 0, "Im Liegen zählt nichts: \(front) \(side)")
+    }
+    for front in [-30.0, 0, 30, 60] {
+        w.reset(); var seconds = 0.0
+        for i in 0..<100 { seconds += w.add(Double(i) * 0.04, front, 20).seconds }
+        check(!w.flat && near(seconds, 3.96, 0.001), "Zurückgelehnt oder tief gebeugt sitzt du noch: \(front)")
+    }
+    w.reset(); var turns = 0, was = false
+    for i in 0..<2000 { _ = w.add(Double(i) * 0.04, -40 + 2 * sin(Double(i) * 0.7)); if w.flat != was { was.toggle(); turns += 1 } }
+    check(turns == 1, "An der Grenze springt es nicht hin und her: \(turns)")
+    w.reset(); _ = run(&w, 0, 8) { _ in 25 }
+    let down = w.add(8.04, -70)
+    check(down.event == nil && w.state == .good && w.flat && w.add(8.08, 2).seconds == 0 && !w.flat && w.add(8.12, 2).seconds > 0, "Hinlegen beendet die Warnung, Aufsetzen fängt frisch an")
+
     // MARK: Tage
     let today = Day(2027, 1, 13), wed = today
     /// Tage rückwärts ab heute: Minuten gerade, Minuten krumm
@@ -77,6 +95,9 @@ func testPosture() {
     let bad: [(Double, Double)] = [(20, 60), (20, 60)]
     check(rows(bad) == 2 && rows(bad) { $0.week = [.both, .training, .training, .rest, .training, .training, .rest] } == 1, "Bei fünf Trainings höchstens einer")
     check(rows(bad) { $0.states["bench"]?.hold = 1 } == 0 && rows(bad) { $0.states["dips"] = ExerciseState(load: 0, target: 6, hold: 2) } == 0, "Zwickt etwas, kommt nichts dazu")
+    check(rows(bad) { $0.states["bench"] = nil } == 0 && rows(bad) { $0.states["bench"] = nil; $0.swaps["bench"] = "floorPress" } == 2, "Eine weggetauschte Übung hält das Rudern nicht für immer auf")
+    check(rows(bad) { $0.states["dips"] = ExerciseState(load: 0, target: 6, hold: 3); $0.swaps["dips"] = "pushUpClose" } == 2 && rows(bad) { $0.states["triceps"] = ExerciseState(load: 0, target: 6, hold: 3) } == 0, "Dasselbe bei Dips, und ohne Tausch zählt es")
+    check(rows(bad) { $0.states["floorPress"] = ExerciseState(load: 20, target: 8, hold: 2); $0.swaps["pushUpFeet"] = "bench"; $0.states["bench"]?.hold = 1 } == 0, "Hineingetauscht zählt es")
     check(rows(bad) { Sick.start(&$0, from: today) } == 0 && rows(bad) { $0.ill = [Ill(from: today - 5, until: today - 1)] } == 0, "Krank und gleich danach auch nicht")
     let alarm = data(bad) { d in
         for i in 1...40 { d.health[(today - i).iso] = HealthDay(sleep: 7.7, restingHR: 57 + Double(i % 3) - 1, respiration: 15) }
@@ -112,13 +133,37 @@ func testPosture() {
     check(t.extra == ["row": 2] && t.doses[1].sets == 5 && Workout(good, day: today, focus: .pull, place: .home).extra.isEmpty && Workout(much, day: today, focus: .push, place: .home).extra.isEmpty, "Steht beim Rudern: \(t.extra)")
     while t.phase != .finish { t.completeSet(); t.endRest() }
     let s = t.session(pain: [])
-    check(s.logs[1].sets.count == 5 && s.logs[1].planned == 5 && t.next(pain: [])["row"]!.target == much.state("row").target + 1, "Extrasätze werden gespeichert und bremsen nicht")
+    check(s.logs[1].sets.count == 5 && s.logs[1].planned == nil && t.next(pain: [])["row"]!.target == much.state("row").target + 1, "Extrasätze werden gespeichert und bremsen nicht")
+    // Nur die üblichen drei Sätze gemacht: Es geht trotzdem hoch, mit zweien nicht
+    for (made, up) in [(3, 1), (4, 1), (2, 0)] {
+        let u = Workout(much, day: today, focus: .pull, place: .home)
+        while u.phase != .finish {
+            if u.exercise.id == "row", u.logs[u.index].sets.count == made { u.skip() } else { u.completeSet(); u.endRest() }
+        }
+        check(u.session(pain: []).logs[1].sets.count == made && u.next(pain: [])["row"]!.target == much.state("row").target + up, "\(made) Sätze Rudern: \(u.next(pain: [])["row"]!.target)")
+    }
     // Angefangen, App zu, weiter: Es bleibt bei den Sätzen von vorhin
     var later = much
     let begun = Workout(much, day: today, focus: .pull, place: .home)
     begun.completeSet(); later.draft = begun.draft
     Posture.add(PostureDay(good: 90_000), on: today, to: &later)
     check(Posture.rows(later, on: today) == 0 && Workout(later, day: today, focus: .pull, place: .home).doses[1].sets == 5 && Workout(later, day: today, focus: .pull, place: .home).extra == ["row": 2], "Mittendrin ändert sich nichts")
+    // Ohne eine einzige Messung angefangen, dann getauscht oder locker gemacht: kein Wort über die Haltung
+    var never = data([]) { $0.swaps = ["pullUp": "rowDB"] }
+    let calm = Workout(never, day: today, focus: .pull, place: .home)
+    calm.completeSet(); never.draft = calm.draft; never.formFor = [today.iso: .easy]; never.swaps = [:]
+    check(calm.extra.isEmpty && calm.draft.extra == nil && Workout(never, day: today, focus: .pull, place: .home).extra.isEmpty, "Fortgesetzt ohne falschen Hinweis: \(Workout(never, day: today, focus: .pull, place: .home).extra)")
+    // Ein angefangenes Training aus Version 1.4 kennt das Feld nicht
+    if let raw = try? JSONEncoder().encode(begun.draft), var j = try? JSONSerialization.jsonObject(with: raw) as? [String: Any] {
+        j["extra"] = nil
+        let old = (try? JSONSerialization.data(withJSONObject: j)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
+        check(old != nil && old?.extra == nil && old?.logs == begun.draft.logs, "Altes angefangenes Training lädt")
+    } else { check(false, "Angefangenes Training") }
+    // Mitten im Training Klimmzüge gegen Rudern getauscht: Insgesamt bleibt es bei zwei Extrasätzen
+    let twice = Workout(much, day: today, focus: .pull, place: .home)
+    var second = much; second.swaps["pullUp"] = "rowDB"
+    twice.refresh(second)
+    check(twice.extra.values.reduce(0, +) == 2 && twice.doses.allSatisfy { $0.sets <= 5 }, "Nicht doppelt: \(twice.extra)")
     let swapped = Workout(much, day: today, focus: .pull, place: .home)
     var other = much; other.swaps["row"] = "rowDB"
     swapped.refresh(other)
@@ -138,11 +183,11 @@ func testPosture() {
     // MARK: Report
     let monday = today.weekStart
     func line(_ d: AppData) -> ReportLine? { Report.week(d, monday: monday, today: today).posture }
-    check(line(data([])) == nil && line(data([(30, 10)]))?.value == "75\u{00A0}%" && line(data([(30, 10)]))?.note == "Gerade in 40\u{00A0}Minuten, die du gemessen hast.", "Wenig gemessen: \(String(describing: line(data([(30, 10)]))))")
+    check(line(data([])) == nil && line(data([(30, 10)]))?.value == "75\u{00A0}%" && line(data([(30, 10)]))?.note == "So viel der Zeit warst du gerade, gemessen in 40\u{00A0}Minuten.", "Wenig gemessen: \(String(describing: line(data([(30, 10)]))))")
     let better = data([(80, 20), (80, 20), (0, 0), (0, 0), (0, 0), (60, 40), (60, 40), (60, 40)])
-    check(line(better)?.tone == .better && line(better)?.note == "So viel warst du gerade, mehr als in der Woche davor mit 60\u{00A0}%.", "Besser: \(String(describing: line(better)))")
+    check(line(better)?.tone == .better && line(better)?.note == "So viel der Zeit warst du gerade, mehr als in der Woche davor mit 60\u{00A0}%.", "Besser: \(String(describing: line(better)))")
     let same = data([(61, 39), (61, 39), (0, 0), (0, 0), (0, 0), (60, 40), (60, 40), (60, 40)])
-    check(line(same)?.tone == .neutral && line(same)?.note == "So viel warst du gerade, wie in der Woche davor.", "Gleich: \(String(describing: line(same)))")
+    check(line(same)?.tone == .neutral && line(same)?.note == "So viel der Zeit warst du gerade, etwa wie in der Woche davor.", "Gleich: \(String(describing: line(same)))")
     let thu = wed + 1, plannedMore = Report.load(much, shown: thu, today: thu).last { $0.monday == thu.weekStart }, plannedSame = Report.load(good, shown: thu, today: thu).last { $0.monday == thu.weekStart }
     check((plannedMore?.planned ?? 0) > (plannedSame?.planned ?? 0), "Die geplanten Sätze der Woche zählen mit")
 

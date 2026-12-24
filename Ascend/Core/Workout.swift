@@ -62,10 +62,10 @@ final class Workout {
         let form = Readiness.of(data, on: day).form, block = Block.phase(data, on: day)
         let plain = Dosing.doses(data, list, form: form, phase: block)
         let fresh = Dosing.doses(data, list, form: form, phase: block, rows: Posture.rows(data, on: day))
-        let doses = old?.doses.flatMap { $0.count == list.count ? $0 : nil } ?? fresh
+        let kept = old?.doses.flatMap { $0.count == list.count ? $0 : nil }, doses = kept ?? fresh
         self.list = list
         self.doses = doses
-        extra = Self.more(list, doses, plain)
+        extra = kept == nil ? Self.more(list, doses, plain) : old?.extra ?? [:]
         planned = plan.map(\.id)
         usual = Planner.minutes(list, data, doses)
         known = data
@@ -103,7 +103,7 @@ final class Workout {
     var setNumber: Int { min(dose.sets, logs[index].sets.count + 1) }
     /// Letzter Satz: so viele, wie sauber gehen
     var open: Bool { dose.open && setNumber == dose.sets }
-    var draft: Draft { Draft(day: day, focus: focus, place: place, started: started, index: index, logs: logs, doses: doses) }
+    var draft: Draft { Draft(day: day, focus: focus, place: place, started: started, index: index, logs: logs, doses: doses, extra: extra.isEmpty ? nil : extra) }
     var setsDone: Int { logs.reduce(0) { $0 + $1.sets.count } }
     var hasSets: Bool { logs.contains { !$0.sets.isEmpty } }
     var canUndo: Bool { hasSets || !trail.isEmpty }
@@ -257,9 +257,10 @@ final class Workout {
             light ? Dosing.doses(data, list, form: .easy, phase: block)
                 : Dosing.doses(data, list, form: form == .easy ? .normal : form, phase: block.light ? .init(index: 0) : block, rows: rows)
         }
-        let fresh = plan(Posture.rows(data, on: day))
-        doses[i] = fresh[i]
         extra[old] = nil
+        // Was eine andere Ruderübung schon bekommen hat, gibt es nicht nochmal
+        let fresh = plan(max(0, Posture.rows(data, on: day) - extra.values.reduce(0, +)))
+        doses[i] = fresh[i]
         extra[new.id] = Self.more(list, fresh, plan(0))[new.id]
         if i == index { fill() }
     }
@@ -284,7 +285,9 @@ final class Workout {
     private func log(_ i: Int, _ pain: Set<String>) -> ExerciseLog {
         var l = logs[i]
         if list[i].shoulder { l.pain = pain.contains(list[i].id) }
-        if doses[i].sets != list[i].sets { l.planned = doses[i].sets }
+        // Lässt du die Extrasätze für die Haltung weg, geht es trotzdem hoch
+        let must = doses[i].sets - (extra[list[i].id] ?? 0)
+        if must != list[i].sets { l.planned = must }
         if doses[i].light { l.light = true }
         return l
     }

@@ -20,7 +20,15 @@ enum Warmup {
     static let patience = 3
 
     /// War die Schulter zuletzt gereizt? Der Plan merkt sich das bei jeder Übung als Schonzeit.
-    static func sore(_ data: AppData) -> Bool { Library.all.contains { $0.shoulder && data.state($0.id).hold > 0 } }
+    /// Was du weggetauscht hast, zählt nicht. Das machst du ja nicht mehr, also könnte es auch nie wieder ruhig werden.
+    static func sore(_ data: AppData) -> Bool {
+        Place.allCases.contains { p in
+            Library.base(.push, p).contains { id in
+                let mine = data.swaps[id].flatMap { Library.available($0, at: p) ? $0 : nil } ?? id
+                return Library.get(mine).shoulder && data.state(mine).hold > 0
+            }
+        }
+    }
 
     static func quiet(_ data: AppData) -> Bool { (data.settings.warmSkips ?? 0) >= patience }
 

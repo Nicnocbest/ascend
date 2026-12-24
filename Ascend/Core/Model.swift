@@ -147,6 +147,8 @@ struct Draft: Codable, Equatable {
     var index: Int
     var logs: [ExerciseLog]
     var doses: [Dose]? = nil
+    /// So viele Sätze davon kamen wegen der Haltung dazu, je Übung
+    var extra: [String: Int]? = nil
 }
 
 struct DayChecks: Codable, Equatable {

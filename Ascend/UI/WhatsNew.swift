@@ -17,7 +17,8 @@ struct WhatsNew: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $open) { WhatsNewView(first: first) }
+            // [first], sonst merkt das Blatt sich den Wert von vorhin
+            .sheet(isPresented: $open) { [first] in WhatsNewView(first: first) }
             .task(id: ready) {
                 guard ready, due else { return }
                 // Erst die Startseite ankommen lassen
@@ -43,7 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Haltung", "Deine AirPods merken, wenn du krumm sitzt, und warnen dich im Ohr. Du findest sie auf Home. Die App „Aufrecht“ brauchst du nicht mehr."),
+        ("Haltung", "Kippt dein Kopf nach vorn, merken das deine AirPods und warnen dich im Ohr. Die Seite dazu steht auf Home. Die App „Aufrecht“ brauchst du nicht mehr."),
         ("Rücken", "Sitzt du oft krumm, kommen am Rückentag ein oder zwei Sätze Rudern dazu. Im Training steht dann, warum."),
         ("Drei Minuten gegen das Krummsitzen", "Vier Übungen ohne Geräte, gehen auch bei Papa."),
         ("Morgens genau einmal", "In den Ferien konnte die Mitteilung doppelt kommen oder ausfallen. Das ist behoben."),

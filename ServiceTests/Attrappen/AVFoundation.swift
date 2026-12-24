@@ -9,6 +9,9 @@ public final class AVAudioSession: @unchecked Sendable {
   private static let one = AVAudioSession()
   public class func sharedInstance() -> AVAudioSession { one }
   public var active = false, options: CategoryOptions = []
+  /// Stecken die AirPods drin?
+  public var ears = true
+  public var currentRoute: AVAudioSessionRouteDescription { AVAudioSessionRouteDescription([ears ? .bluetoothA2DP : .builtInSpeaker]) }
   public func setCategory(_ c: Category, options: CategoryOptions = []) throws { self.options = options }
   public func setActive(_ b: Bool, options: SetActiveOptions = []) throws { active = b; if !b { AVAudioPlayer.all.forEach { $0.value?.isPlaying = false } } }
 }
@@ -31,3 +34,7 @@ public enum AVSpeechBoundary { case immediate, word }
 public final class AVSpeechSynthesisVoice { public init?(language: String?) {} }
 public final class AVSpeechUtterance { public let text: String; public init(string: String) { text = string }; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5 }
 public final class AVSpeechSynthesizer: @unchecked Sendable { nonisolated(unsafe) public static var said: [String] = []; public init() {}; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text) } }
+
+public final class AVAudioSessionPortDescription { public let portType: AVAudioSession.Port; public init(_ p: AVAudioSession.Port) { portType = p } }
+public final class AVAudioSessionRouteDescription { public let outputs: [AVAudioSessionPortDescription]; public init(_ o: [AVAudioSession.Port]) { outputs = o.map(AVAudioSessionPortDescription.init) } }
+extension AVAudioSession { public struct Port: Hashable, RawRepresentable, Sendable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let bluetoothA2DP = Port(rawValue: "a2dp"), bluetoothHFP = Port(rawValue: "hfp"), bluetoothLE = Port(rawValue: "le"), headphones = Port(rawValue: "phones"), usbAudio = Port(rawValue: "usb"), builtInSpeaker = Port(rawValue: "speaker") } }

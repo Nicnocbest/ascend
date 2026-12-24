@@ -28,6 +28,8 @@ final class PostureService {
     private(set) var fresh = PostureDay()
     /// Beim Trainieren kippt der Kopf ständig nach vorn. Das ist nicht krumm, deshalb wird so lange nicht gemessen.
     private(set) var held = false
+    /// Du liegst, dann zählt nichts
+    private(set) var flat = false
     /// iOS lässt Ascend die Bewegung der AirPods nicht lesen
     private(set) var denied = false
 
@@ -61,11 +63,13 @@ final class PostureService {
     private var store: AppStore { .shared }
     var rules: PostureRules { store.data.settings.posture ?? PostureRules() }
     var active: Bool { phase != .off }
+    /// Läuft und ist nicht in der Pause
+    private var measuring: Bool { phase == .on || phase == .waiting }
     /// Ab so viel Grad wird gewarnt
     var limit: Double { (store.data.fit ?? PostureFit()).limit(rules.strict) }
     /// Welches Licht auf der Figur liegt
     var look: BustStage.Look {
-        guard phase == .on, !held else { return .idle }
+        guard phase == .on, !held, !flat else { return .idle }
         return state == .good ? .good : state == .bent ? .bent : .warned
     }
 
@@ -83,19 +87,25 @@ final class PostureService {
         hidden = true
         settle()
         keep()
-        if active {
+        if active, held {
+            // Bei offenem Training wird nichts gemessen, dafür muss Ascend nicht wach bleiben
+            tone.stop()
+        } else if active {
             // Die Kamera kann die Spur angehalten haben. Ohne sie würde iOS Ascend jetzt schlafen legen.
             tone.start()
-        } else if fitting {
-            // Weggegangen, statt sich einzumessen. Dann soll nichts weiterlaufen.
-            sensor.stop()
-            tone.stop()
         }
+        guard fitting else { return }
+        // Mitten im Einmessen weggegangen: Eine laufende Messung geht mit den alten Werten weiter, sonst läuft nichts
+        if measuring { resume() } else { sensor.stop() }
+        if !active { tone.stop() }
     }
 
     private func back() {
         hidden = false
-        if fitting, !denied, !active { tone.start(); sensor.start() }
+        if fitting, !denied {
+            tone.start()
+            sensor.start()
+        }
         guard phase == .on, !held else { return }
         settle()
         show()
@@ -148,7 +158,8 @@ final class PostureService {
     func hold(_ on: Bool) {
         guard held != on else { return }
         held = on
-        guard phase == .on || phase == .waiting else { return }
+        if !on, active { tone.start() }
+        guard measuring else { return }
         if on {
             settle()
             keep()
@@ -171,7 +182,7 @@ final class PostureService {
 
     /// Die Figur setzt sich gerade hin
     private func rest() {
-        (state, streak, angle, left, run) = (.good, 0, 0, 0, 0)
+        (state, streak, angle, left, run, flat) = (.good, 0, 0, 0, 0, false)
         lastYaw = nil
         gaze = 0
         onPose?(0, 0, 0)
@@ -191,7 +202,10 @@ final class PostureService {
         switch phase {
         case .off: break
         case let .paused(until):
-            if Date() >= until { tone.good(); start() }
+            if Date() >= until {
+                start()
+                if denied { stop() } else { tone.good() }
+            }
         case .waiting:
             if sensor.denied {
                 // Gerade erst abgelehnt
@@ -243,7 +257,17 @@ final class PostureService {
         guard !held else { return }
         if phase == .waiting { phase = .on }
         guard phase == .on else { return }
-        let r = watch.add(s.t, a.front)
+        let r = watch.add(s.t, a.front, a.side)
+        if watch.flat {
+            if !flat {
+                flat = true
+                show()
+                Notifier.unslouch()
+            }
+            if !hidden { onPose?(a.front, a.side, gaze) }
+            return
+        }
+        if flat { flat = false }
         if watch.state == .good { drops.good += r.seconds; run += r.seconds } else { drops.bent += r.seconds }
         if let e = r.event { tell(e) }
         guard !hidden else { return }
@@ -309,7 +333,21 @@ final class PostureService {
         if !denied { tone.start(); sensor.start() }
     }
 
+    /// Nochmal von vorn. Bis das fertig ist, zählt nichts.
+    func refit() {
+        settle()
+        fitting = true
+    }
+
+    /// Eine laufende Messung geht weiter, auch wenn die Seite zum Einmessen noch offen ist
+    private func resume() {
+        (fitting, trial, bag) = (false, nil, nil)
+        load()
+        watch.reset()
+    }
+
     func endFit() {
+        settle()
         (fitting, trial, bag, slump) = (false, nil, nil, false)
         tone.hush()
         load()
@@ -343,7 +381,7 @@ final class PostureService {
     func finishFit(_ straight: Vec, _ bent: Vec) {
         trial = nil
         store.update { $0.fit = PostureFit(straight: straight, bent: bent) }
-        load()
+        if measuring { resume() } else { load() }
     }
 }
 

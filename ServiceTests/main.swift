@@ -182,7 +182,66 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   store.setPosture(PostureRules(strict: .strict, delay: 3))
   check(abs(s.limit - 11.5) < 0.6, "Strenger: \(s.limit)")
 
-  print("11. Bewegung verboten")
+  print("11. Neu eingemessen, Seite noch offen: zählt und warnt schon wieder")
+  store.setPosture(PostureRules())
+  head.angle = 4; await wait(0.5)
+  s.beginFit(); await wait(0.2)
+  s.refit(); s.collect(); await wait(0.4); let c = s.collected()!
+  head.angle = 34; s.collect(); await wait(0.4); let e = s.collected()!
+  var x1 = s.today(store.data, Day.today)
+  s.finishFit(c, e)
+  await wait(2.2)
+  var x2 = s.today(store.data, Day.today)
+  check(x2.bent > x1.bent + 5 && x2.warnings == x1.warnings + 1, "Krumm sitzen geblieben: \(x1) \(x2)")
+  s.endFit(); head.angle = 4
+  await wait(1.5)
+  check(s.phase == .on && s.state == .good, "Läuft nach dem Schließen weiter: \(s.phase) \(s.state)")
+  // Mittendrin weggegangen: geht mit den alten Werten weiter
+  s.beginFit(); s.refit(); s.collect(); await wait(0.2)
+  x1 = s.today(store.data, Day.today); out(); await wait(1.5); into(); await wait(1.1)
+  x2 = s.today(store.data, Day.today)
+  check(x2.good > x1.good + 10 && s.collected() == nil, "Misst weiter: \(x1) \(x2)")
+  s.endFit()
+
+  print("12. Offenes Training hält Ascend nicht wach")
+  await wait(0.5)
+  s.hold(true); out()
+  check(!AVAudioPlayer.silence && !head.running && s.active, "Spur ist aus")
+  await wait(1.3)
+  check(!AVAudioPlayer.silence, "Bleibt aus")
+  into(); await wait(1.2)
+  check(!AVAudioPlayer.silence && s.held, "Auch beim Zurückkommen")
+  s.hold(false); await wait(0.4)
+  check(AVAudioPlayer.silence && head.running && s.phase == .on, "Nach dem Training misst es weiter: \(s.phase)")
+  s.pause(5); s.hold(true); out(); into(); s.hold(false)
+  check(AVAudioPlayer.silence, "Pause über ein Training hinweg läuft weiter")
+
+  print("13. Im Liegen zählt nichts")
+  s.start(); await wait(1.2)
+  head.angle = -70; await wait(0.3)
+  x1 = s.today(store.data, Day.today)
+  let count2 = AVAudioPlayer.sounds
+  check(s.flat && s.look == .idle, "Auf dem Rücken")
+  await wait(1.5)
+  head.angle = 15; head.side = 80; await wait(1.8)
+  x2 = s.today(store.data, Day.today)
+  check(s.flat && abs(x2.total - x1.total) < 4 && x2.warnings == x1.warnings && AVAudioPlayer.sounds == count2, "Nichts gezählt, nicht gewarnt: \(x1) \(x2)")
+  head.angle = 4; head.side = 0; await wait(1.3)
+  check(!s.flat && s.today(store.data, Day.today).good > x2.good && s.look == .good, "Aufgesetzt, geht weiter")
+
+  print("14. Ohne AirPods kommt kein Ton aus dem iPhone")
+  s.pause(5); AVAudioSession.sharedInstance().ears = false; head.angle = nil
+  let count3 = AVAudioPlayer.sounds
+  jump(300); await wait(1.5)
+  check(s.phase == .waiting && AVAudioPlayer.sounds == count3, "Pause zu Ende, aber still: \(s.phase) \(AVAudioPlayer.sounds - count3)")
+  s.tone.sample()
+  check(AVAudioPlayer.sounds == count3 + 1, "Selbst angetippt darf er klingen")
+  AVAudioSession.sharedInstance().ears = true; head.angle = 4
+  s.pause(5); head.denied = true; jump(300); await wait(2.5)
+  check(s.phase == .off && AVAudioPlayer.sounds == count3 + 1 && !AVAudioPlayer.silence, "Erlaubnis weg: Schluss, ohne zu piepen")
+  head.denied = false
+
+  print("15. Bewegung verboten")
   s.stop(); head.denied = true; s.start()
   check(s.denied && s.phase == .off && !head.running, "Startet nicht")
   head.denied = false; s.start()

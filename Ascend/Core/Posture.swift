@@ -72,7 +72,8 @@ struct PostureRules: Codable, Equatable {
     static let delays = [3, 5, 10, 20, 30, 60]
 }
 
-/// Entscheidet Messung für Messung, ob du krumm sitzt und wann gewarnt wird
+/// Entscheidet Messung für Messung, ob du krumm sitzt und wann gewarnt wird.
+/// Liegst du, zählt gar nichts: Auf dem Rücken wäre sonst alles gerade und auf der Seite alles krumm.
 struct PostureGuard {
     enum State: Equatable { case good, bent, warned }
     enum Event: Equatable { case warn, again, back }
@@ -83,6 +84,8 @@ struct PostureGuard {
     var gap = 30.0
     private(set) var state = State.good
     private(set) var angle = 0.0
+    /// Du liegst
+    private(set) var flat = false
     private var last: Double?
     private var since = 0.0
     private var warnedAt = 0.0
@@ -98,8 +101,17 @@ struct PostureGuard {
 
     mutating func reset() { self = PostureGuard(limit: limit, delay: delay, gap: gap) }
 
-    /// seconds: so viel Zeit seit der letzten Messung zählt
-    mutating func add(_ t: Double, _ raw: Double) -> (event: Event?, seconds: Double) {
+    /// Zurück geht es auch hier erst ein Stück später, sonst springt es an der Grenze hin und her
+    private func lies(_ front: Double, _ side: Double) -> Bool { front < (flat ? -35 : -40) || front > (flat ? 75 : 80) || abs(side) > (flat ? 40 : 45) }
+
+    /// raw: Grad nach vorn, side: Grad zur Seite. seconds: so viel Zeit seit der letzten Messung zählt
+    mutating func add(_ t: Double, _ raw: Double, _ side: Double = 0) -> (event: Event?, seconds: Double) {
+        if lies(raw, side) {
+            reset()
+            flat = true
+            return (nil, 0)
+        }
+        flat = false
         // Nach einem Aussetzer fängt die Zeit neu an
         guard let old = last, t > old, t - old < 2 else {
             last = t

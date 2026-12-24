@@ -55,15 +55,20 @@ final class EarTone {
     func done() { play([(0, 880)], 0.4) }
     func buzz() { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) }
 
-    /// Aus den Einstellungen, auch wenn gerade nichts gemessen wird
+    /// Aus den Einstellungen, auch wenn gerade nichts gemessen wird. Den hast du selbst angetippt, der darf auch aus dem iPhone kommen.
     func sample() {
         if !on { wake() }
-        warn()
+        play([(0, 587.33), (0.2, 440)], 0.7, aloud: true)
+    }
+
+    /// Stecken Kopfhörer drin? Ohne sie käme ein Ton aus dem iPhone, auch wenn es stumm ist, zum Beispiel mitten im Unterricht.
+    private var inEar: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones, .usbAudio].contains($0.portType) }
     }
 
     /// notes: wann und wie hoch. Jeder Ton klingt weich aus.
-    private func play(_ notes: [(at: Double, hz: Double)], _ loud: Double) {
-        guard !Demo.isOn else { return }
+    private func play(_ notes: [(at: Double, hz: Double)], _ loud: Double, aloud: Bool = false) {
+        guard !Demo.isOn, aloud || inEar else { return }
         sound = try? AVAudioPlayer(data: Beep.wave(1.3) { t in
             notes.reduce(0) { sum, n in
                 let u = t - n.at
