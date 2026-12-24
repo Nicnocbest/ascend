@@ -1,13 +1,14 @@
 ﻿# Spielt Ascend auf das angeschlossene iPhone. Läuft mit Windows PowerShell 5.1.
 # Anmeldung und Signieren macht plumesign (github.com/bitxeno/PlumeImpactor), das Passwort geht nur an Apple.
-# -Health: mit neuer Anmeldung, damit Ascend an Apple Health darf. iloader kann das nicht.
-# -Drop: Seriennummer des Zertifikats, für das du dich schon entschieden hast. Dann fragt es nicht nochmal.
+# -Health: mit neuer Anmeldung, damit Ascend an Apple Health darf
 # -Still: läuft ohne Fragen, für das automatische Verlängern
-param([switch]$Probe, [switch]$Still, [switch]$Health, [string]$Drop = '')
+param([switch]$Probe, [switch]$Still, [switch]$Health)
 $ErrorActionPreference = 'Stop'
 $me = $MyInvocation.MyCommand.Path
 $here = Split-Path -Parent $me
 $tool = Join-Path $here 'plumesign.exe'
+# plumesign mit einem Befehl mehr: schaltet Apple Health frei, ohne dass es dafür ein Zertifikat braucht
+$opener = Join-Path $here 'freischalten.exe'
 $ipa = Join-Path $here 'Ascend.ipa'
 $log = Join-Path $here $(if ($Still) { 'Protokoll automatisch.txt' } else { 'Protokoll.txt' })
 $stamp = Join-Path $here 'Zuletzt.txt'
@@ -26,6 +27,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $last = if (Test-Path $log) { [IO.File]::ReadAllText($log) } else { '' }
 $stale = $last -match '-29004' -and $last -notmatch 'anisette remove'
 $refused = $false
+$way = ''
 [IO.File]::WriteAllText($log, "Ascend installieren, $(Get-Date -Format 'dd.MM.yyyy HH:mm')`r`n", $utf8)
 
 function Say([string]$t, [string]$c = 'Gray') { if ($Still) { Note $t } else { Write-Host "  $t" -ForegroundColor $c } }
@@ -33,10 +35,10 @@ function Say([string]$t, [string]$c = 'Gray') { if ($Still) { Note $t } else { W
 $mask = '[^\s''"]+@[^\s''"]+'
 function Note([string]$t) { [IO.File]::AppendAllText($log, ($t -replace $mask, '***') + "`r`n", $utf8) }
 
-function Start-Tool([string]$arguments) {
-    Note "> plumesign $arguments"
+function Start-Tool([string]$arguments, [string]$exe = $tool) {
+    Note "> $([IO.Path]::GetFileNameWithoutExtension($exe)) $arguments"
     $i = New-Object System.Diagnostics.ProcessStartInfo
-    $i.FileName = $tool
+    $i.FileName = $exe
     $i.Arguments = $arguments
     $i.WorkingDirectory = $here
     $i.UseShellExecute = $false
@@ -154,12 +156,6 @@ function Select-Certificate($lines) {
         }
     }
     if (-not $list.Count) { Say 'Apple erlaubt kein weiteres Zertifikat, und von den vorhandenen lässt sich keins löschen.' 'Yellow'; return $null }
-    $old = @($list | Where-Object { $Drop -and $_.Serial -eq $Drop })
-    if ($old.Count) {
-        $day = if ($old[0].Made) { " vom $($old[0].Made.ToString('dd.MM.yyyy'))" } else { '' }
-        Say "Apple erlaubt nur wenige Zertifikate. Das alte$day kommt weg, wie besprochen."
-        return $Drop
-    }
     Write-Host ''
     Say 'Apple erlaubt nur wenige Zertifikate gleichzeitig, eins muss dafür weg.' 'White'
     Say 'Apps, die damit aufgespielt wurden, starten danach nicht mehr.'
@@ -245,7 +241,17 @@ function Ask-Renew {
     [void](Read-Host '  Enter schließt das Fenster')
 }
 
-# Ohne Apple Health geht es schneller: In iloader ist die Anmeldung schon gespeichert.
+# iloader hat schon ein Zertifikat, darf Apple Health aber nicht selbst beantragen. Ist es für Ascend einmal frei, übernimmt iloader es.
+function Grant-Health {
+    if (-not (Test-Path $opener)) { return $false }
+    Say 'Schalte Apple Health für Ascend frei ...' 'White'
+    $r = Read-Tool (Start-Tool 'account allow -i de.nicnocc.ascend -e com.apple.developer.healthkit' $opener) $null
+    if ($r.Ok) { Say 'Apple Health ist frei.' 'Green'; return $true }
+    Say 'Apple hat es nicht freigeschaltet.' 'Yellow'
+    return $false
+}
+
+# In iloader ist die Anmeldung schon gespeichert
 function Open-Iloader {
     Note 'Weg: iloader'
     $copied = $false
@@ -279,8 +285,10 @@ function Main {
         $all = $r.Lines -join "`n"
         if ($r.Ok -and $all -match 'Installation complete') { return $true }
         if ($all -match 'certificate_reset_required') {
+            # Kein Platz für ein eigenes Zertifikat. iloader hat schon eins, dann muss auch keins weg.
+            if ((Test-Path $iloader) -and (Grant-Health)) { $script:way = 'iloader'; return $false }
             # Eins ist schon gelöscht, Apple zählt es aber noch mit: warten statt noch eins zu löschen
-            if ($all -match 'Revoked certificate with serial' -or ($Drop -and $all -notmatch [regex]::Escape($Drop))) { $freed = $true }
+            if ($all -match 'Revoked certificate with serial') { $freed = $true }
             if ($freed -and $pause.Count) {
                 Say ("Das alte Zertifikat ist gelöscht, Apple zählt es aber noch mit. Nächster Versuch um {0}." -f (Get-Date).AddSeconds($pause[0]).ToString('HH:mm'))
                 Start-Sleep -Seconds $pause[0]
@@ -331,6 +339,8 @@ if ($ok) {
     Say 'Fertig! Ascend ist auf deinem iPhone.' 'Green'
     Write-Host ''
     if (-not $Probe -or $env:PROBE_ASK) { Ask-Renew }
+} elseif ($way -eq 'iloader') {
+    Open-Iloader
 } elseif ($refused) {
     Note 'ABGEWIESEN'
     Say 'Probier es in ein paar Stunden nochmal. Ascend auf deinem iPhone läuft solange weiter.'

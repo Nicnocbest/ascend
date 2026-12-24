@@ -1,0 +1,81 @@
+diff --git a/apps/plumesign/src/commands/account.rs b/apps/plumesign/src/commands/account.rs
+index 13d0c27..5e76cc0 100644
+--- a/apps/plumesign/src/commands/account.rs
++++ b/apps/plumesign/src/commands/account.rs
+@@ -47,6 +47,21 @@ pub enum AccountCommands {
+     DeleteAppId(DeleteAppIdArgs),
+     /// List teams for the authenticated account
+     Teams(TeamsArgs),
++    /// Turn on the capabilities an app ID needs, without a certificate
++    Allow(AllowArgs),
++}
++
++#[derive(Debug, Args)]
++pub struct AllowArgs {
++    /// Email of the account to use
++    #[arg(short = 'u', long = "username", value_name = "EMAIL")]
++    pub username: Option<String>,
++    /// Bundle identifier without the team suffix
++    #[arg(short = 'i', long = "identifier", value_name = "BUNDLE_ID", required = true)]
++    pub identifier: String,
++    /// Entitlements whose capabilities get turned on
++    #[arg(short = 'e', long = "entitlement", value_name = "KEY", num_args = 1.., required = true)]
++    pub entitlements: Vec<String>,
+ }
+ 
+ #[derive(Debug, Args)]
+@@ -176,6 +191,7 @@ pub async fn execute(args: AccountArgs) -> Result<()> {
+         AccountCommands::AppIds(app_id_args) => app_ids(app_id_args).await,
+         AccountCommands::DeleteAppId(delete_args) => delete_app_id(delete_args).await,
+         AccountCommands::Teams(teams_args) => list_teams_command(teams_args).await,
++        AccountCommands::Allow(allow_args) => allow(allow_args).await,
+     }
+ }
+ 
+@@ -543,6 +559,46 @@ async fn list_app_ids(session: &DeveloperSession, team_id: &str) -> Result<AppID
+ // account_session returns the team saved with the account and the session of
+ // the account. A team is saved when the account is added; the listing is only
+ // asked for when one is missing.
++// allow turns on the capabilities behind the given entitlements for an app ID
++// that already exists, then downloads the profile to see whether Apple took them.
++async fn allow(args: AllowArgs) -> Result<()> {
++    let (team_id, session) = account_session(args.username).await?;
++    let identifier = format!("{}.{}", args.identifier, team_id);
++
++    let app_id = session
++        .qh_get_app_id(&team_id, &identifier)
++        .await?
++        .ok_or_else(|| anyhow::anyhow!("App ID {} does not exist yet.", identifier))?;
++
++    let mut wanted = Dictionary::new();
++    for key in &args.entitlements {
++        wanted.insert(key.clone(), Value::Boolean(true));
++    }
++    session
++        .v1_request_capabilities_for_entitlements(&team_id, &identifier, &wanted)
++        .await?;
++
++    let profile = session
++        .qh_get_profile(&team_id, &app_id.app_id_id, None)
++        .await?
++        .provisioning_profile
++        .encoded_profile;
++    let profile = plume_core::MobileProvision::load_with_bytes(profile.as_ref().to_vec())?;
++    let granted: Vec<&String> = profile.entitlements().keys().collect();
++    log::info!("Entitlements of {}: {:?}", args.identifier, granted);
++
++    let missing: Vec<&String> = args
++        .entitlements
++        .iter()
++        .filter(|key| !profile.entitlements().contains_key(key.as_str()))
++        .collect();
++    if !missing.is_empty() {
++        return Err(anyhow::anyhow!("Apple did not grant {:?}", missing));
++    }
++    log::info!("Capabilities are on.");
++    Ok(())
++}
++
+ async fn account_session(username: Option<String>) -> Result<(String, DeveloperSession)> {
+     let settings = AccountStore::load(&Some(get_settings_path())).await?;
+     let account = match &username {
