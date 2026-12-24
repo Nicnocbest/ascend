@@ -44,6 +44,12 @@ enum Img {
         draw(image, width: image.width, height: image.height, CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: CGFloat(image.width), ty: 0))
     }
 
+    /// Dreht ein Bild, das auf der Seite liegt
+    static func turn(_ image: CGImage, _ way: CGImagePropertyOrientation) -> CGImage? {
+        let i = CIImage(cgImage: image).oriented(way)
+        return context.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: rgb)
+    }
+
     /// Verkleinert auf höchstens side Pixel
     static func fit(_ image: CGImage, _ side: Int) -> CGImage? {
         let k = CGFloat(side) / CGFloat(max(image.width, image.height, 1))

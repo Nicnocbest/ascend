@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 
 struct JourneyView: View {
     @Environment(AppStore.self) private var store
@@ -9,8 +10,9 @@ struct JourneyView: View {
     @State private var importing = false
     @State private var film = false
     @State private var scan = false
+    @State private var camera = false
     @State private var allLifts = false
-    /// Im Filmstreifen gewähltes Foto
+    /// Im Filmstreifen gewähltes Foto. nil heißt: das neueste
     @State private var picked: UUID?
 
     private var today: Day { store.today }
@@ -18,8 +20,7 @@ struct JourneyView: View {
     private var old: FaceEntry? { shots.first { !$0.guided } }
     private var firstApp: FaceEntry? { shots.first(where: \.guided) }
     private var start: FaceEntry? { fromOld ? old ?? firstApp : firstApp ?? old }
-    private var last: FaceEntry? { shots.last }
-    private var after: FaceEntry? { shots.first { $0.id == picked } ?? last }
+    private var after: FaceEntry? { shots.first { $0.id == picked } ?? shots.last }
 
     var body: some View {
         ScrollView {
@@ -45,19 +46,27 @@ struct JourneyView: View {
         .sheet(isPresented: $importing) { ImportView(angle: angle) }
         .fullScreenCover(isPresented: $film) { FilmView(faces: shots) }
         .fullScreenCover(isPresented: $scan) { BodyCaptureView() }
+        .fullScreenCover(isPresented: $camera) { FaceCaptureView(angles: [angle]) }
+        .onChange(of: shots.map(\.id)) { before, now in
+            // Ein neues Foto steht gleich da. Ist das gewählte gelöscht, zeigt der Streifen wieder das neueste.
+            let gone = picked.map { !now.contains($0) } ?? false
+            if gone || now.last != before.last { withAnimation(.snappy) { picked = now.last } }
+        }
         .onAppear { if Demo.value("-open") == "film" { film = true }; if Demo.value("-open") == "import" { importing = true } }
     }
 
     // MARK: Gesicht
 
     @ViewBuilder private var face: some View {
-        Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in withAnimation(.snappy) { angle = a; picked = nil } }
-            .padding(.top, 14)
+        Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in
+            withAnimation(.snappy) { angle = a; picked = nil }
+        }
+        .padding(.top, 14)
         Group {
             if let a = start, let b = after, a.id != b.id || shots.count > 3 {
                 CompareView(before: a, after: b)
             } else {
-                empty
+                WaitingView(angle: angle, old: old, app: firstApp, choose: { importing = true }, shoot: { camera = true })
             }
         }
         .padding(.top, 16)
@@ -90,18 +99,6 @@ struct JourneyView: View {
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Ink.soft)
         .padding(.top, 4)
-    }
-
-    private var empty: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "photo.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Ink.soft)
-            Text(!shots.isEmpty ? "Ab dem zweiten Foto siehst du hier den Vergleich" : angle == .front ? "Wähl dein erstes Foto von 2025" : "Die Seiten macht die App sonntags. Hast du ein altes Bild, kannst du es hier wählen.").multilineTextAlignment(.center)
-            if old == nil { Button("Foto wählen") { importing = true }.buttonStyle(SolidButton()).frame(width: 200) }
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity)
-        .aspectRatio(512 / 680, contentMode: .fit)
-        .background(Ink.fill, in: .rect(cornerRadius: 28))
     }
 
     // MARK: Was sich getan hat
@@ -168,9 +165,9 @@ struct JourneyView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Section_(title: "Körper")
             if let first = b.first, let now = b.last {
-                HStack(alignment: .top, spacing: 18) {
-                    OutlineView(before: b.count > 1 ? first.front : [], after: now.front).frame(width: 150, height: 320)
-                    VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top, spacing: 20) {
+                    OutlineView(before: b.count > 1 ? first : nil, after: now).frame(width: 156, height: 330)
+                    VStack(alignment: .leading, spacing: 19) {
                         size("Schultern", first, now, \.shoulders)
                         size("Brust, breit", first, now, \.chest)
                         size("Brust, tief", first, now, \.chestDepth)
@@ -193,15 +190,23 @@ struct JourneyView: View {
 
     @ViewBuilder private func size(_ name: String, _ a: BodyEntry, _ b: BodyEntry, _ k: KeyPath<BodyMetrics, Double?>) -> some View {
         if let v = b.metrics[keyPath: k] {
-            let c = a.id == b.id ? nil : BodyMeasure.change(a, b, k)
+            // Steht nur da, wenn es mehr ist als die Messungenauigkeit
+            let c = a.id == b.id ? nil : BodyMeasure.change(a, b, k).flatMap { $0.sure ? $0.cm : nil }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.subheadline).foregroundStyle(Ink.soft)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(Num.de(v, 1)) cm").font(.tall(32))
-                    if let c, c.sure { Text(Num.change(c.cm, digits: 1, unit: "")).font(.tall(24)).foregroundStyle(c.cm > 0 ? Ink.gain : Ink.soft) }
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("\(Num.de(v, 1)) cm").font(.tall(34)).lineLimit(1)
+                    if let c {
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Image(systemName: c > 0 ? "arrow.up" : "arrow.down").font(.system(size: 13, weight: .bold))
+                            Text(Num.de(abs(c), 1)).font(.tall(28)).lineLimit(1)
+                        }
+                        .foregroundStyle(c > 0 ? Ink.gain : Ink.soft)
+                    }
                 }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(c.map { "\(name): \(Num.de(v, 1)) cm, \(Num.de(abs($0), 1)) cm \($0 > 0 ? "mehr" : "weniger")" } ?? "\(name): \(Num.de(v, 1)) cm")
         }
     }
 
@@ -239,6 +244,69 @@ struct JourneyView: View {
     }
 }
 
+/// Großes Foto. Beim schnellen Durchwischen steht kurz die kleine Fassung da, damit nichts ruckelt.
+struct Photo: View {
+    var file: String
+    @State private var image: UIImage?
+    @State private var loaded = ""
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Color(white: 0.11))
+            if let ready { Image(uiImage: ready).resizable().scaledToFill() }
+        }
+        .task(id: file) { await load() }
+    }
+
+    private var ready: UIImage? {
+        if loaded == file, let image { return image }
+        return PhotoVault.cached(file) ?? PhotoVault.tiny(file) ?? image
+    }
+
+    private func load() async {
+        if PhotoVault.cached(file) == nil {
+            if PhotoVault.tiny(file) == nil { _ = await PhotoVault.thumb(file) }
+            guard !Task.isCancelled else { return }
+            image = PhotoVault.tiny(file)
+            loaded = file
+            // Das große Bild erst holen, wenn der Finger kurz ruht
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+        }
+        guard let big = await PhotoVault.full(file), !Task.isCancelled else { return }
+        image = big
+        loaded = file
+    }
+}
+
+/// Wischen zur Seite. Geht der Finger hoch oder runter, bleibt es beim normalen Scrollen.
+struct SidePan: UIGestureRecognizerRepresentable {
+    var changed: (CGPoint) -> Void
+    var ended: () -> Void
+
+    final class Pan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            let v = velocity(in: view)
+            return abs(v.x) > abs(v.y)
+        }
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> Pan {
+        let p = Pan()
+        p.delegate = p
+        p.maximumNumberOfTouches = 1
+        return p
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: Pan, context: Context) {
+        switch recognizer.state {
+        case .began, .changed: changed(context.converter.localLocation)
+        case .ended, .cancelled, .failed: ended()
+        default: break
+        }
+    }
+}
+
 /// Vorher und nachher übereinander, mit dem Finger verschiebbar
 struct CompareView: View {
     var before: FaceEntry
@@ -246,50 +314,167 @@ struct CompareView: View {
     @State private var x = 0.5
     @State private var grab = false
 
+    /// Wo der Griff steht: linker Rand, linke Hälfte, rechte Hälfte, rechter Rand
+    private var zone: Int { x <= 0 ? 0 : x < 0.5 ? 1 : x < 1 ? 2 : 3 }
+
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width
+            let w = g.size.width, h = g.size.height
             ZStack(alignment: .topLeading) {
-                photo(after, g.size)
-                photo(before, g.size).mask(alignment: .leading) { Rectangle().frame(width: w * x) }
-                Rectangle().fill(.white).frame(width: 2).offset(x: w * x - 1)
-                Capsule().fill(.white).frame(width: 6, height: 44)
-                    .position(x: w * x, y: g.size.height / 2).scaleEffect(grab ? 1.15 : 1, anchor: .init(x: x, y: 0.5))
-                VStack {
-                    Spacer()
-                    HStack {
-                        date(before.day).opacity(x > 0.24 ? 1 : 0)
-                        Spacer()
-                        date(after.day).opacity(x < 0.76 ? 1 : 0)
-                    }
-                }
-                .padding(14)
-                .animation(.easeOut(duration: 0.15), value: x)
+                Photo(file: after.file).frame(width: w, height: h).clipped()
+                Photo(file: before.file).frame(width: w, height: h).clipped().mask(alignment: .leading) { Rectangle().frame(width: w * x) }
+                Rectangle().fill(.white).frame(width: 2, height: h).offset(x: w * x - 1).shadow(color: .black.opacity(0.3), radius: 3)
+                dates
+                grip.position(x: w * x, y: h * 0.76)
             }
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 6).onChanged { v in
-                grab = true
-                x = min(1, max(0, v.location.x / w))
-            }.onEnded { _ in grab = false })
+            .gesture(SidePan(changed: { p in slide(Double(p.x / max(1, w))) }, ended: { grab = false }))
         }
         .aspectRatio(512 / 680, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: 26))
-        .animation(.snappy(duration: 0.2), value: grab)
+        .clipShape(.rect(cornerRadius: 28))
+        .sensoryFeedback(.impact(weight: .medium), trigger: zone) { a, b in
+            // Ein Tick an der Mitte und an den Enden, nicht beim Weglaufen vom Rand
+            !(a == 0 && b == 1) && !(a == 3 && b == 2)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Vergleich \(before.day.full) mit \(after.day.full)")
         .accessibilityAdjustableAction { d in x = min(1, max(0, x + (d == .increment ? 0.1 : -0.1))) }
     }
 
-    @ViewBuilder private func photo(_ f: FaceEntry, _ s: CGSize) -> some View {
-        if let i = PhotoVault.image(f.file) {
-            Image(uiImage: i).resizable().scaledToFill().frame(width: s.width, height: s.height).clipped()
-        } else {
-            Rectangle().fill(Ink.fill)
+    private func slide(_ t: Double) {
+        let v = min(1, max(0, t))
+        // Die Mitte hält kurz fest
+        x = abs(v - 0.5) < 0.012 ? 0.5 : v
+        if !grab { grab = true }
+    }
+
+    private var grip: some View {
+        HStack(spacing: grab ? 10 : 5) {
+            Image(systemName: "chevron.left").opacity(x > 0 ? 1 : 0.25)
+            Image(systemName: "chevron.right").opacity(x < 1 ? 1 : 0.25)
         }
+        .font(.system(size: 14, weight: .bold))
+        .foregroundStyle(.white)
+        .frame(width: 54, height: 54)
+        .glassEffect(.regular, in: .circle)
+        .scaleEffect(grab ? 1.16 : 1)
+        .shadow(color: .black.opacity(0.35), radius: grab ? 14 : 7)
+        .animation(.spring(duration: 0.32, bounce: 0.42), value: grab)
+        .allowsHitTesting(false)
+    }
+
+    private var dates: some View {
+        VStack {
+            Spacer()
+            HStack {
+                date(before.day).opacity(x > 0.26 ? 1 : 0)
+                Spacer()
+                date(after.day).opacity(x < 0.74 ? 1 : 0)
+            }
+        }
+        .padding(14)
+        .animation(.easeOut(duration: 0.15), value: x > 0.26)
+        .animation(.easeOut(duration: 0.15), value: x < 0.74)
     }
 
     private func date(_ d: Day) -> some View {
-        Text(d.day2).font(.footnote.weight(.semibold)).padding(.horizontal, 11).frame(height: 30).background(.black.opacity(0.55), in: .capsule)
+        Text(d.full).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 12).frame(height: 32)
+            .glassEffect(.regular.tint(.black.opacity(0.45)), in: .capsule)
+    }
+}
+
+/// Noch kein Vergleich möglich: zeigt, was schon da ist und was als Nächstes dran ist
+struct WaitingView: View {
+    var angle: Angle
+    var old: FaceEntry?
+    var app: FaceEntry?
+    var choose: () -> Void
+    var shoot: () -> Void
+
+    private var have: FaceEntry? { app ?? old }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.14), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
+            if let have { half(have) } else { FaceGuide(wide: 0.46, middle: 0.29) }
+            LinearGradient(stops: [.init(color: .black.opacity(0), location: have == nil ? 0.3 : 0.46), .init(color: .black.opacity(0.9), location: 0.8)], startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 6) {
+                Spacer(minLength: 0)
+                Text(title).font(.title3.weight(.semibold))
+                Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.76)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                buttons.padding(.top, 12)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 20)
+        }
+        .aspectRatio(512 / 680, contentMode: .fit)
+        .clipShape(.rect(cornerRadius: 28))
+    }
+
+    /// Das Foto, das es schon gibt, steht auf seiner Seite. Die andere ist noch frei.
+    private func half(_ f: FaceEntry) -> some View {
+        let left = app == nil
+        return GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            Photo(file: f.file).frame(width: w, height: h).clipped().mask(alignment: left ? .leading : .trailing) { Rectangle().frame(width: w / 2) }
+            FaceGuide(wide: 0.62, middle: 0.44).mask(alignment: left ? .trailing : .leading) { Rectangle().frame(width: w / 2) }
+            Rectangle().fill(.white.opacity(0.6)).frame(width: 1.5, height: h).offset(x: w / 2 - 0.75)
+        }
+    }
+
+    private var title: String {
+        if old != nil, app != nil { return "Dein erstes App-Foto" }
+        if old != nil { return "Jetzt fehlt nur noch heute" }
+        if app != nil { return "Dein Anfang steht" }
+        switch angle {
+        case .front: return "Dein Startfoto"
+        case .left: return "Dein Profil von links"
+        case .right: return "Dein Profil von rechts"
+        }
+    }
+
+    private var detail: String {
+        if old != nil, app != nil { return "Ab dem zweiten siehst du hier, was sich seitdem verändert." }
+        if old != nil { return "Mach dein erstes Foto mit der App, dann steht hier der Vergleich." }
+        if app != nil { return "Ab dem zweiten Foto siehst du hier, was sich verändert. Mit einem alten Foto geht es sofort." }
+        return angle == .front ? "Wähl ein Foto von 2025, auf dem du gerade in die Kamera schaust. Damit vergleicht die App jedes neue."
+            : "Beide Seiten macht die App sonntags. Du kannst aber auch jetzt schon anfangen."
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if have == nil, angle != .front {
+            Button("Jetzt aufnehmen", action: shoot).buttonStyle(SolidButton())
+            second("Altes Foto wählen", choose)
+        } else if have == nil {
+            Button("Foto wählen", action: choose).buttonStyle(SolidButton())
+            second("Erst ein neues machen", shoot)
+        } else if app == nil {
+            Button("Foto machen", action: shoot).buttonStyle(SolidButton())
+            second("Anderes altes Foto", choose)
+        } else if old == nil {
+            Button("Altes Foto wählen", action: choose).buttonStyle(SolidButton(quiet: true))
+        }
+    }
+
+    private func second(_ name: String, _ run: @escaping () -> Void) -> some View {
+        Button(name, action: run).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.76)).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton())
+    }
+}
+
+/// Gestricheltes Oval wie in der Kamera
+struct FaceGuide: View {
+    /// Breite und Höhe der Mitte, als Anteil der Fläche
+    var wide: Double
+    var middle: Double
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width * wide
+            Ellipse().stroke(Color.white.opacity(0.42), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [6, 8]))
+                .frame(width: w, height: w * 1.36)
+                .position(x: g.size.width / 2, y: g.size.height * middle)
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -299,13 +484,15 @@ struct Filmstrip: View {
     @Binding var picked: UUID?
     private let wide: CGFloat = 42, high: CGFloat = 56
 
+    private var now: UUID? { faces.contains { $0.id == picked } ? picked : faces.last?.id }
+
     var body: some View {
         GeometryReader { g in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 5) {
                     ForEach(faces) { f in
                         Thumb(file: f.file).frame(width: wide, height: high).clipShape(.rect(cornerRadius: 9))
-                            .opacity(f.id == (picked ?? faces.last?.id) ? 1 : 0.5)
+                            .opacity(f.id == now ? 1 : 0.5)
                             .onTapGesture { withAnimation(.snappy) { picked = f.id } }
                     }
                 }
@@ -319,14 +506,14 @@ struct Filmstrip: View {
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2.5).frame(width: wide + 8, height: high + 8).allowsHitTesting(false) }
         }
         .frame(height: high + 10)
-        .sensoryFeedback(.selection, trigger: picked)
+        .sensoryFeedback(.selection, trigger: now)
         .accessibilityElement()
         .accessibilityLabel("Fotos durchblättern")
-        .accessibilityValue(faces.first { $0.id == picked }?.day.full ?? faces.last?.day.full ?? "")
+        .accessibilityValue(faces.first { $0.id == now }?.day.full ?? "")
         .accessibilityAdjustableAction { d in
-            let now = faces.firstIndex { $0.id == picked } ?? faces.count - 1
-            let next = min(faces.count - 1, max(0, now + (d == .increment ? 1 : -1)))
-            picked = faces[next].id
+            guard !faces.isEmpty else { return }
+            let i = faces.firstIndex { $0.id == now } ?? faces.count - 1
+            picked = faces[min(faces.count - 1, max(0, i + (d == .increment ? 1 : -1)))].id
         }
     }
 }
@@ -339,7 +526,7 @@ struct Thumb: View {
     var body: some View {
         ZStack {
             Rectangle().fill(Ink.fill)
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
+            if let i = PhotoVault.tiny(file) ?? image { Image(uiImage: i).resizable().scaledToFill() }
         }
         .task(id: file) { image = await PhotoVault.thumb(file) }
     }
@@ -397,49 +584,77 @@ struct Strands: View {
     }
 }
 
-extension Day {
-    /// "9. März 2025"
-    var day2: String { full }
-}
-
-/// Alter Umriss gestrichelt, neuer durchgezogen
+/// Alter Umriss gestrichelt, neuer durchgezogen. Was sicher gewachsen ist, leuchtet.
 struct OutlineView: View {
-    var before: [Double]
-    var after: [Double]
+    var before: BodyEntry?
+    var after: BodyEntry
+
+    /// Nur ein sicherer Zuwachs darf leuchten, sonst wäre es bloß eine andere Haltung
+    private var grown: Bool {
+        guard let before else { return false }
+        let keys: [KeyPath<BodyMetrics, Double?>] = [\.shoulders, \.chest, \.arm]
+        return keys.contains { k in BodyMeasure.change(before, after, k).map { $0.sure && $0.cm > 0 } ?? false }
+    }
 
     var body: some View {
+        let old = Self.pairs(before?.front ?? []), new = Self.pairs(after.front), lit = grown
         Canvas { c, size in
-            let all = before + after
-            let ys = stride(from: 1, to: all.count, by: 2).map { all[$0] }, xs = stride(from: 0, to: all.count, by: 2).map { all[$0] }
-            guard let top = ys.max(), let wide = xs.map(abs).max(), top > 0, wide > 0 else { return }
+            let all = old + new
+            guard let top = all.map(\.y).max(), let wide = all.map({ abs($0.x) }).max(), top > 0, wide > 0, new.count > 3 else { return }
             let s = min((size.height - 6) / top, (size.width - 6) / (2 * wide))
-            func path(_ v: [Double]) -> Path {
-                Path { p in
-                    for i in stride(from: 0, to: v.count - 1, by: 2) {
-                        let q = CGPoint(x: size.width / 2 + v[i] * s, y: size.height - 3 - v[i + 1] * s)
-                        if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
-                    }
-                    p.closeSubpath()
-                }
-            }
-            if after.count > 4 {
-                let now = path(after)
-                let skin = Gradient(colors: [.white.opacity(0.13), .white.opacity(0.03)])
-                c.fill(now, with: .linearGradient(skin, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                if before.count > 4 {
-                    // Zuwachs: neuer Umriss minus alter
-                    var grown = now
-                    grown.addPath(path(before))
+            func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: size.width / 2 + x * s, y: size.height - 3 - y * s) }
+            func path(_ v: [Pt]) -> Path { Self.smooth(v.map { at($0.x, $0.y) }) }
+
+            let now = path(new)
+            let skin = Gradient(colors: [.white.opacity(0.14), .white.opacity(0.03)])
+            c.fill(now, with: .linearGradient(skin, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            if old.count > 3 {
+                let then = path(old)
+                if lit {
+                    // Zuwachs: neuer Umriss minus alter, nur an Schultern, Brust und Armen
+                    var more = now
+                    more.addPath(then)
+                    let reach = (after.metrics.shoulders ?? 40) / 2 + 9
+                    let a = at(-reach, after.height * 0.86), b = at(reach, after.height * 0.56)
                     var warm = c
-                    warm.addFilter(.blur(radius: 5))
-                    warm.fill(grown, with: .color(Ink.glow), style: FillStyle(eoFill: true))
-                    c.fill(grown, with: .color(Ink.gain), style: FillStyle(eoFill: true))
-                    c.stroke(path(before), with: .color(.white.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    warm.clip(to: Path(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)))
+                    warm.addFilter(.shadow(color: Ink.glow, radius: 7))
+                    for _ in 0..<2 { warm.fill(more, with: .color(Ink.gain), style: FillStyle(eoFill: true)) }
                 }
-                c.stroke(now, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                c.stroke(then, with: .color(.white.opacity(0.42)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
+            c.stroke(now, with: .color(.white), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+
+            // Hier wird gemessen
+            func tape(_ width: Double?, _ height: Double) {
+                guard let width else { return }
+                let l = at(-width / 2, height), r = at(width / 2, height)
+                let p = Path { p in
+                    p.move(to: l); p.addLine(to: r)
+                    for q in [l, r] { p.move(to: CGPoint(x: q.x, y: q.y - 4)); p.addLine(to: CGPoint(x: q.x, y: q.y + 4)) }
+                }
+                c.stroke(p, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+            }
+            tape(after.metrics.shoulders, after.height * 0.79)
+            tape(after.metrics.chest, after.height * 0.71)
         }
+        .accessibilityElement()
         .accessibilityLabel("Umriss deines Körpers")
+    }
+
+    private static func pairs(_ v: [Double]) -> [Pt] {
+        stride(from: 0, to: v.count - 1, by: 2).map { Pt(x: v[$0], y: v[$0 + 1]) }
+    }
+
+    /// Weiche Linie: Aus jeder Ecke wird ein Bogen
+    private static func smooth(_ p: [CGPoint]) -> Path {
+        Path { path in
+            guard p.count > 3 else { return }
+            func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+            path.move(to: mid(p[p.count - 1], p[0]))
+            for i in p.indices { path.addQuadCurve(to: mid(p[i], p[(i + 1) % p.count]), control: p[i]) }
+            path.closeSubpath()
+        }
     }
 }
 
@@ -462,41 +677,19 @@ struct ImportView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                Picker("Blickwinkel", selection: $angle) { ForEach(Angle.allCases) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+                Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in angle = a }
                 Group {
-                    if let r = result {
-                        Image(decorative: r.aligned, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 26))
-                            .scaleEffect(x: mirrored ? -1 : 1).opacity(working ? 0.5 : 1)
-                    } else {
-                        PhotosPicker(selection: $pick, matching: .images) {
-                            VStack(spacing: 14) {
-                                if working { ProgressView() } else { Image(systemName: "plus").font(.system(size: 30)) }
-                                Text(problem ?? (angle == .front ? "Foto wählen, auf dem du gerade in die Kamera schaust" : "Foto von der Seite wählen")).multilineTextAlignment(.center)
-                            }
-                            .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.fill, in: .rect(cornerRadius: 26))
-                        }
-                        .buttonStyle(RowButton())
-                    }
+                    if let r = result { shown(r) } else { choose }
                 }
                 .aspectRatio(512 / 680, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .layoutPriority(1)
-                if let r = result {
-                    HStack(spacing: 10) {
-                        chip("Spiegeln", "arrow.left.and.right", mirrored) { withAnimation(.snappy) { mirrored.toggle() } }
-                        if angle == .front, (r.distance ?? 0) < 120 { chip("Entzerren", "perspective", straight) { straight.toggle(); Task { await measure() } } }
-                    }
-                    Text("Viele Selfies sind gespiegelt. Liegt dein Scheitel auf der falschen Seite, tipp auf „Spiegeln“.")
-                        .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    DatePicker("Aufgenommen am", selection: $date, in: ...Date(), displayedComponents: .date)
-                    HStack(spacing: 12) {
-                        Button("Anderes") { clear() }.buttonStyle(SolidButton(quiet: true))
-                        Button("Übernehmen", action: save).buttonStyle(SolidButton()).disabled(working)
-                    }
-                }
+                if let r = result { tools(r) }
                 Spacer(minLength: 0)
             }
-            .padding(24)
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
             .background(.black)
             .navigationTitle("Altes Foto")
             .navigationBarTitleDisplayMode(.inline)
@@ -507,17 +700,64 @@ struct ImportView: View {
         .onAppear { if Demo.value("-open") == "import", let i = Demo.portrait("demo-0")?.cgImage { result = .init(aligned: i, metrics: FaceMetrics(), distance: 31) } }
     }
 
+    private func shown(_ r: FaceAnalyzer.Result) -> some View {
+        Image(decorative: r.aligned, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 28))
+            .scaleEffect(x: mirrored ? -1 : 1)
+            .opacity(working ? 0.5 : 1)
+            .overlay { if working { ProgressView().controlSize(.large).tint(.white) } }
+    }
+
+    private var choose: some View {
+        PhotosPicker(selection: $pick, matching: .images) {
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.14), Color(white: 0.05)], startPoint: .top, endPoint: .bottom)
+                FaceGuide(wide: 0.56, middle: 0.38)
+                VStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    if working {
+                        ProgressView().controlSize(.large).tint(.white)
+                        Text("Sucht dein Gesicht").foregroundStyle(.white.opacity(0.76))
+                    } else {
+                        Text(problem ?? (angle == .front ? "Nimm eins, auf dem du gerade in die Kamera schaust und gut beleuchtet bist." : "Nimm eins, auf dem man dein Profil von der Seite sieht."))
+                            .font(.subheadline).foregroundStyle(.white.opacity(problem == nil ? 0.76 : 1)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Text(problem == nil ? "Foto wählen" : "Anderes Foto wählen").font(.body.weight(.semibold)).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity, minHeight: 56).background(.white, in: .capsule).padding(.top, 6)
+                    }
+                }
+                .padding(22)
+            }
+            .clipShape(.rect(cornerRadius: 28))
+        }
+        .buttonStyle(RowButton())
+        .disabled(working)
+    }
+
+    @ViewBuilder private func tools(_ r: FaceAnalyzer.Result) -> some View {
+        HStack(spacing: 10) {
+            chip("Spiegeln", "arrow.left.and.right", mirrored) { withAnimation(.snappy) { mirrored.toggle() } }
+            if angle == .front, (r.distance ?? 0) < 120 { chip("Entzerren", "perspective", straight) { straight.toggle(); Task { await measure() } } }
+        }
+        Text("Viele Selfies sind gespiegelt. Liegt dein Scheitel auf der falschen Seite, tipp auf „Spiegeln“.")
+            .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+        DatePicker("Aufgenommen am", selection: $date, in: ...Date(), displayedComponents: .date)
+        HStack(spacing: 12) {
+            Button("Anderes") { clear() }.buttonStyle(SolidButton(quiet: true))
+            Button("Übernehmen", action: save).buttonStyle(SolidButton()).disabled(working)
+        }
+    }
+
     private func chip(_ name: String, _ icon: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Label(name, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(on ? .black : .white)
-                .frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.white : Ink.fill, in: .capsule)
+                .frame(maxWidth: .infinity, minHeight: 46).modifier(Pill(solid: on)).contentShape(.capsule)
         }
-        .buttonStyle(RowButton())
+        .buttonStyle(.plain)
+        .disabled(working)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func clear() {
-        result = nil; pick = nil; problem = nil; source = nil; mirrored = false; straight = true
+        result = nil; pick = nil; problem = nil; source = nil; lens = nil; mirrored = false; straight = true
     }
 
     private func load(_ p: PhotosPickerItem) async {
@@ -525,7 +765,7 @@ struct ImportView: View {
         problem = nil
         defer { working = false }
         guard let d = try? await p.loadTransferable(type: Data.self), let i = Img.upright(d, maxSide: 4032) else {
-            problem = FaceAnalyzer.Failure.broken.errorDescription
+            problem = "Das Foto ließ sich nicht laden. Liegt es noch in iCloud, öffne es kurz in der Fotos-App und probier es nochmal."
             pick = nil
             return
         }
@@ -537,10 +777,13 @@ struct ImportView: View {
 
     private func measure() async {
         guard let i = source else { return }
+        let side = angle
         working = true
         defer { working = false }
         do {
-            let r = try await FaceAnalyzer.process(i, angle: angle, lens: lens, straighten: straight)
+            let r = try await FaceAnalyzer.process(i, angle: side, lens: lens, straighten: straight)
+            // Inzwischen auf eine andere Seite gewechselt: dann gehört das Ergebnis nicht mehr hierher
+            guard side == angle, source != nil else { return }
             withAnimation(.snappy) { result = r }
         } catch {
             problem = (error as? FaceAnalyzer.Failure)?.errorDescription ?? "Das hat nicht geklappt. Probier ein anderes Foto."
@@ -558,57 +801,157 @@ struct ImportView: View {
             store.add(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics))
             done?()
             dismiss()
-        } catch { problem = "Speichern hat nicht geklappt."; result = nil }
+        } catch {
+            problem = "Speichern hat nicht geklappt. Ist auf dem iPhone noch Platz?"
+            result = nil
+            pick = nil
+        }
     }
 }
 
-/// Alle Fotos hintereinander, als Film speicherbar
+/// Maßband als Regler: ziehen, bis der Zeiger stimmt
+struct RulerSlider: View {
+    /// 0…1
+    var value: Double
+    var ticks = 60
+    var every = 20
+    var name: String
+    var said: String
+    var move: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            Ruler(value: value, ticks: ticks, every: every)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    let t = Double((v.location.x - 2) / max(1, g.size.width - 4))
+                    move(min(1, max(0, t)))
+                })
+        }
+        .frame(height: 40)
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue(said)
+        .accessibilityAdjustableAction { d in
+            let step = 1 / Double(max(1, ticks))
+            move(min(1, max(0, value + (d == .increment ? step : -step))))
+        }
+    }
+}
+
+/// Alle Fotos hintereinander, weich überblendet und als Film speicherbar
 struct FilmView: View {
     var faces: [FaceEntry]
     @Environment(\.dismiss) private var dismiss
-    @State private var i = 0.0
+    /// Welches Foto gerade zu sehen ist. Dazwischen wird überblendet.
+    @State private var at = 0.0
     @State private var playing = true
     @State private var video: URL?
     @State private var working = false
+    @State private var problem = false
+
+    private var end: Double { Double(max(0, faces.count - 1)) }
+    private var base: Int { min(max(0, faces.count - 1), max(0, Int(at))) }
+    private var near: Int { min(max(0, faces.count - 1), max(0, Int(at.rounded()))) }
 
     var body: some View {
-        let n = max(1, faces.count), k = min(n - 1, Int(i))
         ZStack {
             Color.black.ignoresSafeArea()
-            VStack(spacing: 20) {
-                HStack {
-                    Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.accessibilityLabel("Schließen")
-                    Spacer()
-                    if let v = video {
-                        ShareLink(item: v) { Text("Video sichern").font(.body.weight(.semibold)) }
-                    } else {
-                        Button { Task { working = true; video = try? await Timelapse.export(faces.map(\.file)); working = false } } label: {
-                            if working { ProgressView() } else { Text("Als Video").font(.body.weight(.semibold)) }
-                        }
-                        .disabled(working)
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                top
+                Spacer(minLength: 14)
+                picture
+                if faces.indices.contains(near) {
+                    // Links angeschlagen, damit das Datum beim Durchlaufen ruhig steht
+                    Text(faces[near].day.full).font(.tall(46)).lineLimit(1).minimumScaleFactor(0.7).padding(.top, 20)
+                    Text("Foto \(near + 1) von \(faces.count)").font(.subheadline).monospacedDigit().foregroundStyle(Ink.soft)
                 }
-                Spacer(minLength: 0)
-                if faces.indices.contains(k), let im = PhotoVault.image(faces[k].file) {
-                    Image(uiImage: im).resizable().scaledToFit().clipShape(.rect(cornerRadius: 26))
-                    Text(faces[k].day.full).font(.tall(40)).contentTransition(.numericText())
+                Spacer(minLength: 14)
+                RulerSlider(value: end > 0 ? at / end : 0, name: "Zeitpunkt", said: faces.indices.contains(near) ? faces[near].day.full : "") { t in
+                    playing = false
+                    at = (t * end).rounded()
                 }
-                Spacer(minLength: 0)
-                Slider(value: $i, in: 0...Double(max(1, n - 1))) { if $0 { playing = false } }
-                Button { if Int(i) >= n - 1 { i = 0 }; playing.toggle() } label: {
-                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 24)).contentTransition(.symbolEffect(.replace)).frame(width: 66, height: 66).glassEffect(.regular.interactive(), in: .circle)
+                .sensoryFeedback(.selection, trigger: near) { _, _ in !playing }
+                Button { if at >= end { at = 0 }; playing.toggle() } label: {
+                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 24)).contentTransition(.symbolEffect(.replace))
+                        .frame(width: 66, height: 66).glassEffect(.regular.interactive(), in: .circle).contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
                 .accessibilityLabel(playing ? "Anhalten" : "Abspielen")
             }
-            .buttonStyle(RowButton())
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
         }
-        .task(id: playing) {
-            while playing, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(140))
-                if Int(i) >= n - 1 { playing = false } else { i = Double(Int(i) + 1) }
+        .alert("Der Film ließ sich nicht erstellen. Ist auf dem iPhone noch Platz?", isPresented: $problem) { Button("OK") {} }
+        .task(id: playing) { await play() }
+        .task(id: base) { await ahead() }
+        .onAppear { if faces.count < 2 { playing = false } }
+    }
+
+    private var top: some View {
+        HStack {
+            Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.accessibilityLabel("Schließen")
+            Spacer()
+            if let v = video {
+                ShareLink(item: v) { GlassLabel(text: "Video sichern", icon: "square.and.arrow.down") }
+            } else if working {
+                ProgressView().tint(.white).frame(width: 60, height: 44)
+            } else {
+                Button { Task { await export() } } label: { GlassLabel(text: "Als Video", icon: "film") }
             }
         }
+        .buttonStyle(.plain)
+    }
+
+    private var picture: some View {
+        ZStack {
+            if faces.indices.contains(base) { Photo(file: faces[base].file) }
+            if faces.indices.contains(base + 1) { Photo(file: faces[base + 1].file).opacity(blend) }
+        }
+        .aspectRatio(512 / 680, contentMode: .fit)
+        .clipShape(.rect(cornerRadius: 28))
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Dein Gesicht")
+    }
+
+    /// Jedes Foto steht kurz, dann geht es weich ins nächste über
+    private var blend: Double {
+        let t = min(1, max(0, (at - Double(base) - 0.4) / 0.6))
+        return t * t * (3 - 2 * t)
+    }
+
+    private func play() async {
+        guard playing, end > 0 else { return }
+        // Wenige Fotos laufen langsamer, damit man etwas sieht
+        let speed = min(8, max(1.4, end / 9))
+        var then = Date()
+        while !Task.isCancelled, playing, at < end {
+            try? await Task.sleep(for: .milliseconds(16))
+            let now = Date()
+            // Nach einer Unterbrechung nicht springen
+            at = min(end, at + min(0.1, now.timeIntervalSince(then)) * speed)
+            then = now
+        }
+        if at >= end { playing = false }
+    }
+
+    /// Die nächsten Bilder schon mal entpacken
+    private func ahead() async {
+        for i in (base + 1)...(base + 5) where faces.indices.contains(i) {
+            guard !Task.isCancelled else { return }
+            _ = await PhotoVault.full(faces[i].file)
+        }
+    }
+
+    private func export() async {
+        playing = false
+        at = at.rounded()
+        working = true
+        video = try? await Timelapse.export(faces.map(\.file))
+        working = false
+        if video == nil { problem = true }
     }
 }
