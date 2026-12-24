@@ -58,11 +58,12 @@ struct WorkoutView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear {
             if w == nil { w = begin() }
+            store.training = true
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
-        .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0) }
+        .onDisappear { store.training = false; UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
+        .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0, focus: focus, place: place) }
         .sensoryFeedback(.success, trigger: beat)
         .confirmationDialog("Training beenden?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Später weitermachen") { if let w { store.update { $0.draft = w.draft } }; dismiss() }
@@ -72,7 +73,9 @@ struct WorkoutView: View {
     }
 
     private func begin() -> Workout {
-        let n = Workout(store.data, day: store.today, focus: focus, place: place)
+        // Kurz nach Mitternacht geht das Training von gestern Abend weiter
+        let old = store.data.draft.flatMap { $0.runs(on: store.today) && $0.focus == focus && $0.place == place ? $0 : nil }
+        let n = Workout(store.data, day: old?.day ?? store.today, focus: focus, place: place)
         if let o = Demo.value("-open") {
             if o == "workout-rest" { n.completeSet(); n.endRest(); n.completeSet(); n.hurry(Double(Demo.value("-late") ?? "0") ?? 0) }
             if o == "workout-end" || o == "push-end" { while n.phase != .finish { n.completeSet(); n.endRest() } }
@@ -95,7 +98,7 @@ struct WorkoutView: View {
     private func save(_ w: Workout) {
         let s = w.session(pain: pain)
         guard !s.logs.isEmpty else { store.update { $0.draft = nil }; dismiss(); return }
-        store.finish(s, Dictionary(uniqueKeysWithValues: w.outcomes(pain: pain).map { ($0.exercise.id, $0.outcome.state) }))
+        store.finish(s, w.next(pain: pain))
         dismiss()
     }
 
@@ -127,7 +130,7 @@ struct WorkoutView: View {
     }
 
     private func title(_ w: Workout) -> some View {
-        let n = w.logs[w.index].sets.count
+        let n = w.logs[w.index].sets.count, levels = w.exercise.levels, level = w.state.level
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 7) {
                 Text(w.exercise.name).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -138,7 +141,7 @@ struct WorkoutView: View {
                         }
                     }
                     .accessibilityHidden(true)
-                    Text("Satz \(w.setNumber) von \(w.dose.sets)\(w.state.level > 0 ? ", " + w.exercise.levels[w.state.level] : "")")
+                    Text("Satz \(w.setNumber) von \(w.dose.sets)\(level > 0 && level < levels.count ? ", " + levels[level] : "")")
                         .font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
@@ -161,7 +164,7 @@ struct WorkoutView: View {
             hint(w).padding(.top, 9)
             HStack(alignment: .top) {
                 Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
-                         minus: { w.reps = max(0, w.reps - (e.kind == .hold ? 5 : 1)) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
+                         minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
                 Spacer()
                 if e.kind == .weight {
                     Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step })

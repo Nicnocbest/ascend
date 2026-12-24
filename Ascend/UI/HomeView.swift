@@ -8,7 +8,7 @@ struct HomeView: View {
     @Environment(\.dynamicTypeSize) private var type
     var openTraining: () -> Void
 
-    @State private var camera = false
+    @State private var camera: Shoot?
     @State private var body_ = false
     @State private var settings = false
     @State private var fitbit = false
@@ -31,6 +31,8 @@ struct HomeView: View {
     @State private var near = true
     @State private var landed = 0
 
+    /// Welche Fotos gleich drankommen. Steht beim Öffnen fest, sonst würde die Liste mit jedem Foto kürzer und die Ansage falsch.
+    private struct Shoot: Identifiable { var id = UUID(); var angles: [Angle] }
     private enum Goal: String, CaseIterable { case face, training, creatine }
     private struct Flying { var goal: Goal; var key = UUID() }
 
@@ -65,7 +67,7 @@ struct HomeView: View {
     }
 
     /// Etwas liegt über der Startseite
-    private var covered: Bool { camera || body_ || settings || fitbit || dad }
+    private var covered: Bool { camera != nil || body_ || settings || fitbit || dad }
 
     var body: some View {
         GeometryReader { screen in
@@ -93,7 +95,7 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
         }
         .background(.black)
-        .fullScreenCover(isPresented: $camera) { FaceCaptureView(angles: sunday ? Angle.allCases.filter { !store.data.hasFace(on: today, $0) }.ifEmpty(Angle.allCases) : [.front]) }
+        .fullScreenCover(item: $camera) { FaceCaptureView(angles: $0.angles) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: $fitbit) { NavigationStack { FitbitView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { fitbit = false } } } } }
@@ -111,10 +113,16 @@ struct HomeView: View {
         switch Demo.value("-open") {
         case "dad": dad = true
         case "settings": settings = true
-        case "face": camera = true
+        case "face": shoot()
         case "body": body_ = true
         default: break
         }
+    }
+
+    /// Sonntags alle Seiten, die noch fehlen, sonst nur von vorne
+    private func shoot() {
+        let open = Angle.allCases.filter { !store.data.hasFace(on: today, $0) }
+        camera = Shoot(angles: sunday ? open.ifEmpty(Angle.allCases) : [.front])
     }
 
     // MARK: Berg
@@ -275,7 +283,7 @@ struct HomeView: View {
                 row("Papa-Tage", "Wann bist du diese Woche dort?", nil) { dad = true }
                 Hairline()
             }
-            row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { camera = true }
+            row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { shoot() }
             Hairline()
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
@@ -290,7 +298,8 @@ struct HomeView: View {
             row("Kreatin", "\(Num.de(store.data.settings.creatineGrams)) g", store.creatineDone, .creatine) { store.toggleCreatine() }
                 .sensoryFeedback(.selection, trigger: store.creatineDone)
             Hairline()
-            if Ascent.full(store.data, today) {
+            // Sonntags erst, wenn auch die Seiten drin sind. Sonst stünde das neben einem offenen Kreis.
+            if Ascent.full(store.data, today), faceDone {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: "sparkle").foregroundStyle(Ink.gain)
                     Text("Alles drin. Über deinem Berg leuchtet ein neuer Stern.").fixedSize(horizontal: false, vertical: true)
@@ -298,7 +307,7 @@ struct HomeView: View {
                 .font(.subheadline).padding(.top, 16).transition(.opacity)
             }
         }
-        .animation(.snappy, value: Ascent.full(store.data, today))
+        .animation(.snappy, value: Ascent.full(store.data, today) && faceDone)
     }
 
     /// "Bei Papa, zwei Sätze mehr, etwa 45 Minuten"

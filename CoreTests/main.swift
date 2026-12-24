@@ -451,5 +451,6 @@ do {
 }
 
 MainActor.assumeIsolated { testWorkout() }
+MainActor.assumeIsolated { testStorage() }
 print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
 exit(failed == 0 ? 0 : 1)
