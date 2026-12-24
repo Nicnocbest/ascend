@@ -82,6 +82,16 @@ func testStory() {
     check(Story.remove(newer, from: &d) == [newer.file] && Story.start(d, .front) == one, "Altes weg: erstes App-Foto")
     check((try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))) == d, "Die Wahl wird gespeichert")
 
+    // Was im Menü zur Wahl steht
+    d.faces = [old, one, two]; d.anchor = nil
+    func names(_ picked: FaceEntry? = nil) -> [String] { Story.choices(d, .front, picked: picked?.id).map(\.name) }
+    check(names() == ["Foto von 2025", "Erstes App-Foto"] && names(old) == names() && names(one) == names(), "Altes und erstes App-Foto")
+    check(names(two) == ["Foto von 2025", "Erstes App-Foto", "Foto vom 24. Dezember"], "Dazu das aus dem Streifen")
+    Story.choose(two, in: &d)
+    check(names() == ["Foto von 2025", "Erstes App-Foto", "Foto vom 24. Dezember"] && names(two) == names(), "Das gewählte steht immer dabei, aber nur einmal")
+    check(Story.choices(d, .front, picked: nil).contains { $0.face == Story.start(d, .front) }, "Eins hat immer den Haken")
+    check(Story.choices(d, .left, picked: nil).isEmpty, "Seite ohne Fotos: keine Wahl")
+
     // Was heute dran ist. Der 24.12.2026 ist ein Donnerstag, der 27. ein Sonntag.
     d = AppData(startDay: day - 2)
     check(Story.wanted(d, day - 1) == [.front] && Story.line(d, day - 1) == "Foto von vorne", "Vor dem 24. bleibt alles wie bisher")

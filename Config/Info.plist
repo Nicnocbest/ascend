@@ -17,7 +17,7 @@
 	<key>NSFaceIDUsageDescription</key><string>Damit nur du deine Fotos und Werte siehst.</string>
 	<key>NSHealthShareUsageDescription</key><string>Ascend liest Schlaf, Ruhepuls und Atmung deiner Fitbit, um deinen Report zu schreiben.</string>
 	<key>NSHealthUpdateUsageDescription</key><string>Ascend schreibt nichts in Apple Health.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du deinen Zeitraffer und dein Sternbild in Fotos sichern kannst.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du Zeitraffer, Vergleich und Sternbild in Fotos sichern kannst.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UILaunchScreen</key>
