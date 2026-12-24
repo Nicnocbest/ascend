@@ -177,6 +177,26 @@ func testBedtime() {
     var fresh = term
     fresh.health[(school - 5).iso]?.wake = 12.5
     check(News.time(fresh, free: true, today: school - 5) == (10, 15), "Die neue Nacht verschiebt den Morgen nicht mehr, sonst käme er zweimal")
+    // Auch von einem freien Tag zum nächsten: Was abends für morgen eingetragen ist, gilt morgens noch. Sonst kommt es zweimal oder gar nicht.
+    var drift = blank
+    drift.settings.morningReminder = true
+    let xmas = Day(2026, 12, 24)
+    for (i, w) in [9, 9.25, 10.75, 10.5, 9.5, 11, 8.75, 10].enumerated() {
+        let day = xmas + i, id = "morning-\((day.weekday + 1) % 7 + 1)"
+        func note(_ now: Date) -> Note.When? { News.plan(drift, now: now, cal).first { $0.id == id }?.when }
+        let t = News.time(drift, free: true, today: day)
+        let eve = note(at(day - 1, 22))
+        check(eve == .at(at(day, t.hour, t.minute)) || eve == .weekly((day.weekday + 1) % 7 + 1, hour: t.hour, minute: t.minute), "Abends schon die Zeit von morgen: \(String(describing: eve))")
+        drift.health[day.iso] = HealthDay(sleep: 8, bed: w - 9, wake: w, awake: 0.4)
+        // Kam sie schon, darf heute keine zweite mehr stehen, auch keine wöchentliche mit späterer Uhrzeit
+        for h in t.hour + 1..<14 {
+            switch note(at(day, h)) {
+            case let .at(x)?: check(Day(x, calendar: cal) > day, "Zweimal am \(day)")
+            case let .weekly(_, hour, minute)?: check(at(day, hour, minute) <= at(day, h), "Wöchentlich nochmal am \(day)")
+            default: check(false, "Fehlt am \(day)")
+            }
+        }
+    }
     fresh.settings.weekendHour = 11
     check(News.time(fresh, free: true, today: school - 5) == (11, 0), "Selbst eingestellt gewinnt")
 

@@ -10,6 +10,9 @@ struct WhatsNew: ViewModifier {
 
     private static let version = "1.4", key = "newsSeen"
 
+    /// Wer gerade erst anfängt, für den ist alles neu
+    static func skip() { UserDefaults.standard.set(version, forKey: key) }
+
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $open) { WhatsNewView() }
@@ -18,17 +21,14 @@ struct WhatsNew: ViewModifier {
                 // Erst die Startseite ankommen lassen
                 try? await Task.sleep(for: .milliseconds(900))
                 guard !Task.isCancelled else { return }
-                UserDefaults.standard.set(Self.version, forKey: Self.key)
+                Self.skip()
                 open = true
             }
     }
 
     private var due: Bool {
         if Demo.isOn { return Demo.value("-open") == "news" }
-        guard UserDefaults.standard.string(forKey: Self.key) != Self.version else { return false }
-        // Wer heute erst anfängt, für den ist alles neu
-        if store.data.startDay == store.today { UserDefaults.standard.set(Self.version, forKey: Self.key); return false }
-        return true
+        return UserDefaults.standard.string(forKey: Self.key) != Self.version
     }
 }
 
@@ -70,7 +70,11 @@ struct WhatsNewView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { foot }
         .background(.black)
         .presentationDragIndicator(.visible)
-        .task { allowed = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+        .task {
+            allowed = await Notifier.status()
+            // Erlaubt ist es schon. Dann gehen sie auch an, wenn du das Blatt nur wegwischst.
+            if allowed == .authorized { on() }
+        }
     }
 
     /// Ohne Mitteilungen könnte Ascend sich morgens nicht melden, deshalb hier einmal fragen
@@ -98,11 +102,7 @@ struct WhatsNewView: View {
                 .buttonStyle(SolidButton())
                 later("Lieber nicht")
             default:
-                Button("Alles klar") {
-                    if allowed == .authorized { on() }
-                    dismiss()
-                }
-                .buttonStyle(SolidButton())
+                Button("Alles klar") { dismiss() }.buttonStyle(SolidButton())
             }
         }
         .padding(.horizontal, 24)

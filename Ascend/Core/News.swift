@@ -175,7 +175,7 @@ enum News {
     /// Für jeden Wochentag der nächste Termin. Was an dem Tag schon erledigt ist, fehlt.
     /// Hat ein Tag seinen eigenen Text oder seine eigene Zeit, kommt er nur einmal. Sonst wiederholt er sich, auch wenn du die App länger nicht öffnest.
     static func plan(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
-        let s = d.settings, today = Day(now, calendar: cal), school = time(d, free: false, today: today), off = time(d, free: true, today: today)
+        let s = d.settings, today = Day(now, calendar: cal), school = time(d, free: false, today: today)
         var out: [Note] = []
         /// An diesen Abenden steht das Waschen schon in der Erinnerung ans Schlafengehen
         var nights: Set<Day> = []
@@ -190,12 +190,15 @@ enum News {
             let first = today + i, w = (first.weekday + 1) % 7 + 1
             /// late: so viele Minuten nach der Morgenzeit. own: Dieser Tag hat seinen eigenen Text.
             func next(late: Int = 0, _ own: (Day) -> Bool = { _ in false }) -> (day: Day, when: Note.When) {
-                func clock(_ free: Bool) -> (hour: Int, minute: Int) {
-                    let t = free ? off : school, m = min(1439, t.hour * 60 + t.minute + late)
+                // Jeder freie Tag hat seine eigene Zeit. Sonst rückt die Nacht von gestern eine Mitteilung weiter, die heute schon kam.
+                func clock(_ day: Day, _ free: Bool) -> (hour: Int, minute: Int) {
+                    let t = free ? time(d, free: true, today: day) : school, m = min(1439, t.hour * 60 + t.minute + late)
                     return (m / 60, m % 60)
                 }
-                let day = date(first, clock(free(first)), cal) > now ? first : first + 7, t = clock(free(day))
-                return (day, t == clock(day.weekday >= 5) && !own(day) ? .weekly(w, hour: t.hour, minute: t.minute) : .at(date(day, t, cal)))
+                let day = date(first, clock(first, free(first)), cal) > now ? first : first + 7, t = clock(day, free(day))
+                // Jede Woche heißt für iOS: beim nächsten Treffer, und der kann noch heute sein
+                let weekly = t == clock(day, day.weekday >= 5) && !own(day) && (day == first || date(first, t, cal) <= now)
+                return (day, weekly ? .weekly(w, hour: t.hour, minute: t.minute) : .at(date(day, t, cal)))
             }
             if s.morningReminder {
                 let a = next { day in night(d, on: day) != nil || due(d, day).contains { done(d, $0, day) } }

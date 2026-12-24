@@ -745,7 +745,7 @@ struct CareSetup: View {
                 Hairline()
                 Toggle(isOn: $morning) { two("Morgens", "Foto, Pflege und Tagesform zusammen") }.frame(minHeight: 72)
                 if morning {
-                    DatePicker("Uhrzeit", selection: $time, displayedComponents: .hourAndMinute).padding(.bottom, 14)
+                    DatePicker("An Schultagen", selection: $time, displayedComponents: .hourAndMinute).padding(.bottom, 14)
                 }
                 Hairline()
                 Toggle(isOn: $care.evening) { two("Abends", store.data.settings.bedtime == true ? "Zusammen mit der Schlafenszeit" : "Um 21 Uhr waschen und eincremen") }.frame(minHeight: 72)

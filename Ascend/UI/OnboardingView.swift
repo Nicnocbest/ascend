@@ -25,7 +25,7 @@ struct OnboardingView: View {
                 .mask { edge }
                 .transition(.opacity)
                 Button(page == 0 ? "Los geht's" : page == 5 ? "Fertig" : "Weiter") {
-                    if page == 5 { store.update { $0.settings.onboarded = true; $0.startDay = store.today; $0.dadWeek = store.today.weekStart } } else { withAnimation(.snappy) { page += 1 } }
+                    if page == 5 { WhatsNew.skip(); store.update { $0.settings.onboarded = true; $0.startDay = store.today; $0.dadWeek = store.today.weekStart } } else { withAnimation(.snappy) { page += 1 } }
                 }
                 .buttonStyle(SolidButton())
                 if page > 0 {
