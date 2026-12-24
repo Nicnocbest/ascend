@@ -5,8 +5,6 @@ import UIKit
 struct JourneyView: View {
     @Environment(AppStore.self) private var store
     @State private var angle = Demo.value("-angle").flatMap(Angle.init) ?? .front
-    /// true: Vergleich mit deinem alten Foto, false: mit dem ersten Foto aus der App
-    @State private var fromOld = true
     @State private var importing = false
     @State private var film = false
     @State private var scan = false
@@ -16,11 +14,11 @@ struct JourneyView: View {
     @State private var picked: UUID?
 
     private var today: Day { store.today }
-    private var shots: [FaceEntry] { store.data.faces(angle) }
-    private var old: FaceEntry? { shots.first { !$0.guided } }
-    private var firstApp: FaceEntry? { shots.first(where: \.guided) }
-    private var start: FaceEntry? { fromOld ? old ?? firstApp : firstApp ?? old }
-    private var after: FaceEntry? { shots.first { $0.id == picked } ?? shots.last }
+    private var shots: [FaceEntry] { Story.shots(store.data, angle) }
+    private var old: FaceEntry? { Story.old(store.data, angle) }
+    private var firstApp: FaceEntry? { Story.first(store.data, angle) }
+    private var start: FaceEntry? { Story.start(store.data, angle) }
+    private var after: FaceEntry? { shots.first { $0.id == picked } ?? Story.now(store.data, angle) }
 
     var body: some View {
         ScrollView {
@@ -72,11 +70,12 @@ struct JourneyView: View {
         .padding(.top, 16)
         if shots.count > 3 { Filmstrip(faces: shots, picked: $picked).id(angle).padding(.horizontal, -24).padding(.top, 10) }
         HStack {
-            if let o = old, firstApp != nil {
+            if let o = old, let f = firstApp {
+                let fromOld = start?.id == o.id
                 let year = "Seit \(String(o.day.ymd.y))", app = "Seit dem ersten App-Foto"
                 Menu {
-                    Button(year) { fromOld = true }
-                    Button(app) { fromOld = false }
+                    Button(year) { store.choose(o) }
+                    Button(app) { store.choose(f) }
                 } label: {
                     HStack(spacing: 5) {
                         Text(fromOld ? year : app)
@@ -131,7 +130,7 @@ struct JourneyView: View {
                 Text("Haut und Augen schwanken, zum Beispiel nach kurzen Nächten. Entscheidend ist die Linie über Wochen.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             }
-            if fromOld, start?.guided == false {
+            if start?.guided == false {
                 Text("Das Licht war auf dem alten Foto anders, deshalb ist dieser Vergleich nur grob. Genau wird er ab dem ersten App-Foto.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
             }
@@ -774,9 +773,7 @@ struct ImportView: View {
         guard let r = result else { return }
         do {
             let f = try PhotoVault.save(mirrored ? Img.flip(r.aligned) ?? r.aligned : r.aligned)
-            // Es gibt pro Blickwinkel genau ein altes Foto
-            for o in store.data.faces where o.angle == angle && !o.guided { store.remove(o) }
-            store.add(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics))
+            store.bring(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics))
             done?()
             dismiss()
         } catch {

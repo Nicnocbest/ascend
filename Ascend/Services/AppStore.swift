@@ -318,15 +318,18 @@ final class AppStore {
         if CarePlan.counts(s) { sweated(Date()) }
     }
 
-    func add(_ face: FaceEntry) {
-        // Pro Tag und Blickwinkel zählt das letzte Foto
-        let old = data.faces.filter { $0.day == face.day && $0.angle == face.angle && $0.guided == face.guided }
-        update { d in
-            d.faces.removeAll { f in old.contains { $0.id == f.id } }
-            d.faces.append(face)
-        }
-        drop(old.map(\.file))
-    }
+    // MARK: Fotos
+
+    /// Neues Foto aus der Kamera. Pro Tag und Blickwinkel zählt das letzte.
+    func add(_ face: FaceEntry) { change { Story.add(face, to: &$0) } }
+
+    /// Altes Foto aus der Mediathek. Damit wird ab jetzt verglichen.
+    func bring(_ face: FaceEntry) { change { Story.bring(face, to: &$0) } }
+
+    /// Dieses Foto steht ab jetzt links im Vergleich
+    func choose(_ face: FaceEntry) { update { Story.choose(face, in: &$0) } }
+
+    func remove(_ face: FaceEntry) { change { Story.remove(face, from: &$0) } }
 
     /// Dreht ein gespiegeltes Foto um
     func flip(_ face: FaceEntry) {
@@ -338,8 +341,10 @@ final class AppStore {
         drop([face.file])
     }
 
-    func remove(_ face: FaceEntry) {
-        update { d in d.faces.removeAll { $0.id == face.id } }
-        drop([face.file])
+    /// Ändern und die Dateien löschen, die danach niemand mehr braucht
+    private func change(_ run: (inout AppData) -> [String]) {
+        var gone: [String] = []
+        update { gone = run(&$0) }
+        if !gone.isEmpty { drop(gone) }
     }
 }
