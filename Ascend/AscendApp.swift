@@ -6,6 +6,8 @@ struct AscendApp: App {
     @State private var health = HealthService.shared
     @State private var lock = LockService()
 
+    init() { Notifier.listen() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -25,6 +27,8 @@ struct RootView: View {
     @Environment(LockService.self) private var lock
     @Environment(\.scenePhase) private var phase
     @State private var tab = Int(Demo.value("-tab") ?? "0") ?? 0
+    /// Anleitung zur Pflege, von Home oder aus einer Mitteilung
+    @State private var router = CareRouter.shared
 
     private var guarded: Bool { store.data.settings.faceLock && store.data.settings.onboarded }
     /// Nur Vorhang für die App-Übersicht, nichts zum Entsperren
@@ -39,8 +43,10 @@ struct RootView: View {
             if (guarded && !lock.open) || phase != .active && !Demo.isOn { cover }
         }
         .background(.black)
+        .fullScreenCover(item: guide) { CareView(moment: $0) }
+        .onAppear { demo() }
         .task { await lock.unlock(enabled: guarded) }
-        .task { await Notifier.refresh(store.data.settings) }
+        .task { await Notifier.refresh(store.data) }
         .onChange(of: phase) { _, p in
             switch p {
             case .active:
@@ -50,6 +56,8 @@ struct RootView: View {
                     await lock.unlock(enabled: guarded)
                     await health.refresh(store)
                 }
+                // Ein Wochentag, der ausgelassen wurde, kommt so wieder dazu
+                Task { await Notifier.refresh(store.data) }
             case .background:
                 lock.leave()
                 store.save()
@@ -57,6 +65,30 @@ struct RootView: View {
             }
         }
         .alert(store.problem ?? "", isPresented: Binding(get: { store.problem != nil }, set: { if !$0 { store.problem = nil } })) { Button("OK") {} }
+    }
+
+    /// Geht erst auf, wenn die App entsperrt ist. Sonst läge die Anleitung über der Sperre.
+    private var guide: Binding<CareMoment?> {
+        let free = lock.open || !guarded
+        let now = free && store.data.settings.onboarded ? router.open : nil
+        return Binding(get: { now }, set: { v in
+            // Schließt nur die Sperre das Fenster, geht es nach dem Entsperren weiter
+            if v == nil, lock.open || !guarded { router.open = nil }
+        })
+    }
+
+    /// Nur für Screenshots: -care on, ask, first, serum oder gym und -open care-morning
+    private func demo() {
+        guard Demo.isOn else { return }
+        if let v = Demo.value("-care") {
+            var c = Care(from: store.today - 20)
+            c.serumDue = v == "ask" ? store.today : store.today + 3
+            if v == "first" { c.serumFrom = store.today }
+            if v == "serum" { c.serumFrom = store.today - 9 }
+            if v == "gym" { c.sweat = Date().addingTimeInterval(-300) }
+            store.update { $0.care = c }
+        }
+        if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
     }
 
     private var tabs: some View {
