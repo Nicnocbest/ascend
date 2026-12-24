@@ -169,6 +169,9 @@ struct Settings: Codable, Equatable {
     var nightNews: Bool? = nil
     /// Abends ans Schlafengehen erinnern. nil heißt: aus
     var bedtime: Bool? = nil
+    /// Wann du aufstehst, in Stunden, für Werktage und fürs Wochenende. nil heißt: wie in deinen letzten Nächten
+    var wakeWork: Double? = nil
+    var wakeFree: Double? = nil
 }
 
 struct AppData: Codable, Equatable {
