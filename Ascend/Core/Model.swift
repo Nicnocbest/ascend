@@ -167,6 +167,11 @@ struct Settings: Codable, Equatable {
     var lastCut = Day(2026, 12, 9)
     var modCut = Day(2027, 2, 10)
     var onboarded = false
+    /// Uhrzeit am Wochenende und in den Ferien. nil heißt: 9:30
+    var weekendHour: Int? = nil
+    var weekendMinute: Int? = nil
+    /// Meldung, wenn du krank werden könntest. nil heißt: an
+    var sickNews: Bool? = nil
     /// Meldung, sobald deine Nacht da ist. nil heißt: an
     var nightNews: Bool? = nil
     /// Abends ans Schlafengehen erinnern. nil heißt: aus
@@ -212,6 +217,8 @@ struct AppData: Codable, Equatable {
     var foodTurn: [String: Int]? = nil
     /// Startfoto je Blickwinkel, falls du selbst eins gewählt hast
     var anchor: [String: UUID]? = nil
+    /// Tag, dessen Nacht du schon als Mitteilung bekommen oder in der App gesehen hast
+    var told: Day? = nil
     /// Tag, an dem du zuletzt gewarnt wurdest, dass du krank werden könntest
     var warned: Day? = nil
 

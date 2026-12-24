@@ -105,6 +105,7 @@ struct HomeView: View {
         .task { await health.refresh(store) }
         .sensoryFeedback(.success, trigger: landed)
         .onAppear { demo(); arrive() }
+        .onChange(of: Way.shared.camera, initial: true) { if Way.shared.camera { Way.shared.camera = false; shoot() } }
         .onDisappear { leave() }
         .onChange(of: truth) { sync() }
         .onChange(of: covered) { _, now in if !now { later() } }

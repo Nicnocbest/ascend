@@ -17,7 +17,7 @@ final class AppStore {
 
     @ObservationIgnored private var pending: Task<Void, Never>?
     /// Die Datei ist gelesen, oder es gab noch keine. Vorher wird nichts geschrieben, sonst wären alle Daten weg.
-    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private(set) var loaded = false
     /// Es gibt Änderungen, die noch nicht in der Datei stehen
     @ObservationIgnored private var dirty = false
     /// An diesem Tag kam zuletzt eine ältere Fassung zur Seite

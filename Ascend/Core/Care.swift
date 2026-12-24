@@ -323,11 +323,6 @@ enum CarePlan {
 
     /// Ist heute schon alles drin, zählt die Pflege erst ab morgen. Sonst ginge der Stern wieder aus.
     static func start(_ data: AppData, today: Day) -> Day { Ascent.full(data, today) ? today + 1 : today }
-
-    /// Text der einen Mitteilung am Morgen. Das Foto kommt zuerst, denn Creme verändert, wie die Haut darauf aussieht.
-    static func wake(_ care: Care?) -> String {
-        care == nil ? "Foto, Kreatin und deine Tagesform. Dauert eine Minute." : "Erst das Foto, dann die Pflege, danach Tagesform und Kreatin."
-    }
 }
 
 /// Welche Anleitung gerade offen sein soll. Die Karte auf Home und angetippte Mitteilungen setzen sie, AscendApp zeigt sie.
