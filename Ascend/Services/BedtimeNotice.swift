@@ -20,10 +20,4 @@ enum BedtimeNotice {
             n.add(UNNotificationRequest(identifier: id, content: text, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
     }
-
-    /// Angetippt: Die Schlafseite geht auf
-    @MainActor
-    static func tapped(_ id: String) {
-        if id.hasPrefix("bedtime") { Way.shared.open = .sleep }
-    }
 }

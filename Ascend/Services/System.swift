@@ -93,33 +93,60 @@ final class Way {
     }
 
     var open: Spot?
+    /// Die Kamera soll aufgehen, aus der Mitteilung am Morgen oder vom App-Zeichen
+    var camera = false
+    /// Der Tab Training soll aufgehen
+    var training = false
 }
 
 enum Notifier {
     /// Ganz am Anfang aufrufen, sonst geht das Antippen verloren, wenn die App dafür erst starten muss
-    static func listen() { UNUserNotificationCenter.current().delegate = gate }
+    static func listen() {
+        let n = UNUserNotificationCenter.current()
+        n.delegate = gate
+        n.setNotificationCategories(sorts())
+    }
 
     private static let gate = Gate()
 
-    /// Zeigt Mitteilungen auch in der offenen App und öffnet beim Antippen die passende Anleitung
+    /// Zeigt Mitteilungen auch in der offenen App, öffnet beim Antippen die passende Seite und hakt ab, was du direkt in der Mitteilung antippst
     private final class Gate: NSObject, UNUserNotificationCenterDelegate {
         func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
             let id = notification.request.identifier
-            // Das Ende der Pause siehst und hörst du im Training schon. Und wer die Anleitung offen hat, braucht keine Erinnerung daran.
+            // Das Ende der Pause siehst und hörst du im Training schon, und was morgens offen ist, steht auf Home. Wer die Anleitung offen hat, braucht keine Erinnerung daran.
             let guided = Thread.isMainThread && MainActor.assumeIsolated { CareRouter.shared.open != nil }
-            let quiet = id == "rest" || (guided && CareRouter.moment(id) != nil)
-            completionHandler(quiet ? [] : [.banner, .list, .sound])
+            let seen = id == "rest" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
+            completionHandler(seen ? [] : notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
         }
 
         func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-            let id = response.notification.request.identifier
-            Task { @MainActor in BedtimeNotice.tapped(id) }
-            if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-                Task { @MainActor in CareRouter.shared.tapped(id, AppStore.shared.data) }
+            let card = Notifier.card(response.notification), action = response.actionIdentifier
+            Task { @MainActor in
+                if action == UNNotificationDefaultActionIdentifier {
+                    open(card.id)
+                } else if let t = News.Todo(rawValue: action) {
+                    await AppStore.shared.tick(t, from: card)
+                }
+                // Erst jetzt darf iOS die App wieder schlafen legen
+                completionHandler()
             }
-            completionHandler()
+        }
+
+        @MainActor
+        private func open(_ id: String) {
+            switch id {
+            case News.night: Way.shared.open = .sleep
+            case News.sick: Way.shared.open = .warn
+            case _ where id.hasPrefix("bedtime"):
+                // Steht das Waschen noch aus, geht erst die Anleitung auf
+                let d = AppStore.shared.data
+                if Bedtime.washes(d, CarePlan.day(.evening, now: Date())) { CareRouter.shared.tapped("care-evening", d) } else { Way.shared.open = .sleep }
+            default: CareRouter.shared.tapped(id, AppStore.shared.data)
+            }
         }
     }
+
+    // MARK: Erlaubnis
 
     static func allow() async -> Bool {
         let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
@@ -127,14 +154,26 @@ enum Notifier {
         return ok
     }
 
-    /// Bei jedem Start: Texte und Zeiten neu eintragen, falls Mitteilungen erlaubt sind
-    static func refresh(_ d: AppData) async {
-        guard !Demo.isOn else { return }
-        let n = await UNUserNotificationCenter.current().notificationSettings()
-        guard n.authorizationStatus == .authorized || n.authorizationStatus == .provisional else { return }
-        schedule(d)
-        planExpiry()
+    static func status() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
+
+    static func allowed() async -> Bool {
+        let s = await status()
+        return s == .authorized || s == .provisional
+    }
+
+    /// Bei jedem Öffnen: Texte und Zeiten neu eintragen und wegräumen, was du jetzt selbst siehst
+    @MainActor
+    static func refresh(_ app: AppStore) async {
+        // Sind die Daten noch nicht lesbar, würde das alle Erinnerungen löschen
+        guard !Demo.isOn, app.loaded, await allowed() else { return }
+        schedule(app.data)
+        planExpiry()
+        await app.tell()
+    }
+
+    // MARK: Eintragen
 
     /// Einen Tag vor dem Ablauf Bescheid geben. Gleiche Kennung, deshalb gibt es sie nie doppelt.
     private static func planExpiry() {
@@ -142,20 +181,39 @@ enum Notifier {
         n.removePendingNotificationRequests(withIdentifiers: ["expiry"])
         n.removeDeliveredNotifications(withIdentifiers: ["expiry"])
         guard let end = Install.ends, let at = Expiry.reminder(for: end, now: Date()) else { return }
-        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
-        add("expiry", "Ascend läuft morgen ab", "Steck das iPhone an den PC und öffne „Ascend installieren“. Deine Daten bleiben da.",
-            UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+        add(Note(id: "expiry", title: "Ascend läuft morgen ab", body: "Steck das iPhone an den PC und öffne „Ascend installieren“. Deine Daten bleiben da.", when: .at(at)))
     }
 
-    private static func add(_ id: String, _ title: String, _ body: String, _ trigger: UNNotificationTrigger) {
+    /// Alles, was noch unterwegs zu iOS ist
+    private static let mail = DispatchGroup()
+
+    private static func add(_ n: Note) {
         let c = UNMutableNotificationContent()
-        c.title = title
-        c.body = body
-        c.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+        c.title = n.title
+        c.body = n.body
+        c.categoryIdentifier = sort(n)
+        // Leise heißt auch: Der Bildschirm bleibt aus
+        if n.quiet { c.interruptionLevel = .passive } else { c.sound = .default }
+        mail.enter()
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: n.id, content: c, trigger: trigger(n.when))) { _ in mail.leave() }
     }
 
-    /// Nach einer Änderung in den Einstellungen. Was zur Pflege gehört, kommt aus dem Speicher dazu.
+    private static func trigger(_ w: Note.When) -> UNNotificationTrigger? {
+        switch w {
+        case .now: return nil
+        // Ein Termin, der gerade eben vorbei ist, käme nie mehr. Kurz davor wird deshalb nur noch gewartet.
+        case let .at(d) where d.timeIntervalSinceNow < 60: return UNTimeIntervalNotificationTrigger(timeInterval: max(1, d.timeIntervalSinceNow), repeats: false)
+        case let .at(d): return UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: d), repeats: false)
+        case let .weekly(day, hour, minute): return UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: minute, weekday: day), repeats: true)
+        }
+    }
+
+    /// Im Hintergrund kann die App gleich wieder schlafen. Vorher muss alles bei iOS angekommen sein.
+    static func settled() async {
+        try? await Patience.wait(4) { await withCheckedContinuation { c in mail.notify(queue: .global()) { c.resume() } } }
+    }
+
+    /// Nach einer Änderung in den Einstellungen. Was heute schon erledigt ist, kommt aus dem Speicher dazu.
     @MainActor
     static func schedule(_ s: Settings) {
         var d = AppStore.shared.data
@@ -163,40 +221,56 @@ enum Notifier {
         schedule(d)
     }
 
-    /// Trägt alles neu ein, was regelmäßig kommt. Morgens gibt es nur eine Mitteilung, für Foto, Pflege und Tagesform zusammen.
+    /// Trägt alles neu ein, was regelmäßig kommt. Nach jedem Haken aufrufen, dann meldet sich nichts, was schon erledigt ist.
     static func schedule(_ d: AppData) {
-        let n = UNUserNotificationCenter.current(), s = d.settings
-        n.removePendingNotificationRequests(withIdentifiers: ["sunday"] + ids("morning") + ids("care-evening"))
-        // Was heute schon erledigt ist, meldet sich heute nicht mehr
-        let done = d.checks[Day.today.iso]?.care ?? []
-        if s.morningReminder {
-            daily("morning", "Wie fit bist du heute?", CarePlan.wake(d.care), s.reminderHour, s.reminderMinute, skip: d.care != nil && done.contains(.morning))
-        }
-        if d.care?.evening == true {
-            daily("care-evening", "Noch kurz ans Waschbecken", "Gesicht waschen und eincremen, dann schlafen.", 21, 0, skip: done.contains(.evening))
-        }
-        if s.sundayReminder {
-            add("sunday", "Dein Wochenreport", "Heute auch beide Seiten fotografieren.", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 11, minute: 0, weekday: 1), repeats: true))
-        }
+        let n = UNUserNotificationCenter.current(), l = News.plan(d, now: Date())
+        // Gleiche Kennungen ersetzt iOS selbst. Würden sie erst gelöscht, könnte das Löschen die neuen mitnehmen.
+        n.removePendingNotificationRequests(withIdentifiers: News.ids.filter { id in !l.contains { $0.id == id } })
+        l.forEach(add)
+        if d.settings.perfume == false || News.done(d, .perfume, .today) { n.removeDeliveredNotifications(withIdentifiers: News.ids.filter { $0.hasPrefix("perfume") }) }
         BedtimeNotice.schedule(d)
     }
 
-    /// Jeden Tag zur gleichen Zeit, eingetragen als sieben Wochentage. So lässt sich der heutige auslassen.
-    private static func daily(_ id: String, _ title: String, _ body: String, _ hour: Int, _ minute: Int, skip: Bool) {
-        let now = Calendar.current.dateComponents([.weekday, .hour, .minute], from: Date())
-        let ahead = (now.hour ?? 0, now.minute ?? 0) < (hour, minute)
-        for day in 1...7 where !(skip && ahead && day == now.weekday) {
-            add("\(id)-\(day)", title, body, UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: minute, weekday: day), repeats: true))
-        }
+    // MARK: Neuigkeiten
+
+    /// Was von Ascend gerade in der Mitteilungszentrale liegt
+    static func cards() async -> [News.Card] { await UNUserNotificationCenter.current().deliveredNotifications().map(card) }
+
+    private static func card(_ n: UNNotification) -> News.Card {
+        News.Card(id: n.request.identifier, day: Day(n.date), title: n.request.content.title, body: n.request.content.body)
     }
 
-    /// Alle Kennungen einer täglichen Mitteilung, auch die alte ohne Wochentag
-    private static func ids(_ id: String) -> [String] { [id] + (1...7).map { "\(id)-\($0)" } }
+    static func show(_ u: News.Update) {
+        if !u.drop.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: u.drop) }
+        u.post.forEach(add)
+    }
+
+    /// Jede Mischung der Knöpfe ist für iOS eine eigene Sorte. So steht nur da, was noch offen ist.
+    private static func sort(_ n: Note) -> String {
+        if n.id.hasPrefix("perfume") { return "perfume" }
+        return n.buttons.isEmpty ? "" : "todo-" + n.buttons.map(\.rawValue).joined(separator: "-")
+    }
+
+    private static func sorts() -> Set<UNNotificationCategory> {
+        func button(_ t: News.Todo, _ title: String) -> UNNotificationAction {
+            UNNotificationAction(identifier: t.rawValue, title: title, options: t == .photo ? [.foreground] : [], icon: UNNotificationActionIcon(systemImageName: t == .photo ? "camera" : "checkmark"))
+        }
+        let all: [(News.Todo, String)] = [(.perfume, "Parfüm ist drauf"), (.creatine, "Kreatin genommen"), (.photo, "Foto machen")]
+        var out: Set = [UNNotificationCategory(identifier: "perfume", actions: [button(.perfume, "Ist drauf")], intentIdentifiers: [], options: [])]
+        for k in 1..<8 {
+            let some = all.indices.filter { k >> $0 & 1 == 1 }.map { all[$0] }
+            let id = sort(Note(id: "morning", title: "", body: "", buttons: some.map(\.0)))
+            out.insert(UNNotificationCategory(identifier: id, actions: some.map(button), intentIdentifiers: [], options: []))
+        }
+        return out
+    }
+
+    // MARK: Training
 
     static func rest(after seconds: Int, _ next: String) {
         cancelRest()
         guard seconds > 1 else { return }
-        add("rest", "Pause vorbei", next, UNTimeIntervalNotificationTrigger(timeInterval: Double(seconds), repeats: false))
+        add(Note(id: "rest", title: "Pause vorbei", body: next, when: .at(Date().addingTimeInterval(Double(seconds)))))
     }
 
     static func cancelRest() {
@@ -208,8 +282,7 @@ enum Notifier {
     /// Nach dem Training ans Gesicht erinnern. Gleiche Kennung, deshalb gibt es sie nie doppelt.
     static func wash(_ at: Date) {
         cancelWash()
-        add("care-workout", "Schweiß runter", "Gesicht waschen und eincremen, dauert zwei Minuten.",
-            UNTimeIntervalNotificationTrigger(timeInterval: max(1, at.timeIntervalSinceNow), repeats: false))
+        add(Note(id: "care-workout", title: "Schweiß runter", body: "Gesicht waschen und eincremen, dauert zwei Minuten.", when: .at(at), quiet: News.asleep(at)))
     }
 
     static func cancelWash() {
@@ -220,10 +293,52 @@ enum Notifier {
 
     /// Erledigt, also weg aus der Mitteilungszentrale
     static func clear(_ list: [CareMoment]) {
-        var out: [String] = []
-        if list.contains(.morning) { out += ids("morning") }
-        if list.contains(.evening) { out += ids("care-evening") }
-        if !out.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: out) }
+        let gone = News.ids.filter { id in CareRouter.moment(id).map(list.contains) == true }
+        if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
+    }
+}
+
+extension AppStore {
+    /// Direkt in der Mitteilung abgehakt, ohne die App zu öffnen. Der Haken gilt für den Tag, an dem sie kam.
+    func tick(_ t: News.Todo, from card: News.Card) async {
+        refreshDay()
+        if t == .photo { Way.shared.camera = true }
+        guard loaded, t != .photo else { return }
+        update { News.tick(&$0, t, on: card.day) }
+        save()
+        Notifier.schedule(data)
+        // Mit dem Antippen ist die Mitteilung weg. Ist noch etwas offen, bleibt der Rest leise liegen.
+        await tell(tapped: card)
+    }
+
+    /// Vom App-Zeichen aus abgehakt, gilt für heute
+    func tick(_ t: News.Todo) {
+        refreshDay()
+        guard loaded else { return }
+        let day = today
+        update { News.tick(&$0, t, on: day) }
+        save()
+        Notifier.schedule(data)
+        Task { await tell() }
+    }
+
+    /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
+    func tell(tapped: News.Card? = nil) async {
+        let cards = await Notifier.cards() + [tapped].compactMap { $0 }
+        guard loaded else { return }
+        // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
+        // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
+        let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background
+        let u = News.update(data, now: now, open: open, cards: cards)
+        if u.warned || u.told && data.told != day {
+            update { d in
+                if u.told { d.told = day }
+                if u.warned { d.warned = day }
+            }
+            save()
+        }
+        Notifier.show(u)
+        await Notifier.settled()
     }
 }
 

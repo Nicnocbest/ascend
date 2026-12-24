@@ -1,12 +1,28 @@
 import SwiftUI
 
+/// Läuft bei jedem Start zuerst, auch wenn iOS die App nur im Hintergrund weckt und es gar kein Fenster gibt
+final class Launch: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Notifier.listen()
+        Background.shared.start()
+        return true
+    }
+
+    /// Beim Start vom App-Zeichen aus steht hier, was du angetippt hast. Läuft die App schon, meldet es sich in `QuickScene`.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let i = options.shortcutItem { Quick.take(i.type) }
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = QuickScene.self
+        return c
+    }
+}
+
 @main
 struct AscendApp: App {
+    @UIApplicationDelegateAdaptor(Launch.self) private var launch
     @State private var store = AppStore.shared
     @State private var health = HealthService.shared
     @State private var lock = LockService()
-
-    init() { Notifier.listen() }
 
     var body: some Scene {
         WindowGroup {
@@ -53,19 +69,23 @@ struct RootView: View {
         }
         .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))
         .onAppear { demo() }
+        // „Foto machen“ in der Mitteilung: Die Kamera gehört zu Home
+        .onChange(of: way.camera) { if way.camera { tab = 0 } }
+        .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .task { await lock.unlock(enabled: guarded) }
-        .task { await Notifier.refresh(store.data) }
+        .task { await Notifier.refresh(store) }
         .onChange(of: phase) { _, p in
             switch p {
             case .active:
                 store.refreshDay()
+                Background.shared.start()
                 lock.back()
                 Task {
                     await lock.unlock(enabled: guarded)
                     await health.refresh(store)
                 }
                 // Ein Wochentag, der ausgelassen wurde, kommt so wieder dazu
-                Task { await Notifier.refresh(store.data) }
+                Task { await Notifier.refresh(store) }
             case .background:
                 lock.leave()
                 store.save()

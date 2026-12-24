@@ -238,15 +238,20 @@ enum Bedtime {
         var text: String
     }
 
-    /// 45 Minuten vorher, aber nie vor 19 Uhr und nie nach Mitternacht
-    static func call(_ p: Plan, _ cal: Calendar = .current) -> Call? {
+    /// 45 Minuten vorher, aber nie vor 19 Uhr und nie nach Mitternacht. wash: Das Gesicht ist noch dran, dann gibt es dafür keine zweite Mitteilung.
+    static func call(_ p: Plan, wash: Bool = false, _ cal: Calendar = .current) -> Call? {
         let at = date(p.bed - 0.75, p.day, cal)
         guard cal.component(.hour, from: at) >= 19 else { return nil }
-        return Call(at: at, title: "Langsam runterfahren", text: "Um \(text(p.bed)) ins Bett. \(p.then).")
+        return Call(at: at, title: "Langsam runterfahren", text: "\(wash ? "Gesicht waschen und eincremen, um \(text(p.bed))" : "Um \(text(p.bed))") ins Bett. \(p.then).")
+    }
+
+    /// Steht an diesem Abend noch die Pflege an?
+    static func washes(_ data: AppData, _ evening: Day) -> Bool {
+        data.care?.evening == true && data.checks[evening.iso]?.care?.contains(.evening) != true
     }
 
     /// Die nächsten sieben Abende, jeder mit seiner eigenen Zeit
     static func calls(_ data: AppData, now: Date, _ cal: Calendar = .current) -> [Call] {
-        next(data, now: now, cal).compactMap { call($0, cal) }.filter { $0.at > now }
+        next(data, now: now, cal).compactMap { call($0, wash: washes(data, $0.day - 1), cal) }.filter { $0.at > now }
     }
 }

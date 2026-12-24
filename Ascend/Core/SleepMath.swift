@@ -7,8 +7,8 @@ struct SleepPart: Equatable {
         case bed, awake
         /// Schlaf ohne genauere Angabe
         case asleep
-        /// Leichter, tiefer oder Traumschlaf
-        case stage
+        /// Leichter Schlaf, Tiefschlaf und Traumschlaf
+        case stage, deep, rem
     }
 
     var start: Date
@@ -16,6 +16,8 @@ struct SleepPart: Equatable {
     var kind = Kind.asleep
     /// Kennung der App, die es geschrieben hat
     var source = ""
+    /// Wo du geschlafen hast, falls die App es dazuschreibt
+    var zone: TimeZone? = nil
 }
 
 /// Ein Messwert aus Apple Health
@@ -43,6 +45,16 @@ struct Night: Equatable {
     /// Letzte Minute Schlaf
     var end: Date
     var source: String
+    /// Eingeschlafen und aufgewacht, so wie es auf der Uhr stand, gezählt ab der Mitternacht vor dem Aufwachen. 22:30 am Abend davor ist −1,5.
+    var bed: Double? = nil
+    var wake: Double? = nil
+    /// Stunden im Tiefschlaf, im Traumschlaf und wach dazwischen. nil: Das Band kennt nur „schläft“.
+    var deep: Double? = nil
+    var rem: Double? = nil
+    var awake: Double? = nil
+
+    /// So steht sie in deinen Daten
+    var record: HealthDay { HealthDay(sleep: hours, bed: bed, wake: wake, deep: deep, rem: rem, awake: awake) }
 }
 
 /// Macht aus vielen Schlafabschnitten eine Nacht pro Tag
@@ -93,30 +105,80 @@ enum SleepMath {
     }
 
     private static func nights(_ p: [SleepPart], from source: String, _ cal: Calendar) -> [Day: Night] {
-        func spans(_ k: SleepPart.Kind) -> [Span] { merge(p.filter { $0.kind == k }.map { ($0.start, $0.end) }) }
+        func spans(_ k: SleepPart.Kind...) -> [Span] { merge(p.filter { k.contains($0.kind) }.map { ($0.start, $0.end) }) }
         // Manche Apps schreiben „schläft“ über die ganze Nacht und „wach“ obendrauf. Dann gilt „wach“.
-        let asleep = merge(spans(.stage) + cut(spans(.asleep), spans(.awake)))
+        let asleep = merge(spans(.stage, .deep, .rem) + cut(spans(.asleep), spans(.awake)))
         // Bis anderthalb Stunden wach bleibt es ein Block
-        var blocks: [(span: Span, hours: Double)] = []
+        var blocks: [Block] = []
         for s in asleep {
-            let h = s.b.timeIntervalSince(s.a) / 3600
-            if let l = blocks.last, s.a.timeIntervalSince(l.span.b) <= 90 * 60 {
-                blocks[blocks.count - 1] = ((l.span.a, s.b), l.hours + h)
-            } else {
-                blocks.append((s, h))
-            }
+            if let l = blocks.last, s.a.timeIntervalSince(l.b) <= 90 * 60 { blocks[blocks.count - 1].parts.append(s) } else { blocks.append(Block(parts: [s])) }
         }
-        var out: [Day: Night] = [:]
+        let zoned = p.filter { $0.zone != nil }
+        var days: [Day: (blocks: [Block], cal: Calendar)] = [:]
         for b in blocks {
+            // Auf Reisen zählt die Uhr dort, wo du geschlafen hast
+            var c = cal
+            if let z = zoned.first(where: { $0.start < b.b && $0.end > b.a })?.zone { c.timeZone = z }
             // Liegt die Mitte zwischen 21 und 11 Uhr, ist es Nachtschlaf, sonst ein Nickerchen
-            let middle = b.span.a.addingTimeInterval(b.span.b.timeIntervalSince(b.span.a) / 2)
-            let h = cal.component(.hour, from: middle)
+            let middle = b.a.addingTimeInterval(b.b.timeIntervalSince(b.a) / 2)
+            let h = c.component(.hour, from: middle)
             guard h >= 21 || h < 11 else { continue }
-            let day = Day(middle, calendar: cal) + (h >= 21 ? 1 : 0)
-            out[day] = Night(hours: (out[day]?.hours ?? 0) + b.hours, end: b.span.b, source: source)
+            days[Day(middle, calendar: c) + (h >= 21 ? 1 : 0), default: ([], c)].blocks.append(b)
         }
-        // Unter drei Stunden war das Band meist nur kurz dran, auch Google wertet das nicht als Nacht
-        return out.filter { (3...16).contains($0.value.hours) }
+        // Überlappen sich die Phasen, zählt jede Minute nur einmal
+        let deep = spans(.deep), dream = cut(spans(.rem), deep)
+        var out: [Day: Night] = [:]
+        for (day, d) in days {
+            let hours = d.blocks.reduce(0) { $0 + $1.hours }
+            // Unter drei Stunden war das Band meist nur kurz dran, auch Google wertet das nicht als Nacht
+            guard (3...16).contains(hours) else { continue }
+            let (bed, wake, awake) = edges(d.blocks)
+            var n = Night(hours: hours, end: d.blocks[d.blocks.count - 1].b, source: source, bed: clock(bed, day, d.cal), wake: clock(wake, day, d.cal))
+            let l = d.blocks.reduce(0) { $0 + $1.share(deep) }, r = d.blocks.reduce(0) { $0 + $1.share(dream) }
+            // Eine ganze Nacht ohne beides gibt es nicht. Dann kennt die App keine Phasen.
+            if l + r > 0 { (n.deep, n.rem, n.awake) = (l, r, awake) }
+            out[day] = n
+        }
+        return out
+    }
+
+    /// Schlaf am Stück, mit kurzen Pausen dazwischen
+    private struct Block {
+        var parts: [Span]
+        var a: Date { parts[0].a }
+        var b: Date { parts[parts.count - 1].b }
+        var hours: Double { parts.reduce(0) { $0 + $1.b.timeIntervalSince($1.a) } / 3600 }
+
+        /// So viele Stunden davon liegen in diesem Block
+        func share(_ l: [Span]) -> Double {
+            l.reduce(0) { $0 + max(0, min($1.b, b).timeIntervalSince(max($1.a, a))) } / 3600
+        }
+    }
+
+    /// Wann die Nacht anfing und aufhörte und wie lange du dazwischen wach warst.
+    /// Ein Nickerchen auf dem Sofa davor oder am Vormittag danach zählt zum Schlaf, aber nicht als Einschlafen oder Aufwachen.
+    private static func edges(_ l: [Block]) -> (bed: Date, wake: Date, awake: Double) {
+        let main = l.indices.max { l[$0].hours < l[$1].hours } ?? 0
+        // Zwei lange Teile mit Pause sind eine Nacht
+        let first = l[...main].firstIndex { $0.hours >= 2 } ?? main
+        var last = main
+        while last + 1 < l.count, l[last + 1].hours >= 2 || l[last + 1].a.timeIntervalSince(l[last].b) < 2.5 * 3600 { last += 1 }
+        // Kurz geschlafen und dann mindestens eine Dreiviertelstunde wach: Die Nacht fing erst danach an
+        var p = l[first].parts[...]
+        while let g = p.indices.dropFirst().first(where: { p[$0].a.timeIntervalSince(p[$0 - 1].b) >= 45 * 60 }) {
+            let before = Block(parts: Array(p[..<g])).hours, rest = Block(parts: Array(p[g...])).hours
+            guard before < 1.5, before < rest else { break }
+            p = p[g...]
+        }
+        let bed = p.first?.a ?? l[first].a, wake = l[last].b
+        let slept = l[first...last].flatMap(\.parts).filter { $0.a >= bed }.reduce(0) { $0 + $1.b.timeIntervalSince($1.a) }
+        return (bed, wake, max(0, wake.timeIntervalSince(bed) - slept) / 3600)
+    }
+
+    /// Uhrzeit in Stunden ab Mitternacht dieses Tages, am Abend davor negativ. Es zählt, was auf der Uhr steht, auch bei der Zeitumstellung.
+    private static func clock(_ at: Date, _ day: Day, _ cal: Calendar) -> Double {
+        let c = cal.dateComponents([.hour, .minute], from: at)
+        return Double(Day(at, calendar: cal) - day) * 24 + Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
     }
 
     /// Ist die Nacht von heute schon ganz da? Google Health bringt manchmal erst die halbe, und um fünf schläfst du vielleicht noch weiter.
@@ -168,7 +230,7 @@ enum HealthDays {
     static func build(nights: [Day: Night], whole: Bool, pulse: [HealthSample], breath: [HealthSample], hrv: [HealthSample],
                       first: Day, now: Date, _ cal: Calendar = .current) -> [Day: HealthDay] {
         var out: [Day: HealthDay] = [:]
-        for (d, n) in nights { out[d, default: HealthDay()].sleep = n.hours }
+        for (d, n) in nights { out[d] = n.record }
         for (d, v) in self.pulse(pulse, cal) { out[d, default: HealthDay()].restingHR = v }
         for (d, v) in night(breath, cal) { out[d, default: HealthDay()].respiration = v }
         for (d, v) in night(hrv, cal) { out[d, default: HealthDay()].hrv = v }

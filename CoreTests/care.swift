@@ -162,9 +162,6 @@ func testCare() {
     check(Ascent.full(star, thursday) && CarePlan.start(star, today: thursday) == thursday + 1, "Heute schon alles geschafft: ab morgen")
     star.care = Care(from: CarePlan.start(star, today: thursday))
     check(Ascent.full(star, thursday) && !Ascent.full(star, thursday + 1), "Der Stern von heute bleibt")
-    let wake = CarePlan.wake(xmas.care)
-    let spots = ["Foto", "Pflege", "Tagesform"].compactMap { wake.range(of: $0)?.lowerBound }
-    check(spots.count == 3 && spots == spots.sorted() && !CarePlan.wake(nil).contains("Pflege"), "Morgens erst das Foto: \(wake)")
 
     // Mitteilungen führen zur richtigen Anleitung
     check(CareRouter.moment("care-workout") == .workout && CareRouter.moment("care-evening-3") == .evening && CareRouter.moment("morning-5") == .morning, "Kennungen")
