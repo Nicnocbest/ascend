@@ -138,6 +138,8 @@ struct DayChecks: Codable, Equatable {
     var creatine = false
     /// An diesem Tag war alles drin
     var star: Bool? = nil
+    /// Welche Pflege an diesem Tag gemacht wurde
+    var care: [CareMoment]? = nil
 }
 
 struct Settings: Codable, Equatable {
@@ -177,6 +179,10 @@ struct AppData: Codable, Equatable {
     var settings = Settings()
     /// Angefangenes Training, falls die App zwischendurch zugeht
     var draft: Draft? = nil
+    /// Pflege fürs Gesicht. nil heißt: noch nicht eingerichtet
+    var care: Care? = nil
+    /// Was du nicht isst, damit kein Vorschlag damit kommt
+    var avoid: [FoodKind]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

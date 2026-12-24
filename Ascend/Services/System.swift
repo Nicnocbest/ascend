@@ -11,8 +11,9 @@ import UserNotifications
 @Observable
 final class LockService {
     private(set) var open = false
+    /// Face ID fragt gerade
+    private(set) var asking = false
     @ObservationIgnored private var left: Date?
-    @ObservationIgnored private var asking = false
     @ObservationIgnored private var asked = Date.distantPast
 
     /// tapped: du hast selbst auf Entsperren getippt
@@ -36,9 +37,44 @@ final class LockService {
     }
 }
 
+/// Diese Installation: Version und bis wann sie läuft
+enum Install {
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    /// Steht im Profil, mit dem die App signiert wurde. Im Simulator gibt es keins.
+    static let ends: Date? = {
+        // Nur für Screenshots: so viele Tage bis zum Ablauf
+        if let n = Demo.value("-ends").flatMap(Double.init) { return Date().addingTimeInterval(n * 86_400) }
+        guard let u = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let d = try? Data(contentsOf: u) else { return nil }
+        return Expiry.date(in: d)
+    }()
+}
+
 enum Notifier {
     static func allow() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        if ok { planExpiry() }
+        return ok
+    }
+
+    /// Bei jedem Start: Texte und Zeiten neu eintragen, falls Mitteilungen erlaubt sind
+    static func refresh(_ s: Settings) async {
+        guard !Demo.isOn else { return }
+        let n = await UNUserNotificationCenter.current().notificationSettings()
+        guard n.authorizationStatus == .authorized || n.authorizationStatus == .provisional else { return }
+        schedule(s)
+        planExpiry()
+    }
+
+    /// Einen Tag vor dem Ablauf Bescheid geben. Gleiche Kennung, deshalb gibt es sie nie doppelt.
+    private static func planExpiry() {
+        let n = UNUserNotificationCenter.current()
+        n.removePendingNotificationRequests(withIdentifiers: ["expiry"])
+        n.removeDeliveredNotifications(withIdentifiers: ["expiry"])
+        guard let end = Install.ends, let at = Expiry.reminder(for: end, now: Date()) else { return }
+        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+        add("expiry", "Ascend läuft morgen ab", "Steck das iPhone an den PC und öffne „Ascend installieren“. Deine Daten bleiben da.",
+            UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
     }
 
     private static func add(_ id: String, _ title: String, _ body: String, _ trigger: UNNotificationTrigger) {
@@ -53,7 +89,7 @@ enum Notifier {
         let n = UNUserNotificationCenter.current()
         n.removePendingNotificationRequests(withIdentifiers: ["morning", "sunday"])
         if s.morningReminder {
-            add("morning", "Foto und Kreatin", "Dauert eine Minute.", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: s.reminderHour, minute: s.reminderMinute), repeats: true))
+            add("morning", "Wie fit bist du heute?", "Foto, Kreatin und deine Tagesform. Dauert eine Minute.", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: s.reminderHour, minute: s.reminderMinute), repeats: true))
         }
         if s.sundayReminder {
             add("sunday", "Dein Wochenreport", "Heute auch beide Seiten fotografieren.", UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 11, minute: 0, weekday: 1), repeats: true))

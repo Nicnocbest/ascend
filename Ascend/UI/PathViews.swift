@@ -60,16 +60,19 @@ struct WaveBars: View, Animatable {
 struct PathSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var grown = 0.0
+    /// Hintergrund, den iOS einem großen Blatt gibt
+    private static let ground = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
 
     var body: some View {
         let p = store.phase, bars = Block.outlook(store.data, today: store.today)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("So wirst du stärker").font(.title.weight(.bold)).padding(.top, 28)
-                Text("Vier Wochen lang wird es mehr, dann kommt eine leichte. Danach geht es schwerer von vorn los.")
+                Text("So wirst du stärker").font(.title.weight(.bold)).padding(.top, 30)
+                Text("Vier Wochen wird es mehr, dann eine leichte. Danach geht es schwerer weiter.")
                     .foregroundStyle(Ink.soft).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
-                WaveBars(bars: bars, grown: grown).frame(height: 190).padding(.top, 26)
+                WaveBars(bars: bars, grown: grown).frame(height: 150).padding(.top, 20)
                 HStack {
                     Text("Jetzt: \(p.title)").foregroundStyle(.white)
                     Spacer()
@@ -78,27 +81,32 @@ struct PathSheet: View {
                 .font(.footnote.weight(.semibold)).padding(.top, 10)
                 VStack(alignment: .leading, spacing: 0) {
                     part("Diese Woche", p.text)
-                    part("Jeden Morgen", "Hast du gut geschlafen, kommt etwas dazu. Nach einer schlechten Nacht wird es leichter.")
-                    part("Nach jedem Training", "Hast du alles geschafft, kommen Wiederholungen dazu, danach Gewicht. War noch viel Luft, geht es zwei Schritte hoch.")
-                    part("Für die Schulter", "Zwickt etwas, wird die Übung sofort leichter, bis es zweimal ruhig bleibt.")
+                    part("Jeden Morgen", "Nach einer guten Nacht kommt etwas dazu, nach einer schlechten wird es leichter.")
+                    part("Nach jedem Training", "Alles geschafft? Dann mehr Wiederholungen, danach mehr Gewicht.")
+                    part("Für die Schulter", "Zwickt sie, wird es sofort leichter, bis es zweimal ruhig bleibt.")
                 }
-                .padding(.top, 24)
-                Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.top, 26)
+                .padding(.top, 20)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
-        .onAppear { withAnimation(.easeOut(duration: 1.3)) { grown = 1 } }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
+                .background { LinearGradient(colors: [Self.ground.opacity(0), Self.ground], startPoint: .top, endPoint: .init(x: 0.5, y: 0.35)).ignoresSafeArea() }
+        }
+        .onAppear { if calm { grown = 1 } else { withAnimation(.easeOut(duration: 1.3)) { grown = 1 } } }
     }
 
     private func part(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.body.weight(.semibold))
             Text(text).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { Hairline() }
+        .accessibilityElement(children: .combine)
     }
 }

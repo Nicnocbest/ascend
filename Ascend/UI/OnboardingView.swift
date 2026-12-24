@@ -10,6 +10,7 @@ struct OnboardingView: View {
             Color.black.ignoresSafeArea()
             if page == 0 { Rising().ignoresSafeArea().transition(.opacity) }
             VStack(alignment: .leading, spacing: 0) {
+                if page > 0 { steps }
                 Group {
                     switch page {
                     case 0: hello
@@ -21,7 +22,7 @@ struct OnboardingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: (2...4).contains(page) ? 34 : 0) } }
+                .mask { edge }
                 .transition(.opacity)
                 Button(page == 0 ? "Los geht's" : page == 5 ? "Fertig" : "Weiter") {
                     if page == 5 { store.update { $0.settings.onboarded = true; $0.startDay = store.today; $0.dadWeek = store.today.weekStart } } else { withAnimation(.snappy) { page += 1 } }
@@ -36,12 +37,31 @@ struct OnboardingView: View {
         .sheet(item: $photo) { ImportView(angle: $0) }
     }
 
+    /// Wie weit du bist, wie oben im Training
+    private var steps: some View {
+        HStack(spacing: 5) {
+            ForEach(1..<6, id: \.self) { i in Capsule().fill(Color.white.opacity(i <= page ? 1 : 0.22)).frame(height: 4) }
+        }
+        .animation(.snappy, value: page)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Schritt \(page) von 5")
+    }
+
+    /// Blendet scrollende Seiten unten aus. Seitlich breiter, sonst schneidet sie die Schalter an.
+    private var edge: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: page == 2 || page == 3 ? 34 : 0)
+        }
+        .padding(.horizontal, -24)
+    }
+
     private func head(_ t: String, _ s: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(t).font(.largeTitle.weight(.bold))
+            Text(t).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text(s).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 20)
+        .padding(.top, 28)
     }
 
     private var hello: some View {
@@ -55,28 +75,45 @@ struct OnboardingView: View {
 
     private var photos: some View {
         VStack(alignment: .leading, spacing: 24) {
-            head("Dein Foto von 2025", "Damit vergleicht die App dein Gesicht. Am besten gerade in die Kamera und gut beleuchtet. Die Seiten kannst du auch weglassen.")
-            HStack(spacing: 12) {
-                ForEach(Angle.allCases) { a in
-                    Button { photo = a } label: {
-                        VStack(spacing: 10) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 18).fill(Ink.fill)
-                                if let f = store.data.faces(a).first(where: { !$0.guided }), let i = PhotoVault.image(f.file) {
-                                    Image(uiImage: i).resizable().scaledToFill()
-                                } else {
-                                    Image(systemName: "plus").font(.system(size: 22, weight: .semibold))
-                                }
-                            }
-                            .aspectRatio(512 / 680, contentMode: .fit)
-                            .clipShape(.rect(cornerRadius: 18))
-                            Text(a.label).font(.subheadline.weight(.semibold))
-                        }
+            head("Dein Foto von 2025", "Damit vergleicht die App dein Gesicht. Am besten gerade in die Kamera und gut beleuchtet.")
+            // Vorne ist wichtig, die Seiten sind nur ein Zusatz
+            GeometryReader { g in
+                let gap = 12.0, wide = (Double(g.size.width) - gap) * 0.68, high = wide * 680 / 512
+                HStack(alignment: .top, spacing: gap) {
+                    tile(.front).frame(width: wide, height: high)
+                    VStack(spacing: gap) {
+                        tile(.left)
+                        tile(.right)
                     }
-                    .buttonStyle(RowButton())
+                    .frame(height: high)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func tile(_ a: Angle) -> some View {
+        let old = store.data.faces(a).first { !$0.guided }
+        let image = old.flatMap { PhotoVault.image($0.file) }
+        return Button { photo = a } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Ink.fill)
+                if let image {
+                    Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped()
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: a == .front ? 28 : 20, weight: .semibold))
+                        Text(a.label).font(.subheadline.weight(.semibold))
+                        if a != .front { Text("wenn du hast").font(.caption).foregroundStyle(Ink.soft) }
+                    }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 26, style: .continuous))
+            .contentShape(.rect(cornerRadius: 26))
+        }
+        .buttonStyle(RowButton())
+        .accessibilityLabel(a.label)
+        .accessibilityValue(image == nil ? "Noch kein Foto" : "Foto gewählt")
     }
 
     private var week: some View {
@@ -127,7 +164,7 @@ struct OnboardingView: View {
 
     private var fitbit: some View {
         VStack(alignment: .leading, spacing: 18) {
-            head("Fitbit verbinden", "Dann sieht die App deinen Schlaf und Ruhepuls und merkt, wenn etwas nicht stimmt.")
+            head("Fitbit verbinden", "Nach guten Nächten wird dein Training härter, nach schlechten lockerer.")
             FitbitView(embedded: true)
         }
     }
@@ -138,7 +175,7 @@ struct OnboardingView: View {
             VStack(spacing: 0) {
                 toggle("Mit Face ID sperren", "Nur du siehst deine Fotos", \.settings.faceLock)
                 Hairline()
-                toggle("Morgens um 7 erinnern", "Foto und Kreatin", \.settings.morningReminder)
+                toggle("Morgens um 7 erinnern", "Foto, Kreatin und Tagesform", \.settings.morningReminder)
                 Hairline()
                 toggle("Sonntags erinnern", "Report und Seitenprofile", \.settings.sundayReminder)
             }

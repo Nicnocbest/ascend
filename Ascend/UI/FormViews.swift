@@ -10,6 +10,22 @@ extension Ruler {
     }
 }
 
+/// Der Zeiger läuft beim ersten Anzeigen hoch bis zu deinem Wert
+struct ScoreRuler: View {
+    var score: Int
+    @State private var lit = 0.0
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    var body: some View {
+        Ruler(value: Ruler.place(score) * lit, color: score >= 84 ? Ink.gain : .white)
+            .allowsHitTesting(false)
+            .onAppear {
+                if calm { lit = 1 } else { withAnimation(.easeOut(duration: 1.1).delay(0.3)) { lit = 1 } }
+            }
+            .animation(.snappy(duration: 0.5), value: score)
+    }
+}
+
 /// Schlaf auf dem Maßband einstellen, in Viertelstunden
 struct SleepRuler: View {
     @Binding var hours: Double
@@ -35,6 +51,12 @@ struct SleepRuler: View {
         let h = (raw * 4).rounded() / 4
         if h != hours { hours = h }
     }
+
+    /// Dein üblicher Schlaf auf dem Maßband, sonst acht Stunden
+    static func usual(_ data: AppData, _ today: Day) -> Double {
+        let h = data.health[today.iso]?.sleep ?? HealthBaseline.sleepRange(data, before: today)?.mid ?? 8
+        return min(11, max(4, (h * 4).rounded() / 4))
+    }
 }
 
 struct FormPicker: View {
@@ -49,53 +71,116 @@ struct FormCard: View {
     var connect: () -> Void
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
+    @Environment(\.dynamicTypeSize) private var type
     @State private var hours = 8.0
     @State private var details = false
-    @State private var lit = 0.0
 
     var body: some View {
         let f = store.form
         VStack(alignment: .leading, spacing: 0) {
-            if f.score == nil && !f.chosen { ask } else { known(f) }
+            if f.sick { warning } else if f.score == nil && !f.chosen { ask } else { known(f) }
         }
         .sheet(isPresented: $details) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
         .onAppear {
+            hours = SleepRuler.usual(store.data, store.today)
             if Demo.value("-open") == "form" { details = true }
-            withAnimation(.easeOut(duration: 1.1).delay(0.35)) { lit = 1 }
         }
     }
 
-    /// Noch nichts von der Nacht bekannt
+    /// Bei sehr großer Schrift steht die Zahl über dem Text statt daneben
+    private var line: AnyLayout {
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 16))
+    }
+
+    // MARK: Krank
+
+    /// Ersetzt die Tagesform ganz, damit nur eine Sache dasteht
+    private var warning: some View {
+        let r = HealthBaseline.reading(store.data, today: store.today)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { details = true } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(r.title).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).opacity(0.4)
+                    }
+                    Text(r.detail).font(.subheadline).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .buttonStyle(RowButton())
+            if store.plan.focus != nil, !store.plan.done {
+                Button(action: anyway) {
+                    Text("Trotzdem locker trainieren").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Color.black.opacity(0.08), in: .capsule)
+                }
+                .buttonStyle(RowButton()).padding(.top, 16)
+            }
+        }
+        .foregroundStyle(.black)
+        .padding(20)
+        .background(.white, in: .rect(cornerRadius: 26))
+    }
+
+    /// Locker ist schon der Vorschlag. Damit es als deine Entscheidung zählt, wird es direkt eingetragen.
+    private func anyway() {
+        let key = store.today.iso
+        withAnimation(.snappy) {
+            store.update { d in
+                var m = d.formFor ?? [:]
+                m[key] = .easy
+                d.formFor = m
+            }
+        }
+    }
+
+    // MARK: Noch nichts von der Nacht bekannt
+
     private var ask: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) {
-                Text(Num.hours(hours)).font(.tall(60)).lineLimit(1).contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: hours)
+            line {
+                Text(Num.hours(hours)).font(.tall(60)).lineLimit(1).fixedSize().contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: hours)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Stunden geschlafen?").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                    Text("Danach richtet sich dein Training.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text("Stunden geschlafen?").font(.headline)
+                    Text("Danach richtet sich dein Training.").font(.subheadline).foregroundStyle(Ink.soft)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             SleepRuler(hours: $hours).padding(.top, 2)
             Button("Übernehmen") { withAnimation(.snappy) { store.mergeHealth([store.today: HealthDay(sleep: hours)]) } }
                 .buttonStyle(SolidButton(quiet: true)).padding(.top, 10)
-            if health.status != .connected {
-                Button("Oder automatisch mit deiner Fitbit", action: connect)
-                    .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton())
+            if health.status == .connected {
+                Text("Oder öffne kurz Google Health, dann kommt deine Nacht von allein.")
+                    .font(.footnote).foregroundStyle(Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                Button(action: connect) {
+                    Text("Oder automatisch mit deiner Fitbit").font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(RowButton())
             }
+            careful
         }
     }
+
+    // MARK: Tagesform
 
     private func known(_ f: DayForm) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { details = true } label: {
-                HStack(spacing: 16) {
-                    if let s = f.score { Text("\(s)").font(.tall(60)).lineLimit(1).contentTransition(.numericText()) }
+                line {
+                    if let s = f.score { Text("\(s)").font(.tall(60)).lineLimit(1).fixedSize().contentTransition(.numericText()) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title(f)).font(.headline).lineLimit(1).minimumScaleFactor(0.85)
-                        Text(detail(f)).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(title(f)).font(.headline)
+                        Text(detail(f)).font(.subheadline).foregroundStyle(Ink.soft)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !type.isAccessibilitySize {
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                    }
                 }
                 .contentShape(.rect)
             }
@@ -104,13 +189,35 @@ struct FormCard: View {
             .accessibilityLabel("Tagesform\(f.score.map { " \($0) von 100" } ?? ""). \(title(f)). \(detail(f))")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("Tagesform")
-            if let s = f.score { Ruler(value: Ruler.place(s) * lit, color: s >= 84 ? Ink.gain : .white).padding(.top, 2) }
+            if let s = f.score { ScoreRuler(score: s).padding(.top, 2) }
             if store.plan.focus != nil, !store.plan.done { FormPicker().padding(.top, 10) }
+            careful
         }
     }
 
+    @ViewBuilder private var careful: some View {
+        if let t = caution {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.circle").font(.footnote.weight(.semibold))
+                Text(t).font(.footnote).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 12)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Ein Satz, wenn dein Körper anders arbeitet als sonst. Die Werte dazu stehen im Blatt dahinter.
+    private var caution: String? {
+        let level = HealthBaseline.reading(store.data, today: store.today).level
+        guard level == .watch || level == .alert else { return nil }
+        // Ohne Puls von heute gilt noch, was gestern war
+        if store.data.health[store.today.iso]?.restingHR == nil { return "Gestern war etwas anders als sonst. Achte heute auf dich." }
+        return level == .watch ? "Etwas ist anders als sonst. Achte heute auf dich." : "Du könntest krank werden. Hör auf, wenn du dich schlapp fühlst."
+    }
+
     private func title(_ f: DayForm) -> String {
-        if store.plan.focus != nil || f.sick { return f.title }
+        let p = store.plan
+        if p.focus != nil, !p.done { return f.score == nil && f.form == .normal ? "Alles wie geplant" : f.title }
         // Ohne Training zählt nur, wie gut du dich erholst
         switch f.form {
         case .strong: return "Gut erholt"
@@ -119,9 +226,32 @@ struct FormCard: View {
         }
     }
 
+    /// "7:16 h Schlaf, Puls wie sonst"
     private func detail(_ f: DayForm) -> String {
-        if f.chosen { return f.score == nil ? "Selbst gewählt" : "Selbst gewählt. Deine Werte sagen: \(f.advice.label)." }
-        return f.reason
+        if f.chosen { return f.score == nil || f.form == f.advice ? "Selbst gewählt" : "Selbst gewählt. Deine Werte sagen: \(f.advice.label)." }
+        let night = f.parts.first(where: { $0.id == "Schlaf" })
+        let pulse = f.parts.first(where: { $0.id == "Ruhepuls" })
+        var out: [String] = []
+        if let n = night { out.append("\(n.value) Schlaf") }
+        if let p = pulse { out.append("Puls " + p.note.replacingOccurrences(of: " als sonst", with: "")) } else if let n = night { out.append(n.note) }
+        return out.joined(separator: ", ")
+    }
+}
+
+/// Was die Tagesform gegenüber dem normalen Plan ändert
+enum FormEffect {
+    @MainActor
+    static func text(_ store: AppStore, _ list: [Exercise]) -> String {
+        if store.phase.light { return "Diese Woche ist die leichte Woche. Da bleibt es überall ein Satz weniger." }
+        let now = store.doses(list)
+        if now.contains(where: \.light) { return "Überall ein Satz weniger und etwas leichter. Das zählt nicht als Rückschritt." }
+        let plan = Dosing.doses(store.data, list, form: .normal, phase: store.phase)
+        let more = now.map(\.sets).reduce(0, +) - plan.map(\.sets).reduce(0, +)
+        let open = now.contains(where: \.open)
+        let last = "Bei manchen Übungen im letzten Satz so viele, wie sauber gehen."
+        if more <= 0 { return open ? last : "Genau nach Plan." }
+        let first = more == 1 ? "Ein Satz mehr als geplant." : "\(Num.words(more)) Sätze mehr als geplant."
+        return open ? first + " " + last : first
     }
 }
 
@@ -134,44 +264,55 @@ struct FormSheet: View {
 
     var body: some View {
         let f = store.form
+        let r = HealthBaseline.reading(store.data, today: store.today)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Tagesform").font(.title2.weight(.semibold))
                     Spacer()
-                    if let s = f.score { Text("\(s)").font(.tall(52)) }
+                    if let s = f.score { Text("\(s)").font(.tall(52)).contentTransition(.numericText()) }
                 }
                 .padding(.top, 22)
-                if let s = f.score { Ruler(value: Ruler.place(s), color: s >= 84 ? Ink.gain : .white) }
-                today(f).padding(.top, 12)
+                if let s = f.score { ScoreRuler(score: s) }
+                today.padding(.top, 12)
+                if current, r.level == .alert || r.level == .watch { note(r).padding(.top, 20) }
                 VStack(spacing: 0) {
                     ForEach(f.parts) { p in
-                        row(p)
-                        if p.id == "Schlaf", editing { edit }
+                        if p.id == "Schlaf" {
+                            Button { withAnimation(.snappy) { editing.toggle() } } label: { row(p) }
+                                .buttonStyle(RowButton()).accessibilityHint("Stunden ändern")
+                            if editing { edit }
+                        } else {
+                            row(p)
+                        }
                         Hairline()
                     }
                     if !f.parts.contains(where: { $0.id == "Schlaf" }) { edit }
                 }
-                .padding(.top, 22)
-                Text(foot).font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                .padding(.top, 14)
+                Text(foot(r)).font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
                 Button("Fertig") { dismiss() }.buttonStyle(SolidButton()).padding(.top, 22)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
-        .onAppear { hours = store.data.health[store.today.iso]?.sleep ?? 8 }
+        .scrollBounceBehavior(.basedOnSize)
+        .environment(\.onGlass, true)
+        .onAppear { hours = SleepRuler.usual(store.data, store.today) }
     }
 
-    @ViewBuilder private func today(_ f: DayForm) -> some View {
+    /// Gibt es schon einen Puls von heute? Sonst wären die Werte im Hinweis von gestern.
+    private var current: Bool { store.data.health[store.today.iso]?.restingHR != nil }
+
+    @ViewBuilder private var today: some View {
         let p = store.plan
         if p.done {
             Text("Dein Training für heute ist geschafft.").foregroundStyle(Ink.soft)
         } else if let focus = p.focus {
-            let list = Planner.exercises(store.data, focus, p.place)
             VStack(alignment: .leading, spacing: 12) {
                 FormPicker()
-                Text(store.phase.light ? "Diese Woche ist die leichte Woche. Deshalb bleibt es überall ein Satz weniger." : Dosing.summary(store.doses(list), list))
+                Text(FormEffect.text(store, Planner.exercises(store.data, focus, p.place)))
                     .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -180,44 +321,65 @@ struct FormSheet: View {
         }
     }
 
-    private func row(_ p: DayForm.Part) -> some View {
-        Button { if p.id == "Schlaf" { withAnimation(.snappy) { editing.toggle() } } } label: {
-            VStack(spacing: 9) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(p.id).font(.body.weight(.semibold))
-                        Text(p.note).font(.subheadline).foregroundStyle(Ink.soft)
-                    }
-                    Spacer()
-                    Text(p.value).font(p.id == "Belastung" ? .body.weight(.semibold) : .tall(34))
-                }
-                GeometryReader { g in
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(.white).frame(width: max(4, g.size.width * p.share))
-                }
-                .frame(height: 4)
-            }
-            .padding(.vertical, 13)
+    /// Hinweis der Frühwarnung mit den Werten dahinter
+    private func note(_ r: HealthBaseline.Reading) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(r.title).font(.body.weight(.semibold))
+            Text(r.detail).font(.subheadline).foregroundStyle(Ink.soft)
         }
-        .buttonStyle(RowButton())
-        .disabled(p.id != "Schlaf")
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Ink.fill, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
-        .accessibilityHint(p.id == "Schlaf" ? "Stunden ändern" : "")
+    }
+
+    private func row(_ p: DayForm.Part) -> some View {
+        VStack(spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(p.id).font(.body.weight(.semibold))
+                        if p.id == "Schlaf" { Image(systemName: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Ink.faint).accessibilityHidden(true) }
+                    }
+                    Text(p.note).font(.subheadline).foregroundStyle(Ink.soft)
+                }
+                Spacer()
+                Text(p.value).font(p.id == "Belastung" ? .body.weight(.semibold) : .tall(34)).contentTransition(.numericText())
+            }
+            GeometryReader { g in
+                Capsule().fill(Color.white.opacity(0.16))
+                Capsule().fill(.white).frame(width: max(4, g.size.width * p.share))
+            }
+            .frame(height: 4)
+            .accessibilityHidden(true)
+        }
+        .padding(.vertical, 13)
+        .contentShape(.rect)
     }
 
     private var edit: some View {
         VStack(spacing: 10) {
-            HStack { Text(Num.hours(hours)).font(.tall(44)).contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: hours); Text("Stunden geschlafen").foregroundStyle(Ink.soft); Spacer() }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(Num.hours(hours)).font(.tall(44)).contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: hours)
+                Text("Stunden geschlafen").foregroundStyle(Ink.soft)
+                Spacer(minLength: 0)
+            }
             SleepRuler(hours: $hours)
-            Button("Übernehmen") { withAnimation(.snappy) { store.mergeHealth([store.today: HealthDay(sleep: hours)]); editing = false } }.buttonStyle(SolidButton(quiet: true))
+            Button("Übernehmen") {
+                withAnimation(.snappy) {
+                    store.mergeHealth([store.today: HealthDay(sleep: hours)])
+                    editing = false
+                }
+            }
+            .buttonStyle(SolidButton(quiet: true))
         }
         .padding(.vertical, 12)
     }
 
-    private var foot: String {
-        let r = HealthBaseline.reading(store.data, today: store.today)
+    private func foot(_ r: HealthBaseline.Reading) -> String {
         let learning = r.level == .learning && r.missing > 0 && !store.data.health.isEmpty
         let more = learning ? " Noch \(r.missing) \(r.missing == 1 ? "Nacht" : "Nächte") mit Ruhepuls, dann kennt die App deine Normalwerte und wird genauer." : ""
-        return "Rechnet mit deiner Nacht und den letzten zwei Tagen. Lockere Trainings zählen nicht als Rückschritt." + more
+        return "Rechnet mit deiner Nacht und den letzten zwei Tagen." + more
     }
 }

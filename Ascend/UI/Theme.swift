@@ -7,6 +7,8 @@ enum Ink {
     static let line = Color.white.opacity(0.16)
     static let fill = Color.white.opacity(0.11)
     static let gain = Color(red: 254 / 255, green: 195 / 255, blue: 148 / 255)
+    /// Fast weißer Kern des Lichts
+    static let core = Color(red: 255 / 255, green: 236 / 255, blue: 220 / 255)
     // Der Himmel dahinter, von hell nach dunkel
     static let glow = Color(red: 250 / 255, green: 160 / 255, blue: 104 / 255)
     static let ember = Color(red: 226 / 255, green: 104 / 255, blue: 66 / 255)
@@ -38,11 +40,32 @@ struct SolidButton: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Steht die Ansicht auf einem Blatt aus Glas? Dann wäre Glas darauf unsichtbar.
+    @Entry var onGlass: Bool = false
+}
+
 /// Weiß für das Wichtige, Glas für den Rest
 struct Pill: ViewModifier {
     var solid = false
+    @Environment(\.onGlass) private var flat
+
     func body(content: Content) -> some View {
-        if solid { content.background(.white, in: .capsule) } else { content.glassEffect(.regular.interactive(), in: .capsule) }
+        if solid {
+            content.background(.white, in: .capsule)
+        } else if flat {
+            content.background(Ink.fill, in: .capsule)
+        } else {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        }
+    }
+}
+
+/// Rinne für eine Auswahl: Glas auf schwarz, helle Fläche auf einem Blatt
+private struct Groove: ViewModifier {
+    var flat: Bool
+    func body(content: Content) -> some View {
+        if flat { content.background(Ink.fill, in: .capsule) } else { content.glassEffect(.regular, in: .capsule) }
     }
 }
 
@@ -225,6 +248,8 @@ struct Ruler: View, Animatable {
     var ticks = 60
     var every = 20
 
+    private static let air: CGFloat = 12
+
     var animatableData: Double {
         get { value }
         set { value = newValue }
@@ -232,22 +257,25 @@ struct Ruler: View, Animatable {
 
     var body: some View {
         Canvas { c, size in
-            let base = size.height - 5, w = size.width - 4
+            // Rundherum bleibt Luft, damit das Leuchten nicht abgeschnitten wird
+            let edge = Self.air + 2
+            let base = size.height - Self.air - 5, w = size.width - 2 * edge
             for i in 0...ticks {
                 let t = Double(i) / Double(ticks)
                 let tall = i % every == 0 ? 22.0 : 14.0
-                let x = 2 + w * t
+                let x = edge + w * t
                 let on = t <= value + 0.001
                 let p = Path { p in p.move(to: CGPoint(x: x, y: base - tall)); p.addLine(to: CGPoint(x: x, y: base)) }
                 c.stroke(p, with: .color(.white.opacity(on ? 1 : 0.26)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
             }
-            let x = 2 + w * min(1, max(0, value))
+            let x = edge + w * min(1, max(0, value))
             let hand = Path { p in p.move(to: CGPoint(x: x, y: base - 28)); p.addLine(to: CGPoint(x: x, y: base)) }
             var lit = c
             lit.addFilter(.shadow(color: color.opacity(0.9), radius: 7))
             lit.stroke(hand, with: .color(color), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
         }
-        .frame(height: 40)
+        .frame(height: 40 + 2 * Self.air)
+        .padding(-Self.air)
         .accessibilityHidden(true)
     }
 }
@@ -259,6 +287,8 @@ struct Segments<T: Hashable>: View {
     var name: (T) -> String
     var tap: (T) -> Void
     @Namespace private var space
+    @Environment(\.isPresented) private var sheet
+    @Environment(\.onGlass) private var flat
 
     var body: some View {
         HStack(spacing: 0) {
@@ -275,7 +305,8 @@ struct Segments<T: Hashable>: View {
             }
         }
         .padding(3)
-        .glassEffect(.regular, in: .capsule)
+        .modifier(Groove(flat: sheet || flat))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .animation(.snappy(duration: 0.28), value: selected)
         .sensoryFeedback(.selection, trigger: selected)
     }

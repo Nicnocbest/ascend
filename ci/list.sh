@@ -44,3 +44,5 @@ shot 43-light 3 -tab 1 -days 62
 shot 44-open 3 -tab 1 -open workout -focus push -sets 9
 shot 45-first-end 5 -fresh 1 -tab 1 -open workout-end
 shot 46-report3 4 -tab 3 -y 1200
+shot 47-first-report 3 -fresh 1 -tab 3
+shot 48-expiry 4 -tab 0 -open settings -ends 1 -y 900

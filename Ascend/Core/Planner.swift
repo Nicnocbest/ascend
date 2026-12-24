@@ -240,18 +240,24 @@ enum Ascent {
     }
 
     static func planned(_ data: AppData, _ day: Day) -> Int {
-        2 + (data.week[day.weekday].trains ? 1 : 0)
+        2 + (data.week[day.weekday].trains ? 1 : 0) + (cares(data, day) ? 1 : 0)
     }
+
+    /// Gehört die Pflege an diesem Tag schon dazu?
+    static func cares(_ data: AppData, _ day: Day) -> Bool { data.care.map { day >= $0.from } ?? false }
+
+    static func cared(_ data: AppData, _ day: Day) -> Bool { !(data.checks[day.iso]?.care ?? []).isEmpty }
 
     static func ticks(_ data: AppData, _ day: Day) -> Int {
         (data.hasFace(on: day) ? 1 : 0)
             + (data.checks[day.iso]?.creatine == true ? 1 : 0)
             + (data.session(on: day) != nil ? 1 : 0)
+            + (cares(data, day) && cared(data, day) ? 1 : 0)
     }
 
-    /// Foto, Kreatin und Training, falls eins dran war
+    /// Foto, Kreatin, Pflege und Training, falls eins dran war
     static func full(_ data: AppData, _ day: Day) -> Bool {
-        data.hasFace(on: day) && data.checks[day.iso]?.creatine == true && ticks(data, day) >= planned(data, day)
+        data.hasFace(on: day) && data.checks[day.iso]?.creatine == true && (!cares(data, day) || cared(data, day)) && ticks(data, day) >= planned(data, day)
     }
 
     /// Jeder volle Tag wird ein Stern über dem Berg

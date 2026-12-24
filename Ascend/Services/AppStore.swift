@@ -119,6 +119,27 @@ final class AppStore {
 
     var creatineDone: Bool { data.checks[today.iso]?.creatine == true }
 
+    // MARK: Pflege
+
+    func cared(_ m: CareMoment) -> Bool { data.checks[today.iso]?.care?.contains(m) == true }
+
+    func finishCare(_ m: CareMoment) {
+        update { d in
+            var c = d.checks[self.today.iso] ?? DayChecks()
+            var l = c.care ?? []
+            if !l.contains(m) { l.append(m) }
+            c.care = l
+            d.checks[self.today.iso] = c
+        }
+    }
+
+    /// Ein sicher erkanntes Krafttraining ist vorbei, in Ascend oder von der Fitbit gemeldet
+    func strengthFound(ended: Date, minutes: Int) {
+        guard minutes >= 15, let c = data.care, ended <= Date().addingTimeInterval(60), Date().timeIntervalSince(ended) < 3 * 3600 else { return }
+        if let old = c.sweat, ended.timeIntervalSince(old) < 45 * 60 { return }
+        update { $0.care?.sweat = ended }
+    }
+
     func mergeHealth(_ days: [Day: HealthDay]) {
         guard !days.isEmpty else { return }
         update { d in

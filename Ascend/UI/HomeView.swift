@@ -1,9 +1,11 @@
+import Combine
 import SwiftUI
 
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.dynamicTypeSize) private var type
     var openTraining: () -> Void
 
     @State private var camera = false
@@ -15,15 +17,31 @@ struct HomeView: View {
     // Der Berg läuft den Daten kurz hinterher, bis der Funke oben ankommt
     @State private var shown: Ascent.Shape?
     @State private var stars: [Int] = []
+    /// Haken, die der Berg schon kennt, und der Tag, für den sie gelten
     @State private var ticked: Set<Goal> = []
-    @State private var spark: Spark?
+    @State private var day: Day?
+    /// Funke, der gerade fliegt
+    @State private var spark: Flying?
+    @State private var flight: Task<Void, Never>?
     @State private var reveal = 0.0
     @State private var flare = 0.0
+    /// Startseite ist offen
     @State private var visible = false
+    /// Der Punkt auf dem Berg ist im Bild
+    @State private var near = true
     @State private var landed = 0
 
-    private enum Goal: String { case face, training, creatine }
-    private struct Spark { var goal: Goal; var key = UUID() }
+    private enum Goal: String, CaseIterable { case face, training, creatine }
+    private struct Flying { var goal: Goal; var key = UUID() }
+
+    /// Alles, wonach sich der Berg richtet
+    private struct Truth: Equatable {
+        var day: Day
+        var shape: Ascent.Shape
+        var height: Double
+        var stars: [Int]
+        var done: Set<Goal>
+    }
 
     private var today: Day { store.today }
     private var left: Int { max(0, store.data.goalDay - today) }
@@ -41,23 +59,35 @@ struct HomeView: View {
         return s
     }
 
+    private var truth: Truth {
+        let s = Ascent.shape(store.data, today: today)
+        return Truth(day: today, shape: s, height: s.done.last?.y ?? 0, stars: Ascent.stars(store.data), done: done)
+    }
+
+    /// Etwas liegt über der Startseite
+    private var covered: Bool { camera || body_ || settings || fitbit || dad }
+
     var body: some View {
         GeometryReader { screen in
             let top = screen.safeAreaInsets.top
+            // Ab hier verschwindet der Punkt hinter der Uhrzeit
+            let gone = dotY(top, screen.size.width) - top - 12
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    hero(top)
+                    hero(top, screen.size.width)
                     VStack(alignment: .leading, spacing: 0) {
-                        warning
                         FormCard { fitbit = true }
                         tasks.padding(.top, 22)
                     }
                     .padding(.horizontal, 24)
                 }
                 .padding(.bottom, 28)
-                .overlayPreferenceValue(Spots.self) { spots in flight(spots) }
+                .overlayPreferenceValue(Spots.self) { spots in sparkle(spots) }
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { g in
+                g.contentOffset.y + g.contentInsets.top < gone
+            } action: { _, v in near = v }
             .modifier(DemoScroll())
             .modifier(ClockFade(height: top + 16))
             .ignoresSafeArea(edges: .top)
@@ -70,12 +100,11 @@ struct HomeView: View {
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .task { await health.refresh(store) }
         .sensoryFeedback(.success, trigger: landed)
-        .onAppear { visible = true; arrive() }
-        .onDisappear { visible = false }
-        .onChange(of: done) { sync() }
-        .onChange(of: camera) { _, open in if !open { Task { try? await Task.sleep(for: .milliseconds(500)); sync() } } }
-        .onChange(of: today) { ticked = done; settle() }
-        .onAppear { demo() }
+        .onAppear { demo(); arrive() }
+        .onDisappear { leave() }
+        .onChange(of: truth) { sync() }
+        .onChange(of: covered) { _, now in if !now { later() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.refreshDay() }
     }
 
     private func demo() {
@@ -90,17 +119,18 @@ struct HomeView: View {
 
     // MARK: Berg
 
-    private func hero(_ top: CGFloat) -> some View {
+    private func hero(_ top: CGFloat, _ width: CGFloat) -> some View {
         let shape = shown ?? Ascent.shape(store.data, today: today)
         return ZStack(alignment: .topLeading) {
-            DawnView(shape: shape, stars: stars, top: Double(top) + 84, goal: store.data.goalDay.dayMonth, reveal: reveal, flare: flare)
+            DawnView(shape: shape, stars: stars, top: Double(top) + 84, goal: store.data.goalDay.dayMonth, reveal: reveal, flare: flare,
+                     quiet: quiet(top, width), fresh: today.index, still: !near || !visible || covered)
                 .visualEffect { c, p in
                     let pull = max(0, p.frame(in: .scrollView).minY)
                     return c.scaleEffect(1 + pull / 380, anchor: .bottom)
                 }
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("\(today.longName), \(today.dayMonth)").font(.subheadline).foregroundStyle(.white.opacity(0.78))
+                    Text("\(today.longName), \(today.dayMonth)").font(.subheadline).foregroundStyle(.white.opacity(0.78)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
                     Button { settings = true } label: { GlassIcon(name: "slider.horizontal.3", size: 16) }.buttonStyle(.plain).accessibilityLabel("Einstellungen")
                 }
@@ -109,6 +139,8 @@ struct HomeView: View {
                     .accessibilityHidden(true)
                 Text(left == 1 ? "Tag" : "Tage").font(.body.weight(.semibold)).padding(.top, 2).accessibilityHidden(true)
             }
+            // Der Berg wächst nicht mit, deshalb hat die Schrift hier eine Obergrenze
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .padding(.top, top - 4)
             .padding(.horizontal, 24)
         }
@@ -117,10 +149,22 @@ struct HomeView: View {
         .accessibilityLabel("Noch \(left) Tage bis zum \(store.data.goalDay.dayMonth). \(shape.ticks) Haken und \(stars.count) Sterne gesammelt.")
     }
 
-    @ViewBuilder private func flight(_ spots: [String: Anchor<CGPoint>]) -> some View {
+    /// Datum, Zahl, „Tage“ und der Knopf oben rechts. Immer für drei Stellen, sonst würden Sterne umziehen.
+    private func quiet(_ top: CGFloat, _ width: CGFloat) -> [CGRect] {
+        [CGRect(x: 12, y: top + 2, width: 212, height: 32), CGRect(x: 12, y: top + 34, width: 160, height: 122),
+         CGRect(x: 12, y: top + 156, width: 64, height: 32), CGRect(x: width - 78, y: top - 12, width: 64, height: 64)]
+    }
+
+    /// Höhe des Punktes auf der Seite
+    private func dotY(_ top: CGFloat, _ width: CGFloat) -> CGFloat {
+        let tip = shown?.done.last ?? (x: 0, y: 0)
+        return Ridge(w: Double(width), h: Double(top) + 312, top: Double(top) + 84).point(tip.x, tip.y).y
+    }
+
+    @ViewBuilder private func sparkle(_ spots: [String: Anchor<CGPoint>]) -> some View {
         GeometryReader { g in
             if let s = spark, let a = spots[s.goal.rawValue], let b = spots["dot"] {
-                SparkView(from: g[a], to: g[b]) { spark = nil; land() }.id(s.key)
+                SparkView(from: g[a], to: g[b]).id(s.key)
             }
         }
         .allowsHitTesting(false)
@@ -128,53 +172,99 @@ struct HomeView: View {
 
     /// Beim ersten Öffnen läuft der Punkt den Weg hoch. Kommst du vom Training zurück, fliegt der Funke.
     private func arrive() {
-        guard shown != nil else {
-            shown = Ascent.shape(store.data, today: today)
-            stars = Ascent.stars(store.data)
-            ticked = done
-            if calm { reveal = 1 } else { withAnimation(.easeInOut(duration: 1.7)) { reveal = 1 } }
+        visible = true
+        guard shown == nil else {
+            later()
             return
         }
-        Task { try? await Task.sleep(for: .milliseconds(350)); sync() }
+        let t = truth
+        shown = t.shape
+        stars = t.stars
+        ticked = t.done
+        day = today
+        if calm { reveal = 1 } else { withAnimation(.easeInOut(duration: 1.7)) { reveal = 1 } }
     }
 
+    private func leave() {
+        visible = false
+        if spark != nil {
+            flight?.cancel()
+            settle()
+        }
+    }
+
+    /// Kurz warten, bis die Seite wieder frei ist, damit du den Funken auch siehst
+    private func later() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            sync()
+        }
+    }
+
+    /// Bringt den Berg auf den Stand der Daten. Neue Haken fliegen hin, alles andere zieht die Linie einfach nach.
     private func sync() {
-        guard visible, !camera, !body_ else { return }
-        let now = done, fresh = now.subtracting(ticked)
+        guard visible, !covered, shown != nil else { return }
+        // Ein neuer Tag fängt ohne Haken an
+        if day != today {
+            day = today
+            ticked = []
+        }
+        let now = done
+        let fresh = now.subtracting(ticked), undone = ticked.subtracting(now)
         ticked = now
-        if let g = fresh.first, !calm { spark = Spark(goal: g) } else { settle() }
-    }
-
-    private func land() {
-        landed += 1
-        withAnimation(.easeOut(duration: 0.16)) { flare = 1 }
-        withAnimation(.easeOut(duration: 1.4).delay(0.18)) { flare = 0 }
+        if !fresh.isEmpty {
+            if near && !calm {
+                fly(Goal.allCases.filter { fresh.contains($0) })
+                return
+            }
+            landed += 1
+        } else if spark != nil, undone.isEmpty {
+            // Der Funke zieht die Linie nach, sobald er ankommt
+            return
+        }
+        flight?.cancel()
         settle()
     }
 
-    private func settle() {
-        withAnimation(.spring(duration: 0.75, bounce: 0.35)) {
-            shown = Ascent.shape(store.data, today: today)
-            stars = Ascent.stars(store.data)
+    private func fly(_ goals: [Goal]) {
+        flight?.cancel()
+        flight = Task {
+            for (i, g) in goals.enumerated() {
+                spark = Flying(goal: g)
+                try? await Task.sleep(for: .seconds(SparkView.time))
+                // Wer abbricht, bringt die Linie selbst auf den Stand
+                if Task.isCancelled { return }
+                landed += 1
+                blaze()
+                settle(1 / Double(goals.count - i))
+            }
+        }
+    }
+
+    /// Das Licht flammt kurz auf
+    private func blaze() {
+        withAnimation(.easeOut(duration: 0.16)) { flare = 1 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(170))
+            withAnimation(.easeOut(duration: 1.4)) { flare = 0 }
+        }
+    }
+
+    /// part: wie viel vom fehlenden Stück die Linie jetzt steigt. 1 heißt: genau der echte Stand.
+    private func settle(_ part: Double = 1) {
+        let t = truth
+        var s = t.shape
+        if part < 1, let old = shown?.done.last?.y, let new = s.done.last?.y {
+            s.done[s.done.count - 1].y = old + (new - old) * part
+        }
+        spark = nil
+        withAnimation(calm ? .easeOut(duration: 0.25) : .spring(duration: 0.75, bounce: 0.35)) {
+            shown = s
+            if part >= 1 { stars = t.stars }
         }
     }
 
     // MARK: Heute
-
-    @ViewBuilder private var warning: some View {
-        let r = HealthBaseline.reading(store.data, today: today)
-        if r.level == .alert || r.level == .watch {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(r.title).font(.headline)
-                Text(r.detail).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(r.level == .alert ? Color.black : Color.white)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-            .background(r.level == .alert ? Color.white : Ink.fill, in: .rect(cornerRadius: 24))
-            .padding(.bottom, 20)
-        }
-    }
 
     private var tasks: some View {
         let p = store.plan
@@ -188,7 +278,7 @@ struct HomeView: View {
             row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { camera = true }
             Hairline()
             if let f = p.focus {
-                row(f.title, p.done ? "Geschafft" : workout(f, p), p.done, .training, openTraining)
+                row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
             } else {
                 row(p.kind == .football ? "Fußball" : "Pause", p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
             }
@@ -198,6 +288,7 @@ struct HomeView: View {
                 Hairline()
             }
             row("Kreatin", "\(Num.de(store.data.settings.creatineGrams)) g", store.creatineDone, .creatine) { store.toggleCreatine() }
+                .sensoryFeedback(.selection, trigger: store.creatineDone)
             Hairline()
             if Ascent.full(store.data, today) {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -227,7 +318,7 @@ struct HomeView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body.weight(.semibold))
-                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 12)
                 if let done {

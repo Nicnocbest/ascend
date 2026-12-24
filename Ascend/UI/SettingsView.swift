@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
     @Environment(\.dismiss) private var dismiss
     @State private var export: BackupFile?
     @State private var exporting = false
@@ -21,45 +22,15 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    NavigationLink("Deine Woche") {
-                        ScrollView { WeekEditor().padding(24) }.scrollIndicators(.hidden).background(.black).navigationTitle("Deine Woche").navigationBarTitleDisplayMode(.inline)
-                    }
-                    NavigationLink("Fitbit verbinden") { FitbitView() }
-                    Button("Altes Foto von 2025") { oldPhoto = true }.foregroundStyle(.white)
-                }
-                Section("Erinnerungen") {
-                    Toggle("Morgens Foto und Kreatin", isOn: remind(\.settings.morningReminder))
-                    if store.data.settings.morningReminder {
-                        DatePicker("Uhrzeit", selection: Binding(get: {
-                            Calendar.current.date(from: DateComponents(hour: store.data.settings.reminderHour, minute: store.data.settings.reminderMinute)) ?? Date()
-                        }, set: { d in
-                            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-                            store.update { $0.settings.reminderHour = c.hour ?? 7; $0.settings.reminderMinute = c.minute ?? 0 }
-                            Notifier.schedule(store.data.settings)
-                        }), displayedComponents: .hourAndMinute)
-                    }
-                    Toggle("Sonntags Report und Seitenprofile", isOn: remind(\.settings.sundayReminder))
-                }
-                Section("Ziele") {
-                    DatePicker("Dein Zieltag", selection: date(\.goalDay), displayedComponents: .date)
-                    DatePicker("Letzter Haarschnitt", selection: date(\.settings.lastCut), displayedComponents: .date)
-                    DatePicker("Mod Cut ab", selection: date(\.settings.modCut), displayedComponents: .date)
-                    Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.de(store.data.settings.creatineGrams)) g") }
-                }
-                Section {
-                    Toggle("Mit Face ID sperren", isOn: bind(\.settings.faceLock))
-                } footer: {
-                    Text("Fotos und Werte liegen nur auf diesem iPhone. Sie sind auch nicht im iCloud-Backup, deshalb mach ab und zu eine Sicherung.")
-                }
-                Section("Sicherung") {
-                    Button("Sicherung speichern") {
-                        do { export = try BackupFile(store); exporting = true } catch { message = "Die Sicherung ließ sich nicht erstellen." }
-                    }
-                    Button("Sicherung laden") { importing = true }
-                }
-                .foregroundStyle(.white)
+                plan
+                reminders
+                goals
+                safety
+                about
             }
+            .listStyle(.insetGrouped)
+            .listSectionSpacing(26)
+            .environment(\.defaultMinListRowHeight, 56)
             .tint(Ink.gain)
             .scrollContentBackground(.hidden)
             .background(.black)
@@ -79,6 +50,118 @@ struct SettingsView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
     }
 
+    // MARK: Dein Plan
+
+    private var plan: some View {
+        Section {
+            NavigationLink { WeekPage() } label: { SettingsRow(title: "Deine Woche", value: trainings) }
+                .accessibilityLabel("Deine Woche").accessibilityValue(trainings)
+            NavigationLink { FitbitView() } label: { SettingsRow(title: "Fitbit verbinden", value: fitbit) }
+                .accessibilityLabel("Fitbit verbinden").accessibilityValue(fitbit)
+            Button { oldPhoto = true } label: { SettingsRow(title: "Altes Foto von 2025", value: hasOld ? "ändern" : "wählen") }
+                .accessibilityLabel("Altes Foto von 2025")
+        }
+        .quietRows()
+    }
+
+    private var trainings: String {
+        let n = store.data.week.filter(\.trains).count
+        return n == 1 ? "1 Training" : "\(n) Trainings"
+    }
+
+    private var fitbit: String {
+        switch health.status {
+        case .connected: return "verbunden"
+        case .blocked: return "gesperrt"
+        default: return ""
+        }
+    }
+
+    private var hasOld: Bool { store.data.faces.contains { !$0.guided && $0.angle == .front } }
+
+    // MARK: Ziele
+
+    private var goals: some View {
+        Section {
+            SettingsTitle("Ziele")
+            DatePicker("Dein Zieltag", selection: date(\.goalDay), displayedComponents: .date)
+            DatePicker("Mod Cut ab", selection: date(\.settings.modCut), displayedComponents: .date)
+            DatePicker("Letzter Haarschnitt", selection: date(\.settings.lastCut), displayedComponents: .date)
+            Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.de(store.data.settings.creatineGrams)) g") }
+        }
+        .quietRows()
+    }
+
+    // MARK: Erinnerungen
+
+    private var reminders: some View {
+        Section {
+            SettingsTitle("Erinnerungen")
+            Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", "Foto, Kreatin und Tagesform") }
+            if store.data.settings.morningReminder {
+                DatePicker("Uhrzeit", selection: time, displayedComponents: .hourAndMinute)
+            }
+            Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
+        }
+        .quietRows()
+    }
+
+    private var time: Binding<Date> {
+        Binding(get: {
+            Calendar.current.date(from: DateComponents(hour: store.data.settings.reminderHour, minute: store.data.settings.reminderMinute)) ?? Date()
+        }, set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            store.update { $0.settings.reminderHour = c.hour ?? 7; $0.settings.reminderMinute = c.minute ?? 0 }
+            Notifier.schedule(store.data.settings)
+        })
+    }
+
+    private func two(_ title: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+            Text(note).font(.subheadline).foregroundStyle(Ink.soft)
+        }
+    }
+
+    // MARK: Sicherheit
+
+    private var safety: some View {
+        Section {
+            SettingsTitle("Deine Daten")
+            Toggle("Mit Face ID sperren", isOn: bind(\.settings.faceLock))
+            Button {
+                do { export = try BackupFile(store); exporting = true } catch { message = "Die Sicherung ließ sich nicht erstellen." }
+            } label: { SettingsRow(title: "Sicherung speichern", icon: "square.and.arrow.up") }
+                .accessibilityLabel("Sicherung speichern")
+            Button { importing = true } label: { SettingsRow(title: "Sicherung laden", icon: "square.and.arrow.down") }
+                .accessibilityLabel("Sicherung laden")
+            Text("Fotos und Werte liegen nur auf diesem iPhone, auch nicht im iCloud-Backup. Mach deshalb ab und zu eine Sicherung.")
+                .font(.footnote).foregroundStyle(Ink.soft).padding(.vertical, 4)
+        }
+        .quietRows()
+    }
+
+    // MARK: Version
+
+    private var about: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text("Ascend \(Install.version)").font(.body.weight(.semibold))
+                    Spacer()
+                    if let end = Install.ends { Text(Expiry.text(end, now: Date())).foregroundStyle(Expiry.soon(end, now: Date()) ? .white : Ink.soft) }
+                }
+                if Install.ends != nil {
+                    Text("Danach steckst du das iPhone an den PC und öffnest „Ascend installieren“. Deine Daten bleiben da.")
+                        .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        }
+        .quietRows()
+    }
+
     private func remind(_ k: WritableKeyPath<AppData, Bool>) -> Binding<Bool> {
         Binding(get: { store.data[keyPath: k] }, set: { v in
             Task {
@@ -91,8 +174,60 @@ struct SettingsView: View {
     }
 }
 
+private extension View {
+    /// Zeilen ohne Kasten, nur mit feinen Linien wie im Rest der App
+    func quietRows() -> some View {
+        listRowBackground(Color.black)
+            .listRowSeparatorTint(Ink.line)
+            .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+    }
+}
+
+private struct SettingsTitle: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader).listRowSeparator(.hidden, edges: .top)
+    }
+}
+
+/// Titel links, Stand oder Zeichen rechts
+private struct SettingsRow: View {
+    var title: String
+    var value = ""
+    var icon = ""
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).foregroundStyle(.white)
+            Spacer(minLength: 8)
+            if !value.isEmpty { Text(value).foregroundStyle(Ink.soft) }
+            if !icon.isEmpty { Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Ink.soft) }
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// Deine Woche in den Einstellungen
+private struct WeekPage: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                Text("Brust und Rücken wechseln sich ab, Arme und Bauch sind immer dabei.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                WeekEditor()
+            }
+            .padding(24)
+        }
+        .scrollIndicators(.hidden)
+        .background(.black)
+        .navigationTitle("Deine Woche")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 /// Fitbit über Apple Health. Wenn das gesperrt ist: von Hand.
 struct FitbitView: View {
+    /// Teil der Einführung, die Überschrift steht dann schon da
     var embedded = false
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
@@ -103,60 +238,104 @@ struct FitbitView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Google Health schreibt deine Fitbit-Werte in Apple Health, und Ascend liest sie dort.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 16) {
-                    step(1, "Öffne Google Health und tippe oben links auf „Verbindungen“, dann „Apps und Dienste“ und „Apple Health“.")
-                    step(2, "Tippe auf „Jetzt starten“ und „Alle Kategorien aktivieren“.")
-                    step(3, "Komm zurück und verbinde Ascend.")
-                }
-                .padding(.top, 20)
-                Button { Task { await health.connect(store) } } label: {
-                    if health.status == .working { ProgressView().tint(.black) } else { Text(health.status == .connected ? "Nochmal abgleichen" : "Mit Apple Health verbinden") }
-                }
-                .buttonStyle(SolidButton()).padding(.top, 24).disabled(health.status == .working)
-
-                switch health.status {
-                case .connected:
-                    let n = store.data.healthDays.count
-                    Text("Verbunden. \(n) \(n == 1 ? "Tag" : "Tage") mit Werten geladen.").font(.body.weight(.semibold)).padding(.top, 16)
-                case .empty:
-                    Text("Apple Health hat noch keine Werte für Schlaf und Ruhepuls. Prüf Schritt 1 und 2 und gib Ascend in Apple Health unter „Teilen“ alle Leserechte.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
-                case .blocked:
-                    Text("Apple Health ist für diese Installation nicht freigeschaltet. Das hängt vom Programm ab, mit dem Ascend aufgespielt wurde. Bis dahin kannst du die Werte hier eintragen.").padding(.top, 16).fixedSize(horizontal: false, vertical: true)
-                default: EmptyView()
-                }
-                hand.padding(.top, 36)
+                if health.status == .connected { linked } else { guide }
+                if !embedded { hand.padding(.top, 34) }
             }
             .padding(.horizontal, embedded ? 0 : 24)
             .padding(.top, embedded ? 0 : 12)
             .padding(.bottom, 32)
+            .animation(.snappy, value: health.status)
         }
         .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
         .background(.black)
         .navigationTitle("Fitbit")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.success, trigger: health.status) { _, now in now == .connected }
     }
 
+    // MARK: So geht es
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Google Health schreibt deine Fitbit-Werte in Apple Health, und Ascend liest sie dort.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                step(1, "Öffne Google Health und tippe oben links auf „Verbindungen“, dann „Apps und Dienste“ und „Apple Health“.")
+                step(2, "Tippe auf „Jetzt starten“ und „Alle Kategorien aktivieren“.")
+                step(3, "Komm zurück und verbinde Ascend.")
+            }
+            .padding(.top, 18)
+            Button { Task { await health.connect(store) } } label: {
+                if health.status == .working { ProgressView().tint(.black) } else { Text("Mit Apple Health verbinden") }
+            }
+            .buttonStyle(SolidButton()).disabled(health.status == .working).padding(.top, 24)
+            if !trouble.isEmpty { Text(trouble).fixedSize(horizontal: false, vertical: true).padding(.top, 16) }
+        }
+    }
+
+    private var trouble: String {
+        switch health.status {
+        case .empty: return "Apple Health hat noch keine Werte für Schlaf und Ruhepuls. Prüf Schritt 1 und 2 und gib Ascend in Apple Health unter „Teilen“ alle Leserechte."
+        case .blocked: return "Apple Health ist für diese Installation nicht freigeschaltet. Das hängt vom Programm ab, mit dem Ascend aufgespielt wurde. Bis dahin kannst du die Werte von Hand eintragen."
+        default: return ""
+        }
+    }
+
+    private func step(_ n: Int, _ t: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text("\(n)").font(.tall(30)).frame(width: 16, alignment: .leading)
+            Text(t).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 13)
+        .overlay(alignment: .top) { Hairline() }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Verbunden
+
+    private var linked: some View {
+        let nights = store.data.health.values.filter { $0.sleep != nil || $0.restingHR != nil }.count
+        let last = store.data.healthDays.last { $0.value.sleep != nil || $0.value.restingHR != nil }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.black).frame(width: 34, height: 34).background(.white, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Verbunden").font(.title3.weight(.semibold))
+                    Text(nights == 1 ? "Eine Nacht geladen" : "\(nights) Nächte geladen").font(.subheadline).foregroundStyle(Ink.soft)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let last {
+                HStack(alignment: .top, spacing: 34) {
+                    if let v = last.value.sleep { Figures(value: Num.hours(v), label: "Schlaf") }
+                    if let v = last.value.restingHR { Figures(value: Num.de(v, 0), label: "Ruhepuls") }
+                    if let v = last.value.respiration { Figures(value: Num.de(v, 1), label: "Atemzüge") }
+                }
+                .padding(.top, 24)
+                Text(last.day == store.today ? "Von letzter Nacht" : "Vom \(last.day.dayMonth)").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 8)
+            }
+            Button("Nochmal abgleichen") { Task { await health.connect(store) } }.buttonStyle(SolidButton(quiet: true)).padding(.top, 24)
+            Text("Fehlt eine Nacht, öffne kurz Google Health. Dann kommen die Werte nach.").font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+        }
+    }
+
+    // MARK: Von Hand
+
     private var hand: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Oder von Hand für heute").font(.body.weight(.semibold))
+        VStack(alignment: .leading, spacing: 16) {
+            Hairline()
+            Text(health.status == .connected ? "Heute von Hand ändern" : "Oder von Hand für heute").font(.body.weight(.semibold)).padding(.top, 10)
             HStack(alignment: .top) {
                 Stepper_(text: Num.hours(sleep), label: "Schlaf", size: 52, minus: { sleep = max(0, sleep - 0.25); typed = false }, plus: { sleep = min(16, sleep + 0.25); typed = false })
                 Spacer()
-                Stepper_(text: Num.de(pulse, 0), label: "Ruhepuls", size: 52, minus: { pulse = max(30, pulse - 1); typed = false }, plus: { pulse = min(140, pulse + 1); typed = false })
+                Stepper_(text: Num.de(pulse, 0), label: "Ruhepuls", size: 52, side: .trailing, minus: { pulse = max(30, pulse - 1); typed = false }, plus: { pulse = min(140, pulse + 1); typed = false })
             }
             Button(typed ? "Eingetragen" : "Eintragen") {
                 store.mergeHealth([store.today: HealthDay(sleep: sleep, restingHR: pulse)])
                 typed = true
             }
             .buttonStyle(SolidButton(quiet: true)).disabled(typed)
-        }
-    }
-
-    private func step(_ n: Int, _ t: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("\(n)").font(.tall(24)).frame(width: 14, alignment: .leading)
-            Text(t).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

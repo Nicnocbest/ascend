@@ -27,6 +27,8 @@ struct RootView: View {
     @State private var tab = Int(Demo.value("-tab") ?? "0") ?? 0
 
     private var guarded: Bool { store.data.settings.faceLock && store.data.settings.onboarded }
+    /// Nur Vorhang für die App-Übersicht, nichts zum Entsperren
+    private var asleep: Bool { !guarded || lock.open || lock.asking || phase != .active }
 
     var body: some View {
         ZStack {
@@ -38,6 +40,7 @@ struct RootView: View {
         }
         .background(.black)
         .task { await lock.unlock(enabled: guarded) }
+        .task { await Notifier.refresh(store.data.settings) }
         .onChange(of: phase) { _, p in
             switch p {
             case .active:
@@ -72,12 +75,19 @@ struct RootView: View {
                 DawnView(shape: Ascent.shape(store.data, today: store.today), stars: Ascent.stars(store.data), top: Double(g.size.height) * 0.30).frame(height: g.size.height * 0.66)
             }
             .ignoresSafeArea()
-            VStack(spacing: 26) {
+            VStack(alignment: .leading, spacing: 30) {
                 Spacer()
-                if guarded, !lock.open, phase == .active {
-                    Button("Entsperren") { Task { await lock.unlock(enabled: true, tapped: true) } }.buttonStyle(SolidButton()).frame(width: 190)
-                }
+                Text("Ascend").font(.tall(96)).padding(.leading, -3).accessibilityAddTraits(.isHeader)
+                // Der Knopf kommt erst, wenn Face ID nicht geklappt hat. Der Platz bleibt frei, damit nichts springt.
+                Button { Task { await lock.unlock(enabled: true, tapped: true) } } label: { Label("Entsperren", systemImage: "faceid") }
+                    .buttonStyle(SolidButton())
+                    .opacity(asleep ? 0 : 1)
+                    .animation(.easeOut(duration: 0.25).delay(asleep ? 0 : 0.4), value: asleep)
+                    .disabled(asleep)
+                    .accessibilityHidden(asleep)
             }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 20)
         }
     }
 }
