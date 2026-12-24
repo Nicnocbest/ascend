@@ -121,4 +121,49 @@ func testStory() {
     // 200 Fotos
     d.faces = (0..<200).map { shot(day + $0) }
     check(Story.start(d, .front) == d.faces[0] && Story.now(d, .front) == d.faces[199], "200 Tage")
+
+    // Wo die Fotos liegen
+    func near(_ a: CGFloat, _ b: Double) -> Bool { abs(Double(a) - b) < 0.001 }
+    func covers(_ s: Stage.Spot) -> Bool {
+        let p = s.photo, w = s.window, e = CGFloat(0.001)
+        return p.minX < w.minX + e && p.minY < w.minY + e && p.maxX > w.maxX - e && p.maxY > w.maxY - e
+    }
+    /// Wo ein Punkt des Fotos im Fenster landet
+    func seen(_ x: Double, _ y: Double, _ s: Stage.Spot) -> (x: Double, y: Double) {
+        (Double(s.photo.minX - s.window.minX) + x / 512 * Double(s.photo.width), Double(s.photo.minY - s.window.minY) + y / 680 * Double(s.photo.height))
+    }
+    for w in [272.0, 345, 382] {
+        let slide = Stage(width: w, .slide, cut: 0.3), alone = Stage(width: w, .alone, cut: 0.3), pair = Stage(width: w, .pair)
+        check(near(slide.before.window.width, w * 0.3) && near(slide.after.window.width, w) && slide.before.photo == slide.after.photo, "Schieben: gleiche Lage, links bis zur Linie")
+        check(near(alone.before.window.width, w) && alone.size == slide.size, "Allein: das Startfoto füllt alles")
+        check(near(pair.before.window.width + pair.after.window.width, w - 3) && near(pair.after.window.maxX, w) && pair.size.height < slide.size.height, "Nebeneinander passen beide genau rein")
+        for k in FaceTrend.Kind.allCases + [nil] {
+            for m in [Stage.Mode.slide, .pair] {
+                let s = Stage(width: w, m, near: k)
+                check(s.size == (m == .pair ? pair : slide).size, "Beim Heranfahren bleibt die Fläche gleich")
+                check(covers(s.before) && covers(s.after), "Foto füllt sein Fenster (\(m), \(k?.rawValue ?? "ganz"))")
+                let a = seen(176, 280, s.before), b = seen(176, 280, s.after)
+                check(abs(a.x - b.x) < 0.001 && abs(a.y - b.y) < 0.001, "Augen liegen in beiden Fenstern gleich")
+            }
+        }
+        // Was gemessen wird, ist auch zu sehen
+        func visible(_ k: FaceTrend.Kind, _ m: Stage.Mode, _ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Bool {
+            let s = Stage(width: w, m, near: k).after, a = seen(x.lowerBound, y.lowerBound, s), b = seen(x.upperBound, y.upperBound, s)
+            return a.x >= -0.001 && a.y >= -0.001 && b.x <= Double(s.window.width) + 0.001 && b.y <= Double(s.window.height) + 0.001
+        }
+        check(visible(.eyes, .slide, 149...363, 300...335) && visible(.eyes, .pair, 149...203, 300...335), "Augenringe im Bild")
+        check(visible(.skin, .slide, 124...388, 352...413) && visible(.skin, .pair, 325...388, 352...413), "Wangen im Bild")
+        check(visible(.hair, .slide, 413...474, 222...440) && visible(.hair, .pair, 413...474, 222...440), "Haare an der Seite im Bild")
+        check(Stage(width: w, .slide, near: .eyes).before.photo.width > slide.before.photo.width * 1.6 && Stage(width: w, .pair, near: .eyes).before.photo.width > pair.before.photo.width * 2, "Richtig nah dran")
+    }
+    check(Stage(width: 345, .slide, cut: 1.4).before.window.width == 345 && Stage(width: 345, .slide, cut: -1).before.window.width == 0, "Die Linie bleibt im Bild")
+
+    // Gezeichneter Kopf
+    for a in Angle.allCases {
+        let h = Head(a), all = h.layers.flatMap(\.lines).flatMap { [$0.start] + $0.bows.flatMap { [$0.a, $0.b, $0.end] } }
+        check(all.allSatisfy { abs($0.x - h.middle) < 16 && $0.y > h.top - 0.01 && $0.y < 19.5 }, "Kopf \(a.rawValue) passt ins Bild")
+        check(h.layers.contains(where: \.outline) && h.fade.from < h.fade.to, "Umriss läuft unten aus")
+    }
+    let nose = Head(.left).layers[0].lines.flatMap(\.bows).map(\.end.x)
+    check(nose.min()! < -12 && Head(.right).layers[0].lines.flatMap(\.bows).map(\.end.x).max()! > 12, "Links schaut nach links, rechts nach rechts")
 }
