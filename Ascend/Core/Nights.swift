@@ -60,18 +60,25 @@ enum Nights {
 
     private static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
+    /// Zählt als lang genug. Dieselbe Grenze färbt die Balken weiß, hier und im Report.
+    static func full(_ h: Double) -> Bool { h >= enough - 0.05 }
+
     /// Was die Nacht heißt, in einem Satz
     static func verdict(_ data: AppData, _ n: Night) -> String {
-        let miss = Int(((enough - n.sleep) * 60).rounded()), full = miss < 10
+        let miss = Int(((enough - n.sleep) * 60).rounded()), full = full(n.sleep), near = !full && miss < 10
         let past = hours(data, 1...28, until: n.day)
         guard past.count >= 5, let mid = HealthBaseline.median(past) else {
-            return full ? "Genug. Empfohlen sind in deinem Alter 8 bis 10 Stunden." : "Empfohlen sind in deinem Alter 8 bis 10 Stunden, es fehlen also \(much(miss))."
+            if full || near { return "\(full ? "Genug" : "Fast genug"). Empfohlen sind in deinem Alter 8 bis 10 Stunden." }
+            return "Empfohlen sind in deinem Alter 8 bis 10 Stunden, es fehlen also \(much(miss))."
         }
-        let gap = Int(((n.sleep - mid) * 60).rounded())
-        if abs(gap) < 15 { return full ? "So viel wie sonst, und das ist genug." : "So viel wie sonst, aber bis 8 Stunden fehlen \(much(miss))." }
-        let change = capital(much(abs(gap)))
-        if gap > 0 { return full ? "\(change) mehr als sonst, und das ist genug." : "\(change) mehr als sonst, aber bis 8 Stunden fehlen \(much(miss))." }
-        return full ? "\(change) weniger als sonst, aber immer noch genug." : "\(change) weniger als sonst, geh heute rechtzeitig ins Bett."
+        let gap = Int(((n.sleep - mid) * 60).rounded()), change = capital(much(abs(gap)))
+        // Weniger als eine Viertelstunde ist kein Unterschied
+        if gap <= -15 {
+            if full || near { return "\(change) weniger als sonst, aber immer noch \(full ? "genug" : "fast 8 Stunden")." }
+            return "\(change) weniger als sonst, geh heute rechtzeitig ins Bett."
+        }
+        let first = gap < 15 ? "So viel wie sonst" : "\(change) mehr als sonst"
+        return first + (full ? ", und das ist genug." : near ? ", fast 8 Stunden." : ", aber bis 8 Stunden fehlen \(much(miss)).")
     }
 
     /// Zum Vorlesen: "7 Stunden 16 Minuten"
@@ -229,7 +236,7 @@ struct NightChart: Equatable {
         var bars = past.enumerated().map { i, n -> Bar in
             var b = Bar(day: n.day, look: .none, x: start + pitch * (Double(i) + 0.5), top: floor, bottom: floor)
             guard let s = n.value?.sleep else { return b }
-            b.look = s >= Nights.enough - 0.05 ? .full : .short
+            b.look = Nights.full(s) ? .full : .short
             if timed, let bed = n.value?.bed, let wake = n.value?.wake, wake > bed {
                 b.top = y(bed)
                 b.bottom = max(b.top + wide, y(wake))

@@ -7,6 +7,8 @@ enum Bedtime {
     static let goal = 9.0
     /// So lange dauert das Einschlafen etwa. Das Band merkt nur, wann du schläfst, nicht, wann du dich hinlegst.
     static let drift = 0.25
+    /// So lange ist man nachts etwa wach, bis das Band dich kennt
+    static let lie = 0.4
     /// Vorher zählt es noch zur Nacht davor
     static let dawn = 4.0
     /// Ab hier steht auf Home die Schlafenszeit
@@ -37,8 +39,8 @@ enum Bedtime {
         var aim: Double
         /// So viel schläfst du dann etwa
         var sleep: Double
-        /// So lange bist du nachts meist wach
-        var awake: Double
+        /// So lange bist du nachts meist wach. nil heißt: noch nicht gemessen
+        var awake: Double?
         var early: Early? = nil
         /// Die Aufstehzeit hast du selbst gewählt
         var chosen = false
@@ -58,8 +60,9 @@ enum Bedtime {
             case nil: break
             }
             if ramp { return "\(then). Jeden Abend etwas früher, bis \(Bedtime.text(aim))." }
-            let lie = Int((awake * 12).rounded()) * 5
-            return "Für \(Bedtime.about(Bedtime.goal)) Schlaf bis \(Bedtime.text(wake)), dazu 15 Minuten zum Einschlafen\(lie < 5 ? "" : " und \(lie) Minuten, die du nachts wach bist")."
+            let lie = Int(((awake ?? Bedtime.lie) * 12).rounded()) * 5
+            let rest = lie < 5 ? "" : awake == nil ? " und etwa \(lie) Minuten, die man nachts wach ist" : " und \(lie) Minuten, die du nachts wach bist"
+            return "Für \(Bedtime.about(Bedtime.goal)) Schlaf bis \(Bedtime.text(wake)), dazu 15 Minuten zum Einschlafen\(rest)."
         }
     }
 
@@ -135,8 +138,8 @@ enum Bedtime {
     }
 
     /// Wie lange du nachts meist wach bist. Das Band zählt jedes Umdrehen mit, deshalb höchstens eine Dreiviertelstunde.
-    private static func awake(_ data: AppData, before day: Day) -> Double {
-        min(0.75, HealthBaseline.median((1...28).compactMap { data.health[(day - $0).iso]?.awake }) ?? 0.4)
+    private static func awake(_ data: AppData, before day: Day) -> Double? {
+        HealthBaseline.median((1...28).compactMap { data.health[(day - $0).iso]?.awake }).map { min(0.75, $0) }
     }
 
     // MARK: Etwas früher
@@ -169,7 +172,7 @@ enum Bedtime {
     }
 
     static func plan(_ data: AppData, for day: Day, _ cal: Calendar = .current) -> Plan {
-        let up = wake(data, on: day), lie = awake(data, before: day), rise = date(up.hour, day, cal)
+        let up = wake(data, on: day), measured = awake(data, before: day), lie = measured ?? Self.lie, rise = date(up.hour, day, cal)
         /// Zurückgerechnet mit echten Stunden, damit auch die Nacht der Zeitumstellung stimmt
         func back(_ hours: Double) -> Double { max(earliest, five(hour(rise.addingTimeInterval(-(hours + drift + lie) * 3600), day, cal))) }
         let aim = back(goal)
@@ -179,7 +182,7 @@ enum Bedtime {
         let why = early(data, before: day)
         if why != nil { bed = max(earliest, bed - bonus) }
         let sleep = rise.timeIntervalSince(date(bed, day, cal)) / 3600 - drift - lie
-        return Plan(day: day, bed: bed, wake: up.hour, aim: aim, sleep: sleep, awake: lie, early: why, chosen: up.chosen)
+        return Plan(day: day, bed: bed, wake: up.hour, aim: aim, sleep: sleep, awake: measured, early: why, chosen: up.chosen)
     }
 
     /// Heute und die Tage danach, so als hieltest du dich daran

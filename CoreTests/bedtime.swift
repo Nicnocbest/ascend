@@ -54,7 +54,9 @@ func testBedtime() {
     let p = plan(calm, wed + 1)
     check(same(p.bed, -2) && same(p.wake, 7.75) && same(p.sleep, 9) && !p.ramp && p.early == nil, "Ganz normal: \(p)")
     check(p.then == "Dann sind es 9\u{00A0}Stunden bis 7:45" && p.why == "Für 9\u{00A0}Stunden Schlaf bis 7:45, dazu 15 Minuten zum Einschlafen und 30 Minuten, die du nachts wach bist.", p.why)
-    check(same(plan(data(wed, [(-1.75, 7.75, 2.5)]), wed + 1).awake, 0.75), "Unruhige Nächte zählen höchstens mit einer Dreiviertelstunde")
+    check(plan(data(wed, [(-1.75, 7.75, 2.5)]), wed + 1).awake == 0.75, "Unruhige Nächte zählen höchstens mit einer Dreiviertelstunde")
+
+    check(plan(blank, wed + 1).why == "Für 9\u{00A0}Stunden Schlaf bis 7:00, dazu 15 Minuten zum Einschlafen und etwa 25 Minuten, die man nachts wach ist.", "Noch nicht gemessen: \(plan(blank, wed + 1).why)")
 
     // Weit weg vom Ziel: jeden Abend ein Stück früher, bis es passt
     let late = data(wed, Array(repeating: (0.0, 6.5, 0.5), count: 20))
@@ -195,6 +197,7 @@ private func testNights() {
     check(verdict(7.7, nil) == "Empfohlen sind in deinem Alter 8 bis 10 Stunden, es fehlen also 18 Minuten." && verdict(8, nil).hasPrefix("Genug."), verdict(7.7, nil))
     check(Nights.spoken(7.2667) == "7 Stunden 16 Minuten" && Nights.spoken(8) == "8 Stunden", "Zum Vorlesen")
     check(Science.sleep.map(\.id) == ["food-sleep", "sleep", "skin-sleep", "sleep-band"], "Studien zum Schlaf")
+    check(verdict(7.9, 7.4) == "30 Minuten mehr als sonst, fast 8 Stunden." && verdict(7.9, 7.9) == "So viel wie sonst, fast 8 Stunden." && verdict(7.9, 8.5).hasSuffix("aber immer noch fast 8 Stunden.") && verdict(7.9, nil).hasPrefix("Fast genug."), verdict(7.9, 7.4))
     // Aufteilung
     let parts = Nights.parts(HealthDay(sleep: 7.5, deep: 1.25, rem: 1.75, awake: 0.5))
     check(parts.map(\.id) == ["Tief", "Traum", "Leicht", "Wach"] && parts.map(\.hours) == [1.25, 1.75, 4.5, 0.5], "Aufteilung")
