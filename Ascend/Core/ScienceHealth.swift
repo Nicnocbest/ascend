@@ -5,7 +5,7 @@ extension Science {
     static let health: [Finding] = [
         Finding(
             id: "ill-alert", topic: "Wie gut das klappt",
-            claim: "3318 Erwachsene machten mit. Ihre Uhr warnte, wenn der Puls zwei Nächte hintereinander mindestens vier Schläge höher war als sonst. Von 84 mit Corona bekamen 67 die Warnung, spätestens als sie krank wurden oder positiv getestet waren. Ohne Corona schlug sie trotzdem an etwa einem von 21 Tagen an, oft nach Stress, hartem Sport oder Alkohol.",
+            claim: "3318 Erwachsene machten mit. Die Uhr warnte sie, wenn der Puls zwei Nächte hintereinander mindestens vier Schläge höher war als sonst. Von 84 mit Corona bekamen 67 die Warnung, spätestens als sie krank wurden oder positiv getestet waren. Ohne Corona schlug sie trotzdem an etwa einem von 21 Tagen an, oft nach Stress, hartem Sport oder Alkohol.",
             meaning: "Ascend vergleicht dich genauso nur mit dir selbst. Zwei auffällige Nächte hintereinander zählen mehr als eine. Es bleibt eine Schätzung, keine Diagnose.",
             source: "Alavi 2022, Nature Medicine", url: "https://doi.org/10.1038/s41591-021-01593-2"),
         Finding(
