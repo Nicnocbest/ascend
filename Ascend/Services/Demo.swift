@@ -110,8 +110,6 @@ enum Demo {
             n.rem = h * 0.22
             d.health[today.iso] = n
         }
-        // Fitbit gerade erst verbunden: nur so viele Nächte bekannt
-        if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { $0.key > (today - n).iso } }
         // So viele Tage schon krank gemeldet
         if let n = value("-ill").flatMap(Int.init) { Sick.start(&d, from: today - n) }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
