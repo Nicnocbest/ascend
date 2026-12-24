@@ -208,10 +208,4 @@ enum FaceTrend {
         let v = max(-100, min(100, (a - b) / max(a, kind == .eyes ? 8 : 1) * 100))
         return Change(kind: kind, value: v, sure: abs(v) >= kind.noise)
     }
-
-    /// Fortschritt zum Mod Cut nach Kalender, 0…1
-    static func modCut(_ s: Settings, today: Day) -> Double {
-        let span = max(1, s.modCut - s.lastCut)
-        return min(1, max(0, Double(today - s.lastCut) / Double(span)))
-    }
 }
