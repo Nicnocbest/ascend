@@ -280,10 +280,15 @@ enum Notifier {
     // MARK: Haltung
 
     /// Ohne Ton, den hörst du schon im Ohr
-    static func slouch() {
+    static func slouch() { posture("Du sitzt krumm", "Kopf hoch, Schultern zurück.") }
+
+    /// Sonst denkst du, es misst noch
+    static func gone() { posture("Haltung wird nicht mehr gemessen", "Zehn Minuten kam nichts von den AirPods. Tipp hier, um weiterzumachen.") }
+
+    private static func posture(_ title: String, _ body: String) {
         let c = UNMutableNotificationContent()
-        c.title = "Du sitzt krumm"
-        c.body = "Kopf hoch, Schultern zurück."
+        c.title = title
+        c.body = body
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "posture", content: c, trigger: nil))
     }
 

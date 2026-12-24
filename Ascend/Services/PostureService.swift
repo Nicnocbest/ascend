@@ -119,6 +119,7 @@ final class PostureService {
         (state, streak, angle, left, run) = (.good, 0, 0, 0, 0)
         phase = .waiting
         since = Date()
+        Notifier.unslouch()
         tone.start()
         tick(true)
         if !held { sensor.start() }
@@ -201,6 +202,7 @@ final class PostureService {
             } else if Date().timeIntervalSince(since) > 600 {
                 // Zehn Minuten ohne AirPods: Schluss, damit der Akku hält
                 stop()
+                if rules.notice, hidden { Notifier.gone() }
             }
         case .on:
             guard !held else { break }
