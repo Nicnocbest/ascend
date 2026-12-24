@@ -55,7 +55,7 @@ struct RecapCard: View {
     }
 
     private func stars(_ month: Month) -> [Day] {
-        Recap.of(store.data, month, today: store.today).stars
+        Recap.stars(store.data, month, today: store.today)
     }
 
     private func preview(_ month: Month, _ width: CGFloat) -> some View {
@@ -216,7 +216,7 @@ struct RecapView: View {
         HStack(alignment: .top, spacing: 10) {
             ForEach(r.faces) { f in
                 VStack(spacing: 10) {
-                    Color.clear.aspectRatio(0.66, contentMode: .fit)
+                    Color.clear.aspectRatio(0.7, contentMode: .fit)
                         .overlay { Photo(file: f.file) }
                         .clipShape(.rect(cornerRadius: 22))
                     Text(f.day.dayMonth).font(.subheadline).foregroundStyle(Ink.soft)

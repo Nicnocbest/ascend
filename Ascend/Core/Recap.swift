@@ -78,6 +78,13 @@ struct Recap: Equatable {
         return r
     }
 
+    /// Die vollen Tage eines Monats, ab App-Start
+    static func stars(_ data: AppData, _ month: Month, today: Day) -> [Day] {
+        let from = max(month.first, data.startDay), to = min(month.last, today)
+        guard from <= to else { return [] }
+        return (0...(to - from)).map { from + $0 }.filter { data.checks[$0.iso]?.star == true }
+    }
+
     private static func base(_ data: AppData, _ month: Month, today: Day) -> Recap {
         var r = Recap(month: month)
         r.running = today <= month.last
@@ -102,7 +109,7 @@ struct Recap: Equatable {
         r.care = data.care == nil ? 0 : days.filter { Ascent.cared(data, $0) }.count
         r.creatine = days.filter { data.checks[$0.iso]?.creatine == true }.count
 
-        r.stars = days.filter { data.checks[$0.iso]?.star == true }
+        r.stars = stars(data, month, today: today)
         // Heute ist noch offen und damit nicht verpasst
         r.days = days.count - (to == today && r.stars.last != today ? 1 : 0)
         var run = 0, last: Day?
