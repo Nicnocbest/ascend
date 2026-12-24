@@ -40,7 +40,7 @@ enum Warmup {
     private static let hang = move("hang", "Locker hängen", "An der Stange lang werden. Zieht es, bleiben die Füße am Boden.")
     private static let scapPull = move("scapPull", "Schulterblatt-Klimmzug", "Arme gestreckt, nur die Schultern von den Ohren wegziehen.")
     private static let kneePush = move("kneePush", "Liegestütze auf den Knien", "Locker und sauber, weit weg vom Limit.")
-    private static let rowFree = move("rowFree", "Rudern ohne Hantel", "Ellbogen nach hinten ziehen, nach der Hälfte die Seite wechseln.")
+    private static let rowFree = move("rowFree", "Rudern ohne Hantel", "Hand auf den Stuhl, Ellbogen nach hinten, nach der Hälfte wechseln.")
 
     /// list und doses so, wie sie heute im Training stehen
     static func steps(_ data: AppData, _ focus: Focus, list: [Exercise], doses: [Dose]) -> [Step] {
