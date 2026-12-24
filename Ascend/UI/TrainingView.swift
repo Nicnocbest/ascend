@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct WorkoutStart: Identifiable {
@@ -32,6 +31,7 @@ struct TrainingView: View {
                 week.padding(.top, 14)
                 block.padding(.top, 18)
                 if let f = focus { session(f).padding(.top, 26) } else { off.padding(.top, 30) }
+                HistoryRow().padding(.top, 26)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 28)
@@ -51,7 +51,7 @@ struct TrainingView: View {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
             if Demo.value("-open") == "day" { editing = plan }
             if Demo.value("-open") == "path" { path = true }
-            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: .home) }
+            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: Demo.value("-place").flatMap(Place.init) ?? .home) }
         }
     }
 
@@ -325,16 +325,15 @@ struct ExerciseView: View {
                         }
                     }
                     .padding(.top, 20)
-                    if e.kind == .weight, e.note == "pro Seite", let p = Progression.plates(s.load), !p.isEmpty {
-                        Text("Scheiben pro Seite: \(p.map { Num.de($0) }.joined(separator: " + "))").font(.subheadline).foregroundStyle(Ink.soft).padding(.top, 12)
-                    }
-                    chart.padding(.top, 28)
+                    if e.kind == .weight { Plates(exercise: e, load: s.load).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 18) }
+                    WayView(exercise: e).padding(.top, 34)
                     swap.padding(.top, 24)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
+            .modifier(DemoScroll())
             .background(.black)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -354,31 +353,6 @@ struct ExerciseView: View {
             s.target = max(1, s.target + reps)
             if e.kind == .weight { s.load = max(e.step, s.load + load) }
             d.states[e.id] = s
-        }
-    }
-
-    @ViewBuilder private var chart: some View {
-        let p = Strength.series(store.data, e.id)
-        if p.count >= 3, let a = p.first?.value, a > 0, let c = Strength.change(store.data, e.id) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Kraft seit dem Start").font(.body.weight(.semibold))
-                    Spacer()
-                    Text(Num.change(c)).font(.tall(30)).foregroundStyle(c > 0 ? Ink.gain : .white)
-                }
-                Chart(p, id: \.day) { q in
-                    LineMark(x: .value("Tag", q.day.date), y: .value("Kraft", (q.value / a - 1) * 100))
-                        .foregroundStyle(.white).lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
-                }
-                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine().foregroundStyle(Ink.line)
-                    AxisValueLabel { if let d = v.as(Double.self) { Text(Num.change(d)) } }
-                } }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) { v in
-                    AxisValueLabel { if let d = v.as(Date.self) { Text(Day(d).short) } }
-                } }
-                .frame(height: 140)
-            }
         }
     }
 

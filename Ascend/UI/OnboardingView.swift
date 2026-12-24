@@ -51,7 +51,7 @@ struct OnboardingView: View {
     private var edge: some View {
         VStack(spacing: 0) {
             Color.black
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: page == 2 || page == 3 ? 34 : 0)
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: (2...4).contains(page) ? 34 : 0)
         }
         .padding(.horizontal, -24)
     }

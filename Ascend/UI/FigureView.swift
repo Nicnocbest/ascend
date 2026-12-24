@@ -11,14 +11,16 @@ struct FigureView: View {
     var still: Double = 0.75
     /// Bühnenlicht: Die Muskeln, die arbeiten, leuchten
     var stage = false
+    /// Uhr von außen, damit die Bewegung beim Anhalten genau dort stehen bleibt
+    var clock: Double? = nil
 
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
         let f = Figure.of(id)
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !moving || calm)) { t in
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: !moving || calm || clock != nil)) { t in
             Canvas { c, size in
-                let time = moving && !calm ? t.date.timeIntervalSinceReferenceDate : f.go * still
+                let time = calm ? f.go * still : clock ?? (moving ? t.date.timeIntervalSinceReferenceDate : f.go * still)
                 let view = cropped ? FigureView.bounds(f, stage: stage) : CGRect(x: 0, y: 0, width: 120, height: 120)
                 FigureView.draw(f, f.bones(at: time), in: &c, size, weight, view, stage)
             }
@@ -41,7 +43,7 @@ struct FigureView: View {
         var r = CGRect.null
         for k in 0...8 {
             let b = Figure.bones(Pose.mix(f.a, f.b, Double(k) / 8))
-            for p in [b.head, b.hand, b.foot, b.elbow, b.knee, b.hip, b.shoulder] + [b.hand2, b.foot2, b.elbow2, b.knee2].compactMap({ $0 }) {
+            for p in [b.head, b.hand, b.foot, b.elbow, b.knee, b.hip, b.shoulder, b.spine, b.torso(0.5)] + [b.hand2, b.foot2, b.elbow2, b.knee2].compactMap({ $0 }) {
                 r = r.union(CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16))
             }
             if case let .plate(q)? = f.gear { r = r.union(CGRect(x: b.hand.x - q - 1, y: b.hand.y - q - 1, width: 2 * q + 2, height: 2 * q + 2)) }
@@ -74,13 +76,21 @@ struct FigureView: View {
             let q = P(m)
             c.stroke(Path(ellipseIn: CGRect(x: q.x - r * s, y: q.y - r * s, width: 2 * r * s, height: 2 * r * s)), with: .color(color), lineWidth: width * s)
         }
-        func mix(_ a: Pt, _ e: Pt, _ t: Double) -> Pt { a + (e - a) * t }
         /// Die Muskeln, die gerade arbeiten
         var working: [(Pt, Pt)] = []
-        if f.parts.contains(.chest) { working.append((mix(b.shoulder, b.hip, 0.05), mix(b.shoulder, b.hip, 0.48))) }
-        if f.parts.contains(.belly) { working.append((mix(b.shoulder, b.hip, 0.5), mix(b.shoulder, b.hip, 0.95))) }
+        // Der Rumpf in kurzen Stücken, damit auch ein runder Rücken leuchtet
+        func along(_ from: Double, _ to: Double) {
+            let n = b.bend == 0 ? 1 : 8
+            for i in 0..<n { working.append((b.torso(from + (to - from) * Double(i) / Double(n)), b.torso(from + (to - from) * Double(i + 1) / Double(n)))) }
+        }
+        if f.parts.contains(.chest) { along(0.05, 0.48) }
+        if f.parts.contains(.belly) { along(0.5, 0.95) }
         if f.parts.contains(.upperArm) { working.append((b.shoulder, b.elbow)) }
         if f.parts.contains(.forearm) { working.append((b.elbow, b.hand)) }
+        if b.front, let e = b.elbow2, let h = b.hand2 {
+            if f.parts.contains(.upperArm) { working.append((b.shoulder2, e)) }
+            if f.parts.contains(.forearm) { working.append((e, h)) }
+        }
 
         let prop = Color.white.opacity(0.24), far = Color(white: 0.42)
         for p in f.props {
@@ -116,10 +126,14 @@ struct FigureView: View {
                 g.stroke(p, with: .color(Ink.glow), style: StrokeStyle(lineWidth: w * 2.4 * s, lineCap: .round))
             }
         }
-        if let k = b.knee2, let e = b.foot2 { chain([b.hip, k, e], far) }
-        if let k = b.elbow2, let e = b.hand2 { chain([b.shoulder, k, e], far) }
-        chain([b.neck, b.shoulder, b.hip, b.knee, b.foot], .white)
-        chain([b.shoulder, b.elbow, b.hand], .white)
+        // Von vorn liegt keine Seite hinten
+        let rear = b.front ? Color.white : far
+        if let k = b.knee2, let e = b.foot2 { chain([b.hip, k, e], rear) }
+        if let k = b.elbow2, let e = b.hand2 { chain([b.shoulder2, k, e], rear) }
+        let spine = b.bend == 0 ? [b.spine] : (0..<12).map { b.torso(Double($0) / 12) }
+        chain([b.neck] + spine + [b.hip, b.knee, b.foot], .white)
+        if b.front { chain([b.shoulder, b.shoulder2], .white) }
+        chain((b.front || b.spine == b.shoulder ? [] : [b.spine]) + [b.shoulder, b.elbow, b.hand], .white)
         for m in working { line(m.0, m.1, Ink.gain, w) }
         ring(b.head, Figure.headRadius - w / 2, w)
         for p in f.props { if case let .bar(m) = p { c.fill(Path(ellipseIn: CGRect(x: P(m).x - 2.8 * s, y: P(m).y - 2.8 * s, width: 5.6 * s, height: 5.6 * s)), with: .color(.white)) } }

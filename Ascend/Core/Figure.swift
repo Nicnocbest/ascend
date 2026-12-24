@@ -9,11 +9,14 @@ struct Pose: Equatable {
         case angles(Double, Double)
         /// Verlängert den Körper gerade nach hinten (Liegestütz, Dragon Flag)
         case straight
+        /// Gelenk und Ende direkt, vom Ansatz aus. Für alles, was zum Betrachter zeigt und darum kürzer aussieht.
+        case flat(Pt, Pt)
 
         static func mix(_ a: Limb, _ b: Limb, _ t: Double) -> Limb {
             switch (a, b) {
             case let (.to(p, s), .to(q, _)): return .to(p + (q - p) * t, side: s)
             case let (.angles(a1, a2), .angles(b1, b2)): return .angles(a1 + (b1 - a1) * t, a2 + (b2 - a2) * t)
+            case let (.flat(a1, a2), .flat(b1, b2)): return .flat(a1 + (b1 - a1) * t, a2 + (b2 - a2) * t)
             default: return t < 0.5 ? a : b
             }
         }
@@ -44,12 +47,19 @@ struct Pose: Equatable {
     var arm2: Limb? = nil
     var leg: Limb
     var leg2: Limb? = nil
+    /// Schulterblatt: So weit sitzt der Rumpf neben dem Armgelenk. Kopf und Hüfte gehen mit, die Arme nicht.
+    var blade = Pt(x: 0, y: 0)
+    /// Runder Rücken: Wölbung quer zum Rumpf, nach oben positiv
+    var bend = 0.0
+    /// Von vorn gesehen: halbe Schulterbreite
+    var wide = 0.0
 
     static func mix(_ a: Pose, _ b: Pose, _ t: Double) -> Pose {
         func o(_ x: Limb?, _ y: Limb?) -> Limb? { if let x, let y { return Limb.mix(x, y, t) }; return nil }
         return Pose(shoulder: a.shoulder + (b.shoulder - a.shoulder) * t, trunk: Trunk.mix(a.trunk, b.trunk, t),
                     head: a.head + (b.head - a.head) * t, arm: Limb.mix(a.arm, b.arm, t), arm2: o(a.arm2, b.arm2),
-                    leg: Limb.mix(a.leg, b.leg, t), leg2: o(a.leg2, b.leg2))
+                    leg: Limb.mix(a.leg, b.leg, t), leg2: o(a.leg2, b.leg2),
+                    blade: a.blade + (b.blade - a.blade) * t, bend: a.bend + (b.bend - a.bend) * t, wide: a.wide + (b.wide - a.wide) * t)
     }
 }
 
@@ -115,31 +125,43 @@ struct Figure: Equatable {
         var head: Pt, neck: Pt, shoulder: Pt, hip: Pt
         var elbow: Pt, hand: Pt, knee: Pt, foot: Pt
         var elbow2: Pt?, hand2: Pt?, knee2: Pt?, foot2: Pt?
+        /// Oberes Ende vom Rumpf. Meist das Armgelenk selbst.
+        var spine: Pt, shoulder2: Pt
+        var bend: Double, front: Bool
+
+        /// Punkt auf dem Rumpf: 0 oben, 1 Hüfte
+        func torso(_ t: Double) -> Pt {
+            let d = hip - spine, n = Pt(x: d.y, y: -d.x) * (1 / max(0.001, d.length))
+            return spine + d * t + n * (4 * bend * t * (1 - t))
+        }
     }
 
     static func bones(_ p: Pose) -> Bones {
         let toHead = p.head * (1 / max(0.001, p.head.length))
-        let s = p.shoulder
+        let mid = p.shoulder, spine = mid + p.blade
+        let s = mid - Pt(x: p.wide, y: 0), s2 = mid + Pt(x: p.wide, y: 0)
         let hip: Pt
         switch p.trunk {
         case let .hip(h): hip = h
-        case let .angle(d): hip = s + dir(d) * torso
-        case let .toward(f): let d = f - s; hip = s + d * (torso / max(0.001, d.length))
+        case let .angle(d): hip = spine + dir(d) * torso
+        case let .toward(f): let d = f - spine; hip = spine + d * (torso / max(0.001, d.length))
         }
-        let u = (hip - s) * (1 / max(0.001, (hip - s).length))
+        let u = (hip - spine) * (1 / max(0.001, (hip - spine).length))
 
         func limb(_ l: Pose.Limb, from o: Pt, _ l1: Double, _ l2: Double) -> (Pt, Pt) {
             switch l {
             case let .to(q, side): return (joint(o, q, l1, l2, side), q)
             case let .angles(x, y): let j = o + dir(x) * l1; return (j, j + dir(y) * l2)
             case .straight: return (o + u * l1, o + u * (l1 + l2))
+            case let .flat(j, q): return (o + j, o + q)
             }
         }
         let arm = limb(p.arm, from: s, upperArm, forearm), leg = limb(p.leg, from: hip, thigh, shank)
-        let arm2 = p.arm2.map { limb($0, from: s, upperArm, forearm) }, leg2 = p.leg2.map { limb($0, from: hip, thigh, shank) }
-        return Bones(head: s + p.head, neck: s + p.head - toHead * headRadius, shoulder: s, hip: hip,
+        let arm2 = p.arm2.map { limb($0, from: s2, upperArm, forearm) }, leg2 = p.leg2.map { limb($0, from: hip, thigh, shank) }
+        return Bones(head: spine + p.head, neck: spine + p.head - toHead * headRadius, shoulder: s, hip: hip,
                      elbow: arm.0, hand: arm.1, knee: leg.0, foot: leg.1,
-                     elbow2: arm2?.0, hand2: arm2?.1, knee2: leg2?.0, foot2: leg2?.1)
+                     elbow2: arm2?.0, hand2: arm2?.1, knee2: leg2?.0, foot2: leg2?.1,
+                     spine: spine, shoulder2: s2, bend: p.bend, front: p.wide > 0)
     }
 
     // MARK: Übungen. Die Figur schaut nach links.
@@ -218,8 +240,83 @@ struct Figure: Equatable {
             Pose(shoulder: P(33, 95 + dy), trunk: .toward(P(109, 108)), head: P(-11.8, -3.6), arm: .to(P(18.5, 111.5), side: -1), leg: .straight)
         }
         f["plank"] = Figure(a: plank(0), b: plank(0.9), props: [floor], parts: [.belly], go: 1.8, stay: 0.2, back: 1.8, rest: 0.2)
+        warm(&f)
         return f
     }()
 
     static func of(_ id: String) -> Figure { all[id] ?? all["pushUp"]! }
+
+    // MARK: Aufwärmen
+
+    private static func warm(_ f: inout [String: Figure]) {
+        // Die leere Stange sieht man von der Seite nur als kleines Ende
+        for id in ["bench", "floorPress", "row"] {
+            f[id + "Bar"] = f[id].map { var x = $0; x.gear = .plate(radius: 3); return x }
+        }
+        f["rowFree"] = f["rowDB"].map { var x = $0; x.gear = nil; return x }
+
+        // Einmal vorwärts im Kreis und wieder zurück, der hintere Arm läuft etwas versetzt
+        func circle(_ turn: Double) -> Pose {
+            stand(head: P(-7, -10.5), arm: .angles(90 + turn, 90 + turn), arm2: .angles(116 + turn, 116 + turn))
+        }
+        f["circles"] = Figure(a: circle(0), b: circle(360), props: [floor], parts: [.upperArm], go: 2.6, stay: 0, back: 2.6, rest: 0)
+
+        func squeeze(_ back: Bool) -> Pose {
+            var p = stand(head: P(back ? -2 : -5, back ? -12 : -11), arm: back ? .angles(62, 188) : .angles(178, 180),
+                          arm2: back ? .angles(52, 182) : .angles(170, 174))
+            // Die Schultern wandern nach hinten, die Brust bleibt vorn
+            p.shoulder.x = back ? 66 : 58
+            p.blade = P(back ? -4 : 2, 0)
+            return p
+        }
+        f["squeeze"] = Figure(a: squeeze(false), b: squeeze(true), props: [floor], parts: [.chest], go: 1.1, stay: 0.7, back: 1.1, rest: 0.3)
+
+        func scap(_ sink: Double) -> Pose {
+            var p = pushUp(P(31, 78.6), hand: P(31, 111.5), foot: P(102, 108))
+            p.blade = P(0, sink)
+            return p
+        }
+        f["scapPush"] = Figure(a: scap(-2), b: scap(5.5), props: [floor], parts: [.chest], go: 1.3, stay: 0.4, back: 1.1, rest: 0.4)
+
+        // Von vorn: Ellbogen am Körper, die Unterarme zeigen erst zu dir und drehen dann nach außen
+        func turn(_ out: Double) -> Pose {
+            Pose(shoulder: P(60, 36), trunk: .hip(P(60, 65)), head: P(0, -12),
+                 arm: .flat(P(-1.5, 17), P(-1.5 - 16 * out, 17 + 3 * (1 - out))), arm2: .flat(P(1.5, 17), P(1.5 + 16 * out, 17 + 3 * (1 - out))),
+                 leg: .to(P(52, 111.5), side: 1), leg2: .to(P(68, 111.5), side: -1), wide: 9)
+        }
+        f["rotate"] = Figure(a: turn(0.06), b: turn(0.94), props: [floor], parts: [.upperArm, .forearm], go: 1.5, stay: 0.4, back: 1.5, rest: 0.3)
+
+        func wall(_ upper: Double, _ lower: Double) -> Pose {
+            Pose(shoulder: P(56, 36), trunk: .hip(P(60, 65)), head: P(-2, -12), arm: .angles(upper, lower),
+                 leg: .to(P(59, 111.5), side: 1), leg2: .to(P(66, 111.5), side: 1))
+        }
+        f["wall"] = Figure(a: wall(150, 270), b: wall(216, 265), props: [floor, .line(P(39, 6), P(39, 113))], parts: [.upperArm], go: 1.8, stay: 0.4, back: 1.8, rest: 0.3)
+
+        func cat(_ bend: Double, _ head: Pt) -> Pose {
+            Pose(shoulder: P(40, 78.6), trunk: .hip(P(67.6, 87.3)), head: head, arm: .to(P(40, 111.5), side: -1),
+                 leg: .angles(90, 2), bend: bend)
+        }
+        f["catCow"] = Figure(a: cat(10, P(-9.5, 7.5)), b: cat(-6, P(-9, -8)), props: [floor], parts: [.chest, .belly], go: 2.0, stay: 0.5, back: 2.0, rest: 0.5)
+
+        // Die Hände bleiben an der Stange, die Arme gestreckt
+        let grip = P(57, 15)
+        func hang(_ sway: Double, blade: Double) -> Pose {
+            var p = Pose(shoulder: grip + dir(90 + sway) * 32.9, trunk: .angle(90 - sway * 0.6), head: P(-7.5, -10),
+                         arm: .to(grip, side: -1), leg: .angles(84 + sway, 52 + sway))
+            p.blade = P(0, blade)
+            return p
+        }
+        f["hang"] = Figure(a: hang(-4, blade: 2), b: hang(3, blade: 2), props: [.bar(grip)], parts: [.forearm, .upperArm], go: 1.9, stay: 0, back: 1.9, rest: 0)
+        f["scapPull"] = Figure(a: hang(-2, blade: 3), b: hang(-2, blade: -4.5), props: [.bar(grip)], parts: [.chest], go: 1.1, stay: 0.6, back: 1.3, rest: 0.4)
+
+        // Auf den Knien: Schulter, Hüfte und Knie bleiben eine Linie, das Knie liegt still
+        let knee = P(76, 111)
+        func knees(_ y: Double) -> Pose {
+            let s = P(knee.x - (53 * 53 - (knee.y - y) * (knee.y - y)).squareRoot(), y)
+            let hip = s + (knee - s) * (29.0 / 53)
+            let thigh = atan2(knee.y - hip.y, knee.x - hip.x) * 180 / .pi
+            return Pose(shoulder: s, trunk: .toward(knee), head: P(-11.8, -4), arm: .to(P(32, 111.5), side: -1), leg: .angles(thigh, -28))
+        }
+        f["kneePush"] = Figure(a: knees(79.2), b: knees(100), props: [floor], parts: [.chest, .upperArm], go: 1.3, stay: 0.2, back: 1.1, rest: 0.3)
+    }
 }

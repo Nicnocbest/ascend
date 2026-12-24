@@ -235,16 +235,17 @@ func testWorkout() {
         check(Workout(b, day: day, focus: .pull, place: .home).last["pullUp"]?.sets.count == 3, "Oder mit dem lockeren, wenn es nur das gibt")
     }
 
-    // Zum ersten Mal
+    // Rekorde am Ende
     do {
         var d = fresh()
         d.sessions = [Session(day: day - 3, focus: .push, place: .home, minutes: 40, logs: [ExerciseLog(id: "bench", target: 8, sets: Array(repeating: SetLog(reps: 8, load: 18.75, level: 0), count: 4))])]
         let w = Workout(d, day: day, focus: .push, place: .home); finishAll(w)
-        check(w.milestones == ["bench": "Zum ersten Mal mit 20\u{00A0}kg pro Seite"], "Erstes Mal mit 20 kg: \(w.milestones)")
+        check(w.records(pain: []).map(\.exercise) == ["bench"] && w.records(pain: []).first?.new.load == 20, "Neuer Rekord mit 20 kg: \(w.records(pain: []))")
+        check(w.records(pain: ["bench"]).isEmpty, "Mit Schmerz kein Rekord")
         d.formFor = [day.iso: .easy]
         let v = Workout(d, day: day, focus: .push, place: .home); v.load = 25; finishAll(v)
-        check(v.milestones.isEmpty, "Am lockeren Tag gibt es keine Rekorde")
-        check(Workout(d, day: day, focus: .push, place: .home).milestones.isEmpty, "Ohne Sätze auch nicht")
+        check(v.records(pain: []).isEmpty, "Am lockeren Tag gibt es keine Rekorde")
+        check(Workout(d, day: day, focus: .push, place: .home).records(pain: []).isEmpty, "Ohne Sätze auch nicht")
     }
 
     // Schulter
