@@ -234,7 +234,7 @@ enum News {
         // Die Mitteilung vom Morgen liegt noch da: Sie sagt immer, was jetzt stimmt
         let new = morning(d, on: today), lies = cards.last { $0.day == today && $0.id.hasPrefix("morning") }
         if let c = lies {
-            if let m = new, m.title != c.title || m.body != c.body { out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, quiet: true)) }
+            if let m = new, !same(c, m.title, m.body) { out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, quiet: true)) }
             if new == nil || c.id != "morning" && !out.post.isEmpty { out.drop.append(c.id) }
         }
         if alarm, s.sickNews != false {
@@ -251,12 +251,20 @@ enum News {
                     // Der eine Ton am Morgen gehört der Erinnerung
                     out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder || early(s, now, cal)))
                 }
-            } else if let c = cards.last(where: { $0.day == today && $0.id == night }), c.title != n.title || c.body != n.body {
+            } else if let c = cards.last(where: { $0.day == today && $0.id == night }), !same(c, n.title, n.body) {
                 out.post.append(Note(id: night, title: n.title, body: n.body, quiet: true))
             }
         }
         out.drop.removeAll { id in out.post.contains { $0.id == id } }
         return out
+    }
+
+    /// Der Ruhepuls wird den ganzen Tag nachgerechnet. Ändert sich deshalb nur eine Zahl ein bisschen, bleibt die Mitteilung einfach liegen.
+    private static func same(_ c: Card, _ title: String, _ body: String) -> Bool {
+        func words(_ s: String) -> String { s.filter { !$0.isNumber } }
+        /// "7:42 h geschlafen" → 462
+        func minutes(_ s: String) -> Int { s.split { !$0.isNumber }.prefix(2).reduce(0) { $0 * 60 + (Int($1) ?? 0) } }
+        return words(c.title) == words(title) && words(c.body) == words(body) && abs(minutes(c.title) - minutes(title)) < 20
     }
 
     /// Vor derselben Krankheit wird nur einmal gewarnt. Ein einzelner ruhiger Tag dazwischen macht noch keine neue daraus.

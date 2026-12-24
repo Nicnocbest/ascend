@@ -306,11 +306,12 @@ extension AppStore {
 
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
     func tell(tapped: News.Card? = nil) async {
-        let cards = await Notifier.cards() + [tapped].compactMap { $0 }
+        let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed()
         guard loaded else { return }
         // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
         // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
         let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background
+        guard open || may else { return }
         let u = News.update(data, now: now, open: open, cards: cards)
         if u.warned || u.told && data.told != day {
             update { d in

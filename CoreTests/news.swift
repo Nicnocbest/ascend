@@ -119,10 +119,12 @@ func testNews() {
     // Zweite Lieferung am selben Tag
     var told = night; told.told = tue
     check(upd(told, at(tue, 8)) == News.Update(), "Nur einmal am Tag")
-    let shown = News.Card(id: "night", day: tue, title: "6:10\(gap)h geschlafen", body: "x")
+    let shown = News.Card(id: "night", day: tue, title: "6:10\(gap)h geschlafen", body: News.night(told, on: tue)!.body)
     u = upd(told, at(tue, 8), [shown])
     check(u.post.map(\.id) == ["night"] && u.post[0].quiet && u.drop.isEmpty, "Berichtigte Nacht: leise ersetzt: \(u)")
     check(upd(told, at(tue, 8), [News.Card(id: "night", day: tue, title: "7:42\(gap)h geschlafen", body: News.night(told, on: tue)!.body)]) == News.Update(), "Gleicher Text: nichts tun")
+    var fine = told; fine.health[tue.iso] = slept(7.75, 58)
+    check(News.night(fine, on: tue)!.body != News.night(told, on: tue)!.body && upd(fine, at(tue, 9), [card("morning", told)]) == News.Update(), "Ein Punkt mehr oder weniger ist keine Meldung wert")
     // Noch keine Nacht, Schalter aus, App offen
     check(upd(data(), at(tue, 8)) == News.Update(), "Ohne Nacht nichts")
     check(upd({ var d = solo; d.settings.nightNews = false; return d }(), at(tue, 8)) == News.Update(), "Schalter aus")
