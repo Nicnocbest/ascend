@@ -10,7 +10,7 @@ struct ScienceGroup: Identifiable {
     static let food = ScienceGroup(id: "food", title: "Essen und Schlaf", list: Science.food)
     static let skin = ScienceGroup(id: "skin", title: "Haut", list: Science.skin)
     static let health = ScienceGroup(id: "health", title: "Krank werden", list: Science.health)
-    static let all = [training, food, skin, health]
+    static let all = [training, food, skin, health, posture]
 }
 
 /// Worauf der Plan, die Vorschläge und die Pflege aufbauen. Antippen zeigt, was herauskam und was Ascend daraus macht.

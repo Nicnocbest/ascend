@@ -126,6 +126,7 @@ enum Demo {
             n.rem = h * 0.22
             d.health[today.iso] = n
         }
+        posture(&d, today)
         // So viele Tage schon krank gemeldet
         if let n = value("-ill").flatMap(Int.init) { Sick.start(&d, from: today - n) }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
@@ -134,6 +135,37 @@ enum Demo {
                                       spread: 0.4, front: outline(41.8 + 0.42 * t, 28.6 + 0.25 * t, 8.3 + 0.12 * t), side: []))
         }
         return d
+    }
+
+    /// Spielt die AirPods: -posture good, bent, warn, turn, fit, denied oder none. Auf dem iPhone messen immer die echten.
+    @MainActor static var head: HeadSensor? {
+        guard isOn else { return nil }
+        let way = value("-posture") ?? "none"
+        return FakeHead(denied: way == "denied") { t in
+            let shake = 0.8 * sin(t * 1.7) + 0.4 * sin(t * 4.1)
+            switch way {
+            case "good": return 3 + shake
+            case "bent", "warn": return (t < 1 ? 3 : 27) + shake
+            // Acht Sekunden gerade, zehn krumm
+            case "turn": return (t.truncatingRemainder(dividingBy: 18) < 8 ? 3 : 29) + shake
+            case "fit": return (PostureService.shared.slump ? 31 : 4) + shake
+            default: return nil
+            }
+        }
+    }
+
+    /// Haltung der letzten Tage, zum Beispiel -share 0.55. Ohne ist noch nie gemessen worden.
+    private static func posture(_ d: inout AppData, _ today: Day) {
+        guard let share = value("-share").flatMap(Double.init) else { return }
+        d.fit = PostureFit(straight: Vec(z: -1), bent: Vec(y: 0.45, z: -0.89))
+        if value("-posture") == "bent" { d.settings.posture = PostureRules(delay: 60) }
+        if value("-posture") == "warn" { d.settings.posture = PostureRules(delay: 3) }
+        // Am Rückentag soll man das Rudern sehen, dafür ist die Schulter ruhig
+        d.states["bench"]?.hold = 0
+        for (i, minutes) in [95.0, 140, 0, 60, 175, 120, 80].enumerated() where minutes > 0 {
+            let s = min(0.97, max(0.05, share + [0.02, 0.05, 0, -0.04, 0.03, -0.06, -0.02][i]))
+            Posture.add(PostureDay(good: minutes * 60 * s, bent: minutes * 60 * (1 - s), warnings: Int(minutes * (1 - s) / 6), best: minutes * 60 * s * 0.4), on: today - i, to: &d)
+        }
     }
 
     /// Ein gezeichneter Umriss in cm, nur für die Vorschau

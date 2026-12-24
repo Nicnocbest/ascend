@@ -68,10 +68,11 @@ struct WorkoutView: View {
         .onAppear {
             if w == nil { w = begin(); prepare() }
             store.training = true
+            PostureService.shared.hold(true)
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
-        .onDisappear { store.training = false; UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
+        .onDisappear { store.training = false; PostureService.shared.hold(false); UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
         .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0, focus: focus, place: place) }
         .sensoryFeedback(.success, trigger: beat)
         .confirmationDialog("Training beenden?", isPresented: $leaving, titleVisibility: .visible) {
@@ -230,6 +231,7 @@ struct WorkoutView: View {
             } else if w.dose.light {
                 Text("Heute locker, das ist so gewollt.").foregroundStyle(Ink.soft)
             }
+            if let n = w.extra[w.exercise.id] { Text(Posture.why(n)).foregroundStyle(Ink.soft) }
             if w.exercise.kind == .weight { rack(w, room) }
             if let t = before(w) { Text(t).foregroundStyle(Ink.soft) }
         }

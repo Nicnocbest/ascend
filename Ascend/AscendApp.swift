@@ -65,6 +65,7 @@ struct RootView: View {
             switch s {
             case .warn: WarnView()
             case .sleep: SleepView()
+            case .posture: PostureView()
             }
         }
         .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))

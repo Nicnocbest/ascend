@@ -819,9 +819,14 @@ final class ToneGuide: @unchecked Sendable {
     }
 }
 
-/// Kurzer Sinuston als WAV, an den Enden weich, damit nichts knackt
 enum Beep {
+    /// Kurzer Sinuston, an den Enden weich, damit nichts knackt
     static func wave(_ hz: Int, _ seconds: Double) -> Data {
+        wave(seconds) { t in sin(2 * .pi * Double(hz) * t) * 0.35 * min(1, min(t, seconds - t) / 0.008) }
+    }
+
+    /// Beliebiger Klang als WAV: f gibt zu jeder Sekunde einen Wert zwischen −1 und 1
+    static func wave(_ seconds: Double, _ f: (Double) -> Double) -> Data {
         let rate = 44_100, n = Int(Double(rate) * seconds)
         var d = Data()
         func put(_ text: String) { d.append(contentsOf: Array(text.utf8)) }
@@ -830,10 +835,7 @@ enum Beep {
         put("RIFF"); put32(36 + n * 2); put("WAVE")
         put("fmt "); put32(16); put16(1); put16(1); put32(rate); put32(rate * 2); put16(2); put16(16)
         put("data"); put32(n * 2)
-        for i in 0..<n {
-            let t = Double(i) / Double(rate), fade = min(1, min(t, seconds - t) / 0.008)
-            put16(Int(sin(2 * .pi * Double(hz) * t) * 0.35 * fade * 32_767))
-        }
+        for i in 0..<n { put16(Int(max(-1, min(1, f(Double(i) / Double(rate)))) * 32_767)) }
         return d
     }
 }

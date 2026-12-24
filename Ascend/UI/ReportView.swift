@@ -24,6 +24,7 @@ struct ReportView: View {
                 changed(r.changed)
                 sleep(r.sleep)
                 pulse(r.pulse)
+                posture(r.posture)
                 // Steht oben schon die weiße Karte oder bist du krank gemeldet, braucht es die Zeile nicht
                 if back == 0, health.level != .alert, !store.form.sick {
                     WarnRow().padding(.vertical, 6).overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }.padding(.top, 34)
@@ -170,6 +171,26 @@ struct ReportView: View {
             }
             .buttonStyle(RowButton())
             .accessibilityHint("Zeigt alle Nächte und deine Schlafenszeit")
+            .padding(.top, 42)
+        }
+    }
+
+    /// Ein Satz reicht, der Rest steht auf der Seite dahinter
+    @ViewBuilder private func posture(_ line: ReportLine?) -> some View {
+        if let line {
+            Button { Way.shared.open = .posture } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(line.text).font(.title3.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                        Spacer(minLength: 8)
+                        Text(line.value).font(.tall(34)).contentTransition(.numericText())
+                    }
+                    Text(line.note).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .buttonStyle(RowButton())
+            .accessibilityHint("Zeigt heute und die letzten 7 Tage")
             .padding(.top, 42)
         }
     }

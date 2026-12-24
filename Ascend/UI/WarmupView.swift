@@ -4,6 +4,9 @@ import SwiftUI
 /// Vor dem ersten Satz: ein Bildschirm pro Bewegung, wechselt von allein. Antippen hält an.
 struct WarmupView: View {
     var steps: [Warmup.Step]
+    var title: String
+    /// Knopf, um alles zu überspringen. nil: gibt es nicht
+    var skip: String?
     /// Du gehst ganz raus aus dem Training
     var close: () -> Void
     /// Ab in den ersten Satz. false = zu früh übersprungen
@@ -14,8 +17,10 @@ struct WarmupView: View {
     @State private var beat = 0
     @Environment(\.scenePhase) private var scene
 
-    init(steps: [Warmup.Step], close: @escaping () -> Void, done: @escaping (Bool) -> Void) {
+    init(steps: [Warmup.Step], title: String = "Aufwärmen", skip: String? = "Ohne Aufwärmen", close: @escaping () -> Void, done: @escaping (Bool) -> Void) {
         self.steps = steps
+        self.title = title
+        self.skip = skip
         self.close = close
         self.done = done
         // Für die Bilder lässt sich mitten hinein starten
@@ -42,7 +47,8 @@ struct WarmupView: View {
                     .sensoryFeedback(.impact(weight: .light), trigger: Int(clock.left(now).rounded(.up))) { _, n in timed && (1...3).contains(n) }
             }
             Button("Weiter") { forward() }.buttonStyle(SolidButton())
-            Button(index == 0 ? "Ohne Aufwärmen" : "Überspringen") { done(2 * index >= steps.count) }
+            Button(index == 0 ? skip ?? "" : "Überspringen") { done(2 * index >= steps.count) }
+                .opacity(skip == nil ? 0 : 1).disabled(skip == nil).accessibilityHidden(skip == nil)
                 .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, 4)
         }
         .padding(.horizontal, 24)
@@ -72,7 +78,7 @@ struct WarmupView: View {
                 ForEach(steps.indices, id: \.self) { i in bar(i) }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Aufwärmen, \(index + 1) von \(steps.count)")
+            .accessibilityLabel("\(title), \(index + 1) von \(steps.count)")
             // Gegengewicht zum Kreuz, damit die Striche mittig sitzen
             Color.clear.frame(width: 44, height: 44)
         }
@@ -86,7 +92,7 @@ struct WarmupView: View {
 
     private func page(_ now: Date) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(timed ? "Aufwärmen" : "Zum Reinkommen").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).padding(.top, 18)
+            Text(timed ? title : "Zum Reinkommen").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).padding(.top, 18)
             FigureView(id: step.figure, moving: true, cropped: true, stage: true, clock: timed ? clock.passed(now) : nil)
                 .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
                 .padding(.vertical, 16)

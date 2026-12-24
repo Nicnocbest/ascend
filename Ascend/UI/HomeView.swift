@@ -319,6 +319,8 @@ struct HomeView: View {
             Hairline()
             SleepRow()
             Hairline()
+            PostureRow()
+            Hairline()
             if complete {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: "sparkle").foregroundStyle(Ink.gain)

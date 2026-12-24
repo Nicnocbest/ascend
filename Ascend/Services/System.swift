@@ -88,7 +88,7 @@ final class Way {
     static let shared = Way()
 
     enum Spot: String, Identifiable {
-        case warn, sleep
+        case warn, sleep, posture
         var id: String { rawValue }
     }
 
@@ -115,7 +115,7 @@ enum Notifier {
             let id = notification.request.identifier
             // Das Ende der Pause siehst und hörst du im Training schon, und was morgens offen ist, steht auf Home. Wer die Anleitung offen hat, braucht keine Erinnerung daran.
             let guided = Thread.isMainThread && MainActor.assumeIsolated { CareRouter.shared.open != nil }
-            let seen = id == "rest" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
+            let seen = id == "rest" || id == "posture" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
             completionHandler(seen ? [] : notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
         }
 
@@ -137,6 +137,7 @@ enum Notifier {
             switch id {
             case News.night: Way.shared.open = .sleep
             case News.sick: Way.shared.open = .warn
+            case "posture": Way.shared.open = .posture
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
                 let d = AppStore.shared.data
@@ -275,6 +276,18 @@ enum Notifier {
     static func cancelRest() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
     }
+
+    // MARK: Haltung
+
+    /// Ohne Ton, den hörst du schon im Ohr
+    static func slouch() {
+        let c = UNMutableNotificationContent()
+        c.title = "Du sitzt krumm"
+        c.body = "Kopf hoch, Schultern zurück."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "posture", content: c, trigger: nil))
+    }
+
+    static func unslouch() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["posture"]) }
 
     // MARK: Pflege
 

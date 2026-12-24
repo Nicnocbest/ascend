@@ -136,6 +136,7 @@ struct TrainingView: View {
             .padding(.top, 4)
             // In der leichten Woche bestimmt die Woche, das steht schon darüber
             if !plan.done, !store.phase.light || store.form.sick { today(doses, list).padding(.top, 14) }
+            if !plan.done, store.rowed(list) > 0 { PostureHint(sets: store.rowed(list)).padding(.top, 14) }
             if plan.kind == .both, !plan.done {
                 Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
