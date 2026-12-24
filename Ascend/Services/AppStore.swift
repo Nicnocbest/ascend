@@ -222,21 +222,83 @@ final class AppStore {
 
     func cared(_ m: CareMoment) -> Bool { data.checks[today.iso]?.care?.contains(m) == true }
 
-    func finishCare(_ m: CareMoment) {
+    /// Einrichten und Ändern. Wann du zuletzt trainiert und dich gewaschen hast, bleibt dabei stehen.
+    func setCare(_ c: Care?) {
         update { d in
-            var c = d.checks[self.today.iso] ?? DayChecks()
-            var l = c.care ?? []
-            if !l.contains(m) { l.append(m) }
-            c.care = l
-            d.checks[self.today.iso] = c
+            let old = d.care
+            d.care = c
+            if let old {
+                d.care?.sweat = old.sweat
+                d.care?.washed = old.washed
+            }
         }
+        if data.care?.afterWorkout == true { remindToWash(late: false) } else { Notifier.cancelWash() }
+        Notifier.schedule(data)
     }
 
-    /// Ein sicher erkanntes Krafttraining ist vorbei, in Ascend oder von der Fitbit gemeldet
+    func finishCare(_ m: CareMoment) {
+        let now = Date()
+        let all = CarePlan.covers(m, now: now)
+        let washes = CarePlan.steps(m, data, now: now).contains { $0.item == .wash }
+        update { d in
+            for x in all {
+                let day = CarePlan.day(x, now: now)
+                var c = d.checks[day.iso] ?? DayChecks()
+                var l = c.care ?? []
+                if !l.contains(x) { l.append(x) }
+                c.care = l
+                d.checks[day.iso] = c
+                // Nach Mitternacht zählt der Abend noch zu gestern, auch für den Stern
+                if day != self.today, Ascent.full(d, day) { d.checks[day.iso]?.star = true }
+            }
+            if washes { d.care?.washed = now }
+        }
+        if washes || m == .workout { Notifier.cancelWash() }
+        Notifier.clear(all)
+        Notifier.schedule(data)
+    }
+
+    /// Ein sicher erkanntes Krafttraining ist vorbei, von der Fitbit gemeldet
     func strengthFound(ended: Date, minutes: Int) {
-        guard minutes >= 15, let c = data.care, ended <= Date().addingTimeInterval(60), Date().timeIntervalSince(ended) < 3 * 3600 else { return }
-        if let old = c.sweat, ended.timeIntervalSince(old) < 45 * 60 { return }
+        guard minutes >= 15, ended <= Date().addingTimeInterval(60), Date().timeIntervalSince(ended) < CarePlan.fresh else { return }
+        sweated(ended)
+    }
+
+    /// Dasselbe Training kommt oft zweimal an, aus Ascend und von der Fitbit. Erinnert wird nur einmal.
+    private func sweated(_ ended: Date) {
+        guard let c = data.care, !CarePlan.same(c.sweat, ended) else { return }
         update { $0.care?.sweat = ended }
+        // Im Hintergrund bleibt keine Zeit, um später zu speichern
+        save()
+        remindToWash()
+    }
+
+    /// Plant die Erinnerung nach dem Training, solange du noch nicht gewaschen hast.
+    /// late: auch dann, wenn die zehn Minuten schon um sind
+    private func remindToWash(late: Bool = true) {
+        let now = Date()
+        guard let c = data.care, c.afterWorkout, let s = c.sweat, CarePlan.due(data, now: now) == .workout, let at = CarePlan.remind(s, now: now) else { return }
+        if late || now.timeIntervalSince(s) < 600 { Notifier.wash(at) }
+    }
+
+    /// Das Augenserum ist angekommen
+    func serumHere() {
+        let day = CarePlan.serumStart(data)
+        update { $0.care?.serumFrom = day }
+    }
+
+    /// Noch nicht da: morgen nochmal fragen
+    func serumLater() {
+        let day = today + 1
+        update { $0.care?.serumDue = day }
+    }
+
+    /// Serum weglassen, zum Beispiel weil es brennt
+    func serumOff() {
+        update { d in
+            d.care?.serumDue = nil
+            d.care?.serumFrom = nil
+        }
     }
 
     func mergeHealth(_ days: [Day: HealthDay]) {
@@ -253,6 +315,7 @@ final class AppStore {
     func finish(_ s: Session, _ states: [String: ExerciseState]) {
         update { Workout.add(s, states, to: &$0) }
         save()
+        if CarePlan.counts(s) { sweated(Date()) }
     }
 
     func add(_ face: FaceEntry) {
