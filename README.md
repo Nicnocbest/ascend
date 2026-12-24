@@ -19,6 +19,8 @@ Mit kostenloser Apple-ID läuft die App 7 Tage, danach einfach nochmal doppelkli
 - `Ascend/Services`: Kamera, Apple Health, Speichern, Face ID, Sicherung
 - `Ascend/UI`: die Screens
 - `CoreTests`: `swiftc -swift-version 5 -O Ascend/Core/*.swift CoreTests/*.swift -o t && ./t`
+- `ServiceTests/test.sh`: spielt die Messung mit den AirPods unter Linux durch, mit Hintergrund, Pause und Mitternacht
+- `ci/linux/pruefen.sh`: prüft die ganze App ohne Mac gegen Attrappen, damit keine Bauminuten für Tippfehler draufgehen
 
 **So wird das Training schwerer**
 

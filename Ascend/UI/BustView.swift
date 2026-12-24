@@ -229,7 +229,7 @@ struct BustView: View {
             .animation(.easeInOut(duration: look == .good ? 1.1 : 0.45), value: look)
             BustModel(stage: stage)
                 .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .clear, location: 0.99)], startPoint: .top, endPoint: .bottom) }
-            if let limit { Scale(needle: stage.needle, limit: limit, look: look) }
+            if let limit { TiltLive(needle: stage.needle, limit: limit, look: look) }
         }
         .onChange(of: look, initial: true) { stage.light(look) }
         .allowsHitTesting(false)
@@ -238,7 +238,7 @@ struct BustView: View {
 }
 
 /// Eigene Ansicht, damit bei jeder Messung nur das Maßband neu gezeichnet wird
-private struct Scale: View {
+private struct TiltLive: View {
     let needle: BustStage.Needle
     var limit: Double
     var look: BustStage.Look

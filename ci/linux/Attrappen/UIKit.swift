@@ -1,0 +1,47 @@
+@_exported import AVFoundation
+public final class UIColor { public static let black = UIColor(), white = UIColor(), clear = UIColor(); public convenience init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) { self.init() }; public init(white: CGFloat, alpha: CGFloat) {}; public init() {}; public var cgColor: CGColor { CGColor() } }
+public final class CGColor {}
+open class UIView: NSObject { public override init() {}; open class var layerClass: AnyClass { CALayer.self }; public var layer: CALayer { CALayer() }; public var isOpaque = true; public var isUserInteractionEnabled = true; public var isAccessibilityElement = false; public var backgroundColor: UIColor? }
+public final class UIImage: @unchecked Sendable { public init?(contentsOfFile: String) {}; public init(cgImage: CGImage) {}; public var cgImage: CGImage? { nil }; public func preparingForDisplay() -> UIImage? { self } }
+@MainActor public final class UIApplication { public static let shared = UIApplication(); public var isIdleTimerDisabled = false; public static let openSettingsURLString = ""; public static let openNotificationSettingsURLString = "" }
+@MainActor open class UIGestureRecognizer: NSObject { public enum State { case possible, began, changed, ended, cancelled, failed }; public nonisolated override init() {}; public var state: State { .possible }; public weak var delegate: UIGestureRecognizerDelegate?; public var view: UIView? { nil } }
+@MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol { func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool }
+@MainActor open class UIPanGestureRecognizer: UIGestureRecognizer { public var maximumNumberOfTouches = 1; public func velocity(in: UIView?) -> CGPoint { .zero } }
+// Fenster und Szenen (für den Vorhang)
+@MainActor open class UIScene: NSObject { public enum ActivationState: Int { case unattached = -1, foregroundActive, foregroundInactive, background }; public var activationState: ActivationState { .background }
+  public nonisolated class var didEnterBackgroundNotification: NSNotification.Name { .init("1") }; public nonisolated class var willEnterForegroundNotification: NSNotification.Name { .init("2") }; public nonisolated class var didActivateNotification: NSNotification.Name { .init("3") } }
+@MainActor public final class UIWindowScene: UIScene { public var windows: [UIWindow] { [] } }
+@MainActor open class UIViewController: NSObject { public var view: UIView! { get { nil } set {} }; public var presentedViewController: UIViewController? { nil }; public var children: [UIViewController] { [] } }
+public enum UIUserInterfaceStyle: Int { case unspecified, light, dark }
+@MainActor public final class UIWindow: UIView { public struct Level: RawRepresentable, Equatable, Sendable { public var rawValue: CGFloat; public init(rawValue: CGFloat) { self.rawValue = rawValue }; public static let alert = Level(rawValue: 2000), normal = Level(rawValue: 0) }
+  public init(windowScene: UIWindowScene) { super.init() }; public var windowScene: UIWindowScene?; public var windowLevel = Level.normal; public var overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified; public var accessibilityViewIsModal = false; public var rootViewController: UIViewController?; public var isHidden = true; public func layoutIfNeeded() {} }
+extension UIApplication { public var connectedScenes: Set<UIScene> { [] }; public var isProtectedDataAvailable: Bool { true }
+  public nonisolated static var willEnterForegroundNotification: NSNotification.Name { .init("7") }; public nonisolated static var willTerminateNotification: NSNotification.Name { .init("8") }; public nonisolated static var didEnterBackgroundNotification: NSNotification.Name { .init("4") }; public nonisolated static var didBecomeActiveNotification: NSNotification.Name { .init("5") }; public nonisolated static var protectedDataDidBecomeAvailableNotification: NSNotification.Name { .init("6") } }
+extension URL { public func startAccessingSecurityScopedResource() -> Bool { true }; public func stopAccessingSecurityScopedResource() {} }
+// Zeichnen für die Beispielbilder
+public final class CGPath {}
+public enum CGPathDrawingMode { case fill, stroke, fillStroke }
+public enum CGLineCap { case butt, round, square }
+public enum CGLineJoin { case miter, round, bevel }
+public final class CGContext { public func setFillColor(_ c: CGColor) {}; public func setStrokeColor(_ c: CGColor) {}; public func fill(_ r: CGRect) {}; public func fillEllipse(in r: CGRect) {}; public func strokeEllipse(in r: CGRect) {}; public func setLineWidth(_ w: CGFloat) {}; public func setLineCap(_ c: CGLineCap) {}; public func setLineJoin(_ c: CGLineJoin) {}
+  public func beginPath() {}; public func closePath() {}; public func move(to p: CGPoint) {}; public func addLine(to p: CGPoint) {}; public func addCurve(to p: CGPoint, control1: CGPoint, control2: CGPoint) {}; public func addQuadCurve(to p: CGPoint, control: CGPoint) {}; public func addLines(between p: [CGPoint]) {}; public func fillPath() {}; public func strokePath() {}; public func saveGState() {}; public func restoreGState() {}; public func translateBy(x: CGFloat, y: CGFloat) {}; public func scaleBy(x: CGFloat, y: CGFloat) {}; public func rotate(by: CGFloat) {} }
+public final class UIGraphicsImageRendererFormat { public init() {}; public var scale: CGFloat = 1; public var opaque = false }
+public final class UIGraphicsImageRendererContext { public var cgContext: CGContext { CGContext() } }
+public final class UIGraphicsImageRenderer { public init(size: CGSize, format: UIGraphicsImageRendererFormat) {}; public init(size: CGSize) {}; public func image(actions: (UIGraphicsImageRendererContext) -> Void) -> UIImage { UIImage(cgImage: CGImage()) } }
+// Start, Zustand und Zeit im Hintergrund
+@MainActor public protocol UIApplicationDelegate: NSObjectProtocol { func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool }
+public struct UIBackgroundTaskIdentifier: RawRepresentable, Hashable, Sendable { public var rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let invalid = UIBackgroundTaskIdentifier(rawValue: 0) }
+extension UIApplication {
+  public struct LaunchOptionsKey: RawRepresentable, Hashable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }
+  public enum State: Int, Sendable { case active, inactive, background }
+  public var applicationState: State { .active }
+  public func beginBackgroundTask(withName taskName: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil) -> UIBackgroundTaskIdentifier { .invalid }
+  public func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {}
+}
+// Langes Tippen auf das App-Zeichen
+@MainActor public final class UISceneSession: NSObject { public struct Role: RawRepresentable, Hashable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }; public var role: Role { Role(rawValue: "") } }
+@MainActor public final class UIApplicationShortcutItem: NSObject { public var type: String { "" } }
+extension UIScene { @MainActor public final class ConnectionOptions: NSObject { public var shortcutItem: UIApplicationShortcutItem? { nil } } }
+@MainActor public final class UISceneConfiguration: NSObject { public init(name: String?, sessionRole: UISceneSession.Role) {}; public var delegateClass: AnyClass? }
+@MainActor public protocol UISceneDelegate: NSObjectProtocol {}
+@MainActor public protocol UIWindowSceneDelegate: UISceneDelegate { func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) }

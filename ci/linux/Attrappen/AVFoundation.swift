@@ -1,0 +1,74 @@
+@_exported import ImageIO
+public typealias NSObjectProtocolStub = AnyObject
+public func CACurrentMediaTime() -> Double { 0 }
+public final class CMSampleBuffer {}
+public func CMSampleBufferGetImageBuffer(_ s: CMSampleBuffer) -> CVPixelBuffer? { nil }
+public final class CMFormatDescription {}
+public struct CMVideoDimensions { public var width: Int32; public var height: Int32 }
+public func CMVideoFormatDescriptionGetDimensions(_ f: CMFormatDescription) -> CMVideoDimensions { .init(width: 0, height: 0) }
+public struct AVMediaType: Sendable { public static let video = AVMediaType() }
+open class AVCaptureInput: NSObject {}
+open class AVCaptureOutput: NSObject { public func connection(with: AVMediaType) -> AVCaptureConnection? { nil } }
+public final class AVCaptureConnection: NSObject { public var videoRotationAngle: CGFloat = 0; public func isVideoRotationAngleSupported(_ a: CGFloat) -> Bool { true }; public var isVideoMirroringSupported: Bool { true }; public var automaticallyAdjustsVideoMirroring = true; public var isVideoMirrored = false; public var isEnabled = true; public var isActive: Bool { true } }
+public final class AVCaptureDevice: NSObject, @unchecked Sendable {
+  public struct DeviceType: Sendable { public static let builtInTrueDepthCamera = DeviceType(), builtInWideAngleCamera = DeviceType() }
+  public enum Position { case front, back }
+  public final class Format { public var videoFieldOfView: Float { 0 }; public var formatDescription: CMFormatDescription { CMFormatDescription() } }
+  public var activeFormat: Format { Format() }
+  public static func requestAccess(for: AVMediaType) async -> Bool { true }
+  public static func `default`(_ t: DeviceType, for: AVMediaType?, position: Position) -> AVCaptureDevice? { nil } }
+public final class AVCaptureDeviceInput: AVCaptureInput { public init(device: AVCaptureDevice) throws {} }
+public let AVCaptureSessionInterruptionReasonKey = ""
+public final class AVCaptureSession: NSObject, @unchecked Sendable {
+  public struct Preset: Equatable { public static let photo = Preset(), hd1920x1080 = Preset() }
+  public enum InterruptionReason: Int { case videoDeviceNotAvailableInBackground = 1, audioDeviceInUseByAnotherClient, videoDeviceInUseByAnotherClient, videoDeviceNotAvailableWithMultipleForegroundApps, videoDeviceNotAvailableDueToSystemPressure, sensitiveContentMitigationActivated }
+  public static let wasInterruptedNotification = NSNotification.Name("a"), interruptionEndedNotification = NSNotification.Name("b"), runtimeErrorNotification = NSNotification.Name("c")
+  public var sessionPreset = Preset(); public func canSetSessionPreset(_ p: Preset) -> Bool { true }
+  public var isRunning: Bool { true }; public var isInterrupted: Bool { false }; public func startRunning() {}; public func stopRunning() {}; public func beginConfiguration() {}; public func commitConfiguration() {}
+  public var inputs: [AVCaptureInput] { [] }; public var outputs: [AVCaptureOutput] { [] }
+  public func canAddInput(_ i: AVCaptureInput) -> Bool { true }; public func addInput(_ i: AVCaptureInput) {}; public func removeInput(_ i: AVCaptureInput) {}
+  public func canAddOutput(_ i: AVCaptureOutput) -> Bool { true }; public func addOutput(_ i: AVCaptureOutput) {}; public func removeOutput(_ i: AVCaptureOutput) {} }
+public protocol AVCaptureVideoDataOutputSampleBufferDelegate: NSObjectProtocol { func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) }
+public final class AVCaptureVideoDataOutput: AVCaptureOutput { public var alwaysDiscardsLateVideoFrames = true; public var videoSettings: [String: Any]!; public func setSampleBufferDelegate(_ d: AVCaptureVideoDataOutputSampleBufferDelegate?, queue: DispatchQueue?) {} }
+public final class AVSemanticSegmentationMatte { public struct MatteType: Equatable { public static let hair = MatteType() }; public func applyingExifOrientation(_ o: CGImagePropertyOrientation) -> Self { self }; public var mattingImage: CVPixelBuffer { CVPixelBuffer() } }
+public final class AVCapturePhotoOutput: AVCaptureOutput { public enum QualityPrioritization { case speed, balanced, quality }
+  public var maxPhotoQualityPrioritization = QualityPrioritization.speed; public var isDepthDataDeliverySupported: Bool { true }; public var isDepthDataDeliveryEnabled = false; public var isPortraitEffectsMatteDeliverySupported: Bool { true }; public var isPortraitEffectsMatteDeliveryEnabled = false
+  public var availableSemanticSegmentationMatteTypes: [AVSemanticSegmentationMatte.MatteType] { [] }; public var enabledSemanticSegmentationMatteTypes: [AVSemanticSegmentationMatte.MatteType] = []
+  public func capturePhoto(with: AVCapturePhotoSettings, delegate: AVCapturePhotoCaptureDelegate) {} }
+public final class AVCapturePhotoSettings { public init() {}; public var uniqueID: Int64 { 0 }; public enum FlashMode { case off, on, auto }
+  public var photoQualityPrioritization = AVCapturePhotoOutput.QualityPrioritization.speed; public var flashMode = FlashMode.off; public var isDepthDataDeliveryEnabled = false; public var isPortraitEffectsMatteDeliveryEnabled = false; public var embedsDepthDataInPhoto = true; public var embedsPortraitEffectsMatteInPhoto = true; public var embedsSemanticSegmentationMattesInPhoto = true; public var enabledSemanticSegmentationMatteTypes: [AVSemanticSegmentationMatte.MatteType] = [] }
+public final class AVCaptureResolvedPhotoSettings { public var uniqueID: Int64 { 0 } }
+public final class AVCapturePhoto { public var resolvedSettings: AVCaptureResolvedPhotoSettings { AVCaptureResolvedPhotoSettings() }; public func fileDataRepresentation() -> Data? { nil }; public var metadata: [String: Any] { [:] }; public func semanticSegmentationMatte(for: AVSemanticSegmentationMatte.MatteType) -> AVSemanticSegmentationMatte? { nil } }
+public protocol AVCapturePhotoCaptureDelegate: NSObjectProtocol {
+  func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
+  func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) }
+public struct AVLayerVideoGravity { public static let resizeAspectFill = AVLayerVideoGravity() }
+open class CALayer: NSObject {}
+public final class AVCaptureVideoPreviewLayer: CALayer { public var session: AVCaptureSession?; public var videoGravity = AVLayerVideoGravity() }
+public let AVAudioSessionInterruptionTypeKey = "type"
+public final class AVAudioSession { public class var interruptionNotification: NSNotification.Name { .init("i") }; public enum InterruptionType: UInt { case began = 1, ended = 0 }; public struct Category { public static let playback = Category() }; public struct CategoryOptions: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let duckOthers = CategoryOptions(rawValue: 1), mixWithOthers = CategoryOptions(rawValue: 2) }
+  public struct SetActiveOptions: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1) }
+  public static func sharedInstance() -> AVAudioSession { AVAudioSession() }; public func setCategory(_ c: Category, options: CategoryOptions = []) throws {}; public func setActive(_ a: Bool, options: SetActiveOptions = []) throws {} }
+public final class AVAudioPlayer { public init(data: Data) throws {}; public var currentTime = 0.0; public var numberOfLoops = 0; public var isPlaying: Bool { false }; @discardableResult public func play() -> Bool { true }; public func pause() {}; public func stop() {} }
+public enum AVSpeechBoundary { case immediate, word }
+public final class AVSpeechSynthesisVoice { public init?(language: String?) {} }
+public final class AVSpeechUtterance { public init(string: String) {}; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5 }
+public final class AVSpeechSynthesizer: @unchecked Sendable { public init() {}; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) {} }
+// Video schreiben (für Timelapse)
+public struct CMTime: Sendable { public init(seconds: Double, preferredTimescale: Int32) {}; public static let zero = CMTime(seconds: 0, preferredTimescale: 1) }
+public struct AVFileType: Sendable { public static let mp4 = AVFileType() }
+public struct AVVideoCodecType: Sendable { public static let h264 = AVVideoCodecType() }
+public let AVVideoCodecKey = "", AVVideoWidthKey = "", AVVideoHeightKey = ""
+public final class AVAssetWriterInput: NSObject { public init(mediaType: AVMediaType, outputSettings: [String: Any]?) {}; public var expectsMediaDataInRealTime = false; public var isReadyForMoreMediaData: Bool { true }; public func markAsFinished() {} }
+public typealias CVPixelBufferPool = NSObject
+@discardableResult public func CVPixelBufferPoolCreatePixelBuffer(_ a: AnyObject?, _ p: CVPixelBufferPool, _ b: UnsafeMutablePointer<CVPixelBuffer?>) -> Int32 { 0 }
+public final class AVAssetWriterInputPixelBufferAdaptor: NSObject { public init(assetWriterInput: AVAssetWriterInput, sourcePixelBufferAttributes: [String: Any]?) {}; public var pixelBufferPool: CVPixelBufferPool? { nil }; @discardableResult public func append(_ b: CVPixelBuffer, withPresentationTime: CMTime) -> Bool { true } }
+public final class AVAssetWriter: NSObject { public enum Status: Int { case unknown, writing, completed, failed, cancelled }; public init(outputURL: URL, fileType: AVFileType) throws {}; public var status: Status { .completed }; public var error: Error? { nil }; public func add(_ i: AVAssetWriterInput) {}
+  public func startWriting() -> Bool { true }; public func startSession(atSourceTime: CMTime) {}; public func endSession(atSourceTime: CMTime) {}; public func finishWriting() async {} }
+public let kCVPixelBufferWidthKey: CFString = "", kCVPixelBufferHeightKey: CFString = ""
+public let kCVPixelFormatType_32BGRA: OSType = 0
+public func CVPixelBufferGetBaseAddress(_ b: CVPixelBuffer) -> UnsafeMutableRawPointer? { nil }
+public func CVPixelBufferGetBytesPerRow(_ b: CVPixelBuffer) -> Int { 0 }
+public enum CGImageAlphaInfo: UInt32 { case noneSkipFirst = 6 }
+public struct CGBitmapInfo: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let byteOrder32Little = CGBitmapInfo(rawValue: 1) }
+public final class CGContext { public init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) {}; public func draw(_ i: CGImage, in: CGRect) {} }

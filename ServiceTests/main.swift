@@ -1,0 +1,200 @@
+import AVFoundation
+import AudioToolbox
+import Foundation
+import UIKit
+import UserNotifications
+
+let env = ProcessInfo.processInfo.environment, center = UNUserNotificationCenter.current()
+var bad = 0, good = 0
+func check(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) { if ok { good += 1 } else { bad += 1; print("    FEHLER Zeile \(line): \(what())") } }
+typealias SetClock = @convention(c) (Int64) -> Void
+typealias GetClock = @convention(c) () -> Int64
+let setClock = unsafeBitCast(dlsym(nil, "zeit_set")!, to: SetClock.self), getClock = unsafeBitCast(dlsym(nil, "zeit_get")!, to: GetClock.self)
+func jump(_ s: Double) { setClock(getClock() + Int64(s)) }
+func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+
+@MainActor func file() -> AppData? { (try? Data(contentsOf: AppStore.folder.appendingPathComponent("data.json"))).flatMap { try? Storage.decode($0) } }
+@MainActor func out() { UIApplication.shared.applicationState = .background; NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
+@MainActor func into() { NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil); UIApplication.shared.applicationState = .active; NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil) }
+
+@MainActor func run() async {
+  UIApplication.shared.applicationState = .active
+  let store = AppStore.shared, head = Script.shared
+  if env["TEIL"] == "2" {
+    // Neuer Start: alles noch da
+    let x = Posture.day(store.data, Day.today - Int(env["VOR"] ?? "0")!)
+    print("  nach Neustart: gerade \(Int(x.good)), krumm \(Int(x.bent)), Warnungen \(x.warnings), am Stück \(Int(x.best)), Einmessung \(store.data.fit?.own == true)")
+    check(x.good > 50 && x.bent > 5 && x.warnings >= 1 && store.data.fit?.own == true, "Daten überstehen den Neustart: \(x)")
+    return
+  }
+  let s = PostureService.shared
+  s.load()
+  var poses = 0
+  s.onPose = { _, _, _ in poses += 1 }
+
+  print("1. Einmessen")
+  head.angle = 4
+  s.beginFit()
+  await wait(0.3)
+  check(head.running && AVAudioPlayer.silence && s.feels() && s.phase == .off, "Sensor und Spur laufen")
+  s.collect(); await wait(0.4)
+  let a = s.collected()
+  check(a != nil, "Gerade gemessen"); s.assume(a ?? Vec())
+  head.angle = 34; s.slump = true
+  s.collect(); await wait(0.4)
+  let b = s.collected()
+  s.finishFit(a ?? Vec(), b ?? Vec()); s.endFit()
+  check(store.data.fit?.own == true && abs((store.data.fit?.bent ?? 0) - 30) < 0.5, "Krumm sind 30 Grad: \(String(describing: store.data.fit))")
+  check(!head.running && !AVAudioPlayer.silence && !AVAudioSession.sharedInstance().active, "Danach läuft nichts weiter")
+  check(abs(s.limit - 16.5) < 0.5, "Grenze \(s.limit)")
+
+  print("2. Messen, krumm werden, Warnung, wieder gerade")
+  head.angle = 4; head.sent = 0
+  s.start()
+  check(s.phase == .waiting && AVAudioPlayer.silence, "Wartet")
+  await wait(2)
+  check(s.phase == .on && s.state == .good && s.angle == 0, "Gerade: \(s.phase) \(s.state) \(s.angle)")
+  let tones = AVAudioPlayer.sounds, vib = buzzed
+  head.angle = 32
+  await wait(0.35)
+  check(s.state == .bent && s.left > 0 && s.left <= 5, "Krumm, Warnung in \(s.left)")
+  await wait(0.6)
+  check(s.state == .warned && AVAudioPlayer.sounds == tones + 1 && buzzed == vib + 1 && s.angle == 28, "Gewarnt: \(s.state) \(AVAudioPlayer.sounds - tones) \(s.angle)")
+  await wait(3)
+  check(AVAudioPlayer.sounds == tones + 2, "Nach 30 Sekunden nochmal: \(AVAudioPlayer.sounds - tones)")
+  head.angle = 4
+  await wait(1.2)
+  check(s.state == .good && AVAudioPlayer.sounds == tones + 3, "Wieder gerade, freundlicher Ton: \(AVAudioPlayer.sounds - tones)")
+  var x = s.today(store.data, store.today)
+  check(abs(x.total - head.sent) < 13 && x.warnings == 1 && x.bent > 30 && x.bent < 48, "Zeiten stimmen: \(x) gesendet \(head.sent)")
+  check(poses > 300, "Figur bewegt sich: \(poses)")
+
+  print("3. Training hält an und geht danach weiter")
+  s.hold(true)
+  check(s.held && !head.running && s.look == .idle && AVAudioPlayer.silence, "Angehalten")
+  let before = s.today(store.data, store.today)
+  check(abs(before.total - head.sent) < 0.3 && s.fresh == PostureDay(), "Alles bis dahin ist gespeichert: \(before.total) von \(head.sent)")
+  await wait(1.5)
+  check(s.today(store.data, store.today) == before && s.phase == .on || s.phase == .waiting, "Zählt nicht mit")
+  s.hold(false)
+  await wait(1.2)
+  check(s.phase == .on && head.running && s.today(store.data, store.today).good > before.good, "Läuft weiter")
+
+  print("4. Im Hintergrund wird gemessen, aber nichts gezeichnet")
+  head.angle = 4
+  center.open = false
+  out()
+  let p = poses, ang = s.angle, st = s.streak
+  check(abs((file().map { Posture.day($0, Day.today) }?.total ?? 0) - head.sent) < 0.5, "Beim Weggehen steht alles in der Datei")
+  head.angle = 33
+  await wait(1.5)
+  check(poses == p && s.angle == ang && s.state == .good, "Nichts gezeichnet: \(poses - p) \(s.angle) \(ang) \(s.state) \(st)")
+  check(center.seen.last?.title == "Du sitzt krumm" && center.seen.last?.loud == false, "Mitteilung kam: \(center.seen.map(\.title))")
+  AVAudioSession.sharedInstance().active = false; try? AVAudioSession.sharedInstance().setActive(false)
+  check(!AVAudioPlayer.silence, "Spur angehalten")
+  await wait(1.3)
+  check(AVAudioPlayer.silence, "Spur läuft nach einer Sekunde wieder")
+  head.angle = 4
+  await wait(0.5)
+  let left = await center.list()
+  check(left.delivered["posture"] == nil, "Mitteilung verschwindet, sobald du gerade sitzt")
+  into()
+  check(s.state == .good && s.angle == 0, "Beim Öffnen stimmt es sofort: \(s.state) \(s.angle)")
+  await wait(1.1)
+  x = s.today(store.data, store.today)
+  check(abs(x.total - head.sent) < 13 && x.warnings == 2, "Nichts verloren: \(x.total) von \(head.sent), Warnungen \(x.warnings)")
+
+  print("5. Pause, danach von allein weiter")
+  s.pause(5)
+  check(!head.running && s.look == .idle, "Pause")
+  await wait(1.2)
+  if case .paused = s.phase {} else { check(false, "Noch Pause: \(s.phase)") }
+  jump(300)
+  await wait(1.5)
+  check(s.phase == .on && head.running, "Weiter: \(s.phase)")
+
+  print("6. AirPods raus und wieder rein")
+  head.angle = nil
+  await wait(4)
+  check(s.phase == .waiting && s.look == .idle, "Wartet: \(s.phase)")
+  head.angle = 5
+  await wait(0.3)
+  check(s.phase == .on, "Gleich wieder da")
+  head.angle = nil
+  await wait(4)
+  jump(601)
+  await wait(1.3)
+  check(s.phase == .off && !AVAudioPlayer.silence && !head.running, "Nach zehn Minuten ohne AirPods ist Schluss: \(s.phase)")
+
+  let count = center.seen.count
+  check(count == 1, "Bei offener App kommt dazu keine Mitteilung: \(center.seen.map(\.title))")
+  head.angle = 4; s.start(); await wait(0.5)
+  out(); head.angle = nil
+  await wait(4)
+  check(s.phase == .waiting, "Wartet im Hintergrund: \(s.phase)")
+  jump(601)
+  await wait(1.5)
+  check(s.phase == .off && !AVAudioPlayer.silence && center.seen.last?.title == "Haltung wird nicht mehr gemessen", "Sagt Bescheid: \(center.seen.map(\.title))")
+  into()
+  check(s.phase == .off && !head.running, "Bleibt aus")
+  head.angle = 4; s.start()
+  let gone = await center.list()
+  check(gone.delivered["posture"] == nil, "Beim Starten verschwindet die Mitteilung")
+  s.stop()
+
+  print("7. Mitternacht")
+  head.angle = 4; head.sent = 0
+  let old = Day.today
+  let was = Posture.day(store.data, old)
+  let left2 = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)).timeIntervalSince(Date())
+  s.start()
+  jump(left2 - 3)
+  await wait(5.2)
+  s.stop()
+  let one = Posture.day(store.data, old), two = Posture.day(store.data, old + 1)
+  print("  gestern +\(Int(one.total - was.total)), heute \(Int(two.total)), am Stück \(Int(two.best)), gesendet \(Int(head.sent))")
+  check(abs(one.total - was.total + two.total - head.sent) < 0.5 && two.total > 10 && two.total < 32 && two.best <= two.total + 0.01, "Tage sauber getrennt")
+  check(!head.running && !AVAudioPlayer.silence && s.fresh == PostureDay(), "Beendet")
+
+  print("8. Am nächsten Tag gestartet, zählt nicht zum Vortag")
+  jump(86400)
+  let then = Posture.day(store.data, old + 1)
+  s.start()
+  await wait(2.2)
+  s.stop()
+  check(Posture.day(store.data, old + 1) == then && Posture.day(store.data, old + 2).total > 10, "Richtiger Tag: \(Posture.day(store.data, old + 2))")
+
+  print("9. Einmessen abgebrochen und weggegangen")
+  s.beginFit(); await wait(0.2); out()
+  check(!head.running && !AVAudioPlayer.silence, "Im Hintergrund läuft nichts weiter")
+  into()
+  check(head.running && AVAudioPlayer.silence, "Beim Zurückkommen geht es weiter")
+  s.endFit()
+  check(!head.running && !AVAudioPlayer.silence, "Zu Ende")
+
+  print("10. Während der Messung neu eingemessen")
+  s.start(); await wait(0.5)
+  let sum = s.today(store.data, Day.today).total
+  s.beginFit(); await wait(0.6)
+  check(abs(s.today(store.data, Day.today).total - sum) < 6 && head.running, "Zählt beim Einmessen nicht mit")
+  s.endFit(); await wait(1.3)
+  check(s.phase == .on && s.today(store.data, Day.today).total > sum, "Danach läuft die Messung weiter")
+  store.setPosture(PostureRules(strict: .strict, delay: 3))
+  check(abs(s.limit - 11.5) < 0.6, "Strenger: \(s.limit)")
+
+  print("11. Bewegung verboten")
+  s.stop(); head.denied = true; s.start()
+  check(s.denied && s.phase == .off && !head.running, "Startet nicht")
+  head.denied = false; s.start()
+  check(!s.denied && s.phase == .waiting, "Erlaubt geht wieder")
+  NotificationCenter.default.post(name: UIApplication.willTerminateNotification, object: nil)
+  store.drilled(); store.save()
+  check(file().map { Posture.day($0, store.today) }?.drill == true, "Übungen gespeichert")
+}
+
+Task { @MainActor in
+  await run()
+  print(bad == 0 ? "OK, \(good) Prüfungen" : "\(bad) Fehler, \(good) ok")
+  exit(bad == 0 ? 0 : 1)
+}
+RunLoop.main.run()

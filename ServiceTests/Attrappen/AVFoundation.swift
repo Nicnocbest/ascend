@@ -1,0 +1,33 @@
+@_exported import Foundation
+/// Ton zum Nachspielen: merkt sich, was läuft
+public final class AVAudioSession: @unchecked Sendable {
+  public class var interruptionNotification: NSNotification.Name { .init("i") }
+  public enum InterruptionType: UInt { case began = 1, ended = 0 }
+  public struct Category: Equatable, Sendable { public static let playback = Category() }
+  public struct CategoryOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let mixWithOthers = Self(rawValue: 1), duckOthers = Self(rawValue: 2) }
+  public struct SetActiveOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let notifyOthersOnDeactivation = Self(rawValue: 1) }
+  private static let one = AVAudioSession()
+  public class func sharedInstance() -> AVAudioSession { one }
+  public var active = false, options: CategoryOptions = []
+  public func setCategory(_ c: Category, options: CategoryOptions = []) throws { self.options = options }
+  public func setActive(_ b: Bool, options: SetActiveOptions = []) throws { active = b; if !b { AVAudioPlayer.all.forEach { $0.value?.isPlaying = false } } }
+}
+public let AVAudioSessionInterruptionTypeKey = "type"
+public final class AVAudioPlayer: @unchecked Sendable {
+  struct Weak { weak var value: AVAudioPlayer? }
+  nonisolated(unsafe) static var all: [Weak] = []
+  nonisolated(unsafe) public static var sounds = 0
+  let quiet: Bool
+  public init(data: Data) throws { quiet = !data.dropFirst(44).contains { $0 != 0 }; Self.all.append(Weak(value: self)) }
+  public var currentTime = 0.0, numberOfLoops = 0
+  public fileprivate(set) var isPlaying = false
+  @discardableResult public func play() -> Bool { isPlaying = AVAudioSession.sharedInstance().active; if !quiet { Self.sounds += 1 }; return isPlaying }
+  public func pause() { isPlaying = false }
+  public func stop() { isPlaying = false }
+  /// Läuft die lautlose Spur?
+  public static var silence: Bool { all.contains { $0.value?.isPlaying == true && $0.value?.quiet == true && $0.value?.numberOfLoops == -1 } }
+}
+public enum AVSpeechBoundary { case immediate, word }
+public final class AVSpeechSynthesisVoice { public init?(language: String?) {} }
+public final class AVSpeechUtterance { public let text: String; public init(string: String) { text = string }; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5 }
+public final class AVSpeechSynthesizer: @unchecked Sendable { nonisolated(unsafe) public static var said: [String] = []; public init() {}; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text) } }
