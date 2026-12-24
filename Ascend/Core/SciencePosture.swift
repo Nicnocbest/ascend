@@ -10,7 +10,7 @@ extension Science {
             source: "Warneke 2024, Sports Medicine - Open", url: "https://doi.org/10.1186/s40798-024-00733-5"),
         Finding(
             id: "posture-alert", topic: "Warnungen im Ohr",
-            claim: "8 kleine Studien, zusammen 186 Menschen: Am Computer hielten sie den Kopf mit Vibration oder Ton gleich gerader. In der größten Studie mit 107 Menschen aus Krankenhäusern hatten sie nach drei Monaten weniger Rückenschmerzen, saßen und standen aber nicht gerader. Was ohne Gerät davon bleibt, hat keine untersucht.",
+            claim: "8 kleine Studien, zusammen 186 Menschen. In zwei davon hielten sie am Computer Kopf und Nacken gerader, solange ein Gerät sie warnte. In der größten, mit 107 Angestellten aus Krankenhäusern, hatten die mit Gerät nach drei Monaten weniger Rückenschmerzen, aber keine geradere Wirbelsäule. Was ohne Gerät davon bleibt, hat keine untersucht.",
             meaning: "Die Warnung hilft dir im Moment. Dass du irgendwann von allein gerade sitzt, kann dir niemand versprechen. Deshalb siehst du hier jeden Tag, wie es wirklich war.",
             source: "Caixeiro 2025, Applied Sciences", url: "https://doi.org/10.3390/app16010081"),
     ]

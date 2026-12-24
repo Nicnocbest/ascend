@@ -160,6 +160,15 @@ func testPosture() {
         check(back.posture == nil && back.fit == nil && back.settings.posture == nil && back.states == full.states, "Alte Daten ohne Haltung bleiben lesbar")
     } catch { check(false, "Speichern: \(error)") }
 
+    // Studien: kurz genug für den Bildschirm, du, geschützte Einheiten
+    for f in Science.posture {
+        check(f.url.hasPrefix("https://doi.org/10.") && f.claim.count <= 380 && f.meaning.count <= 330 && !f.source.isEmpty, "\(f.id): \(f.claim.count) und \(f.meaning.count) Zeichen")
+        for t in [f.topic, f.claim, f.meaning, f.source] {
+            check(!t.contains("  ") && !t.contains(" – ") && t.range(of: #"\b(Sie|Ihr|Ihre|Ihnen)\b"#, options: .regularExpression) == nil && t.range(of: "[0-9] %", options: .regularExpression) == nil, "Du und einfache Zeichen: \(t)")
+        }
+    }
+    check(Set((Science.posture + Science.training + Science.food + Science.skin + Science.health).map(\.id)).count == Science.posture.count + Science.training.count + Science.food.count + Science.skin.count + Science.health.count, "Keine Studie hat dieselbe Kennung")
+
     // Zufällig: nie zu viele Sätze, nie ein kaputter Satz
     var rng = Rng(s: 9)
     for _ in 0..<1500 {
