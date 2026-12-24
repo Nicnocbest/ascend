@@ -98,6 +98,8 @@ enum Demo {
             }
             if Ascent.full(d, day) { d.checks[day.iso]?.star = true }
         }
+        // So viele Nächte sind bekannt, zum Beispiel am ersten Morgen nur eine
+        if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { (Day(iso: $0.key) ?? today) > today - n } }
         if value("-night") == "none" { d.health[today.iso] = nil }
         if let h = value("-night").flatMap(Double.init) {
             var n = d.health[today.iso] ?? HealthDay()

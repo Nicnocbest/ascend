@@ -158,13 +158,23 @@ struct ReportView: View {
 
     @ViewBuilder private func sleep(_ line: ReportLine?) -> some View {
         if known(\.sleep) {
-            VStack(alignment: .leading, spacing: 0) {
-                head("Schlaf", line?.value ?? "", line?.note ?? "Aus dieser Woche ist keine Nacht bekannt.")
-                if line != nil {
-                    SleepBars(monday: monday, today: store.today) { store.data.health[$0.iso]?.sleep }.padding(.top, 18)
-                    Text("Die Linie ist dein Ziel: 8 Stunden.").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 12)
+            Button { Way.shared.open = .sleep } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Schlaf").font(.title3.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                        Spacer(minLength: 8)
+                        if let line { Text(line.value).font(.tall(34)).contentTransition(.numericText()) }
+                    }
+                    Text(line?.note ?? "Aus dieser Woche ist keine Nacht bekannt.").font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    if line != nil {
+                        SleepBars(monday: monday, today: store.today) { store.data.health[$0.iso]?.sleep }.padding(.top, 18)
+                        Text("Ab der Linie ist es genug: 8 Stunden.").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 12)
+                    }
                 }
             }
+            .buttonStyle(RowButton())
+            .accessibilityHint("Zeigt alle Nächte und deine Schlafenszeit")
             .padding(.top, 42)
         }
     }
