@@ -12,7 +12,7 @@ func gauss(_ g: inout Rng) -> Double { let u = Double.random(in: 1e-9..<1, using
 
 // ./t care prüft nur die Pflege, ohne die langen Simulationen
 let parts: [String: @MainActor () -> Void] = [
-    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "recap": { testRecap() }, "records": testRecords, "warmup": { testWarmup() }, "news": { testNews() },
+    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "recap": { testRecap() }, "records": testRecords, "warmup": { testWarmup() }, "news": { testNews() }, "phases": { testPhases() },
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {

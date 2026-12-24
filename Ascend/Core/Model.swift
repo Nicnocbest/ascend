@@ -74,6 +74,8 @@ struct HealthDay: Codable, Equatable {
 
     /// Neue Werte gewinnen, fehlende bleiben stehen.
     mutating func merge(_ o: HealthDay) {
+        // Zeiten und Phasen gehören zu genau einer Nacht. Kommt eine andere, auch von Hand, gelten die alten nicht mehr.
+        if let s = o.sleep, s != sleep || o.bed != nil { (bed, wake, deep, rem, awake) = (nil, nil, nil, nil, nil) }
         sleep = o.sleep ?? sleep
         restingHR = o.restingHR ?? restingHR
         respiration = o.respiration ?? respiration

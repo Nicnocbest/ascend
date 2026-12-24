@@ -198,7 +198,7 @@ private struct HealthReader: @unchecked Sendable {
                 predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: HKQuery.predicateForSamples(withStart: since, end: nil))],
                 sortDescriptors: [SortDescriptor(\.startDate)])
             return try await q.result(for: store).map {
-                SleepPart(start: $0.startDate, end: $0.endDate, kind: Self.kind($0.value), source: $0.sourceRevision.source.bundleIdentifier)
+                SleepPart(start: $0.startDate, end: $0.endDate, kind: Self.kind($0.value), source: $0.sourceRevision.source.bundleIdentifier, zone: Self.zone($0))
             }
         }
     }
@@ -206,11 +206,19 @@ private struct HealthReader: @unchecked Sendable {
     private static func kind(_ value: Int) -> SleepPart.Kind {
         guard let v = HKCategoryValueSleepAnalysis(rawValue: value) else { return .bed }
         switch v {
-        case .asleepCore, .asleepDeep, .asleepREM: return .stage
+        case .asleepCore: return .stage
+        case .asleepDeep: return .deep
+        case .asleepREM: return .rem
         case .asleepUnspecified: return .asleep
         case .awake: return .awake
         default: return .bed
         }
+    }
+
+    /// Manche Apps schreiben einfach immer Weltzeit dazu. Das ist kein Ort.
+    private static func zone(_ s: HKSample) -> TimeZone? {
+        guard let id = s.metadata?[HKMetadataKeyTimeZone] as? String, let z = TimeZone(identifier: id) else { return nil }
+        return z.secondsFromGMT() == 0 && !id.hasPrefix("Europe/") && !id.hasPrefix("Atlantic/") ? nil : z
     }
 
     private func values(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ likely: ClosedRange<Double>, since: Date, _ seconds: Double) async -> [HealthSample]? {
@@ -309,7 +317,7 @@ struct ImportHealthIntent: AppIntent {
             let known = app.data.health[today.iso]?.sleep
             for (d, n) in SleepMath.nights(zip(starts, ends).map { SleepPart(start: $0.0, end: $0.1) }) where d <= today {
                 // Auch hier zählt eine halbe Nacht noch nicht
-                if d < today || SleepMath.whole(n, known: known, moves: [], now: now) { out[d] = HealthDay(sleep: n.hours) }
+                if d < today || SleepMath.whole(n, known: known, moves: [], now: now) { out[d] = n.record }
             }
         case .puls:
             for (d, v) in HealthDays.pulse(samples) { out[d] = HealthDay(restingHR: v) }
