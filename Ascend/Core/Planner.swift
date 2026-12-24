@@ -271,18 +271,6 @@ enum Strength {
             .compactMap { s in s.logs.first { $0.id == id && !$0.sets.isEmpty } }.last
     }
 
-    /// Zum ersten Mal mit diesem Gewicht oder auf dieser Stufe
-    static func milestone(_ data: AppData, _ log: ExerciseLog) -> String? {
-        let e = Library.get(log.id), old = data.sessions.flatMap(\.logs).filter { $0.id == log.id }.flatMap(\.sets)
-        guard log.light != true, !old.isEmpty else { return nil }
-        if e.kind == .weight {
-            guard let now = log.sets.filter({ $0.reps >= e.lo }).map(\.load).max(), let top = old.map(\.load).max(), now > top + 0.01 else { return nil }
-            return "Zum ersten Mal mit \(Progression.loadText(e, now))"
-        }
-        guard let now = log.sets.map(\.level).max(), let top = old.map(\.level).max(), now > top, e.levels.indices.contains(now) else { return nil }
-        return "Zum ersten Mal: \(e.levels[now])"
-    }
-
     static func overall(_ data: AppData) -> Double? {
         let c = changes(data).map(\.change)
         return c.isEmpty ? nil : c.reduce(0, +) / Double(c.count)

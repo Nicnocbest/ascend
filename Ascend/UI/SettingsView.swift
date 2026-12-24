@@ -33,6 +33,7 @@ struct SettingsView: View {
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(26)
+            .contentMargins(.top, 6, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 56)
             .tint(Ink.gain)
             .scrollContentBackground(.hidden)
@@ -92,8 +93,8 @@ struct SettingsView: View {
         Section {
             NavigationLink { WeekPage() } label: { SettingsRow(title: "Deine Woche", value: trainings(perWeek)) }
                 .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
-            NavigationLink { FitbitView() } label: { SettingsRow(title: "Fitbit verbinden", value: fitbit) }
-                .accessibilityLabel("Fitbit verbinden").accessibilityValue(fitbit)
+            NavigationLink { FitbitView() } label: { SettingsRow(title: linked ? "Fitbit" : "Fitbit verbinden", value: fitbit) }
+                .accessibilityLabel(linked ? "Fitbit" : "Fitbit verbinden").accessibilityValue(fitbit)
             Button { care = true } label: { SettingsRow(title: "Pflege", value: store.data.care == nil ? "einrichten" : "ändern") }
                 .accessibilityLabel("Pflege")
             NavigationLink { AvoidView() } label: { SettingsRow(title: "Was du isst", value: store.data.avoid == nil ? "alles" : "nicht alles") }
@@ -107,6 +108,8 @@ struct SettingsView: View {
     private var perWeek: Int { store.data.week.filter(\.trains).count }
 
     private func trainings(_ n: Int) -> String { n == 1 ? "1 Training" : "\(n) Trainings" }
+
+    private var linked: Bool { health.status == .connected }
 
     private var fitbit: String {
         switch health.status {
