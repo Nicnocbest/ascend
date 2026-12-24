@@ -164,7 +164,6 @@ final class FlowTests: XCTestCase {
         shot("krank-seite")
         app.swipeUp()
         tap("Ich bin krank")
-        app.swipeDown()
         XCTAssert(app.buttons["Ich bin wieder fit"].firstMatch.waitForExistence(timeout: 4), "Krank gemeldet")
         tap("Fertig")
         app.tabBars.buttons["Training"].tap()

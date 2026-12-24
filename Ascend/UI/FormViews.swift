@@ -79,7 +79,7 @@ struct FormCard: View {
     var body: some View {
         let f = store.form
         VStack(alignment: .leading, spacing: 0) {
-            if let i = Sick.now(store.data) { resting(i) } else if f.sick { warning } else if f.score == nil && !f.chosen { ask } else { known(f) }
+            if Sick.now(store.data) != nil { resting } else if f.sick { warning } else if f.score == nil && !f.chosen { ask } else { known(f) }
         }
         .sheet(isPresented: $details) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
         .onAppear {
@@ -137,7 +137,7 @@ struct FormCard: View {
     }
 
     /// Krank gemeldet: nur ausruhen, und ein Knopf für später
-    private func resting(_ i: Ill) -> some View {
+    private var resting: some View {
         let r = HealthBaseline.reading(store.data, today: store.today)
         return VStack(alignment: .leading, spacing: 0) {
             Button { Way.shared.open = .warn } label: {
