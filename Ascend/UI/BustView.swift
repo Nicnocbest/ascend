@@ -217,9 +217,13 @@ struct BustView: View {
     var body: some View {
         ZStack {
             GeometryReader { g in
+                // Größer als das Bild, damit das Licht am Rand ausläuft und keine Kante hat
+                let r = min(250, g.size.height * 0.72)
                 RadialGradient(stops: [.init(color: Ink.glow.opacity(0.56), location: 0), .init(color: Ink.ember.opacity(0.40), location: 0.28), .init(color: Ink.dusk.opacity(0.24), location: 0.6),
                                        .init(color: Ink.deep.opacity(0.13), location: 0.82), .init(color: Ink.deep.opacity(0), location: 1)],
-                               center: UnitPoint(x: 0.36, y: 0.42), startRadius: 0, endRadius: g.size.height * 0.68)
+                               center: .center, startRadius: 0, endRadius: r)
+                    .frame(width: 2 * r, height: 2 * r)
+                    .position(x: g.size.width * 0.36, y: g.size.height * 0.42)
             }
             .opacity(look == .good ? 1 : 0)
             .animation(.easeInOut(duration: look == .good ? 1.1 : 0.45), value: look)

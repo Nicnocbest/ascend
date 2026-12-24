@@ -7,20 +7,23 @@ struct WhatsNew: ViewModifier {
     var ready: Bool
     @Environment(AppStore.self) private var store
     @State private var open = false
+    /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
+    @State private var first = false
 
-    private static let version = "1.4", key = "newsSeen"
+    private static let version = "1.5", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $open) { WhatsNewView() }
+            .sheet(isPresented: $open) { WhatsNewView(first: first) }
             .task(id: ready) {
                 guard ready, due else { return }
                 // Erst die Startseite ankommen lassen
                 try? await Task.sleep(for: .milliseconds(900))
                 guard !Task.isCancelled else { return }
+                first = UserDefaults.standard.string(forKey: Self.key) == nil
                 Self.skip()
                 open = true
             }
@@ -33,18 +36,17 @@ struct WhatsNew: ViewModifier {
 }
 
 struct WhatsNewView: View {
+    var first: Bool
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Journey", "Links dein Start, rechts immer das neueste Foto. Tipp auf Augenringe, Haut oder Haare, dann geht es nah ran."),
-        ("Mod Cut", "Haare, die jeden Tag ein Stück wachsen, und eine Karte für den Friseur."),
-        ("Schlaf und „Werde ich krank?“", "Beides steht jetzt immer auf Home, mit einer eigenen Seite dahinter."),
-        ("Training", "Aufwärmen mit der Strichfigur, Rekorde und alle alten Trainings. Deine neuen Scheiben sind schon drin."),
-        ("Parfüm", "Steht auf Home und in der Mitteilung am Morgen. Abhaken geht direkt dort."),
-        ("Dein Monat", "Am Monatsende ein Rückblick mit deinem eigenen Sternbild."),
+        ("Haltung", "Deine AirPods merken, wenn du krumm sitzt, und warnen dich im Ohr. Du findest sie auf Home. Die App „Aufrecht“ brauchst du nicht mehr."),
+        ("Rücken", "Sitzt du oft krumm, kommen am Rückentag ein oder zwei Sätze Rudern dazu. Im Training steht dann, warum."),
+        ("Drei Minuten gegen das Krummsitzen", "Vier Übungen ohne Geräte, gehen auch bei Papa."),
+        ("Morgens genau einmal", "In den Ferien konnte die Mitteilung doppelt kommen oder ausfallen. Das ist behoben."),
     ]
 
     var body: some View {
@@ -71,6 +73,8 @@ struct WhatsNewView: View {
         .background(.black)
         .presentationDragIndicator(.visible)
         .task {
+            // Schon einmal gefragt: Dann bleibt alles so, wie du es eingestellt hast
+            guard first else { return }
             allowed = await Notifier.status()
             // Erlaubt ist es schon. Dann gehen sie auch an, wenn du das Blatt nur wegwischst.
             if allowed == .authorized { on() }

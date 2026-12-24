@@ -42,7 +42,7 @@ struct PostureRow: View {
             if service.state != .good { return "Gerade krumm, \(service.angle)° nach vorn" }
             return x.total < 60 ? "Du sitzt gerade" : "Du sitzt gerade, heute \(percent)"
         case .off:
-            if Posture.advised(x) { return "Heute viel krumm, drei Minuten Übungen helfen raus" }
+            if Posture.advised(x) { return "Heute viel krumm, mach drei Minuten Übungen" }
             if x.total >= 60 { return "Heute \(percent) gerade in \(Posture.time(x.total))" }
             let w = Posture.week(store.data, until: store.today)
             return w.sum.total >= 60 ? "In den letzten 7 Tagen \(w.sum.percent)\(Num.gap)% gerade" : "Mit den AirPods messen, wie gerade du sitzt"
@@ -56,6 +56,7 @@ struct PostureRow: View {
 struct PostureHint: View {
     var sets: Int
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button { Way.shared.open = .posture } label: {
@@ -63,10 +64,11 @@ struct PostureHint: View {
                 Image(systemName: "figure.seated.side").font(.system(size: 16, weight: .semibold)).frame(width: 38, height: 38).background(Ink.fill, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Posture.why(sets)).font(.subheadline.weight(.semibold))
-                    Text("In den letzten 7 Tagen warst du \(Posture.week(store.data, until: store.today).sum.percent)\(Num.gap)% der Zeit gerade.").font(.subheadline).foregroundStyle(Ink.soft)
+                    Text("Zuletzt warst du \(Posture.week(store.data, until: store.today).sum.percent)\(Num.gap)% der Zeit gerade.").font(.subheadline).foregroundStyle(Ink.soft)
                 }
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(type.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
             }
             .contentShape(.rect)
@@ -140,6 +142,7 @@ struct PostureView: View {
         link()
         if Demo.value("-open") == "posture-fit" { fitting = true }
         if Demo.value("-open") == "posture-rules" { pages = [.rules] }
+        if Demo.value("-open") == "posture-drill" { drilling = true }
         if ["good", "bent", "warn", "turn"].contains(Demo.value("-posture") ?? ""), !service.active { service.start() }
     }
 
@@ -148,7 +151,7 @@ struct PostureView: View {
             VStack(alignment: .leading, spacing: 0) {
                 figure
                 PostureNow(fitted: fitted).frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
-                controls.padding(.top, 12)
+                controls.padding(.top, 16)
                 if fitted || now.total > 0 {
                     day.padding(.top, 40)
                     week.padding(.top, 40)
@@ -243,7 +246,7 @@ struct PostureView: View {
             .accessibilityElement(children: .combine)
             if w.sum.total + now.total >= 60 {
                 PostureBars(bars: days, picked: picked ?? store.today) { d in picked = d == store.today ? nil : d }.padding(.top, 14)
-                Text("Weiß ist gerade, grau ist krumm.").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 12)
+                Text("Hell ist gerade, dunkel ist krumm.").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 12)
             }
             Text(Posture.effect(store.data, on: store.today)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
@@ -361,9 +364,9 @@ private struct PostureNow: View {
 
     /// Eine Warnung ist weiß
     private var alarm: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             Text("Kopf hoch").font(.title.weight(.bold))
-            Text("\(service.angle)° nach vorn. Schultern zurück, Blick geradeaus.").monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            Text("\(service.angle)° nach vorn. Schultern zurück.").monospacedDigit().fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(.black)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -470,9 +473,9 @@ struct PostureRulesView: View {
                 Section_(title: "So meldet es sich").padding(.top, 34).padding(.bottom, 4)
                 toggle("Ton im Ohr", "Deine Musik läuft weiter", \.sound)
                 Hairline()
-                toggle("Vibration", "Spürst du, wenn das iPhone in der Hosentasche ist", \.buzz)
+                toggle("Vibration", "Auch in der Hosentasche", \.buzz)
                 Hairline()
-                toggle("Mitteilung", "Nur, wenn Ascend gerade nicht offen ist", \.notice)
+                toggle("Mitteilung", "Wenn Ascend gerade nicht offen ist", \.notice)
                 Hairline()
                 toggle("Ton beim Aufrichten", "Kurz und freundlich", \.praise)
                 Hairline()

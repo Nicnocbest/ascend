@@ -225,13 +225,13 @@ enum Posture {
             return "Noch \(time(hour - w.sum.total, up: true)) messen\(w.days < days ? ", an mindestens zwei Tagen" : ""), dann richtet sich dein Rückentraining danach."
         }
         let n = wish(w)
-        if n == 0 { return "Gerade genug, dein Trainingsplan bleibt so." }
+        if n == 0 { return "Ab 75\(Num.gap)% bleibt dein Trainingsplan, wie er ist." }
         switch stop(d, on: day) {
         case .ill: return "Beim Rudern kommt etwas dazu, sobald du wieder fit bist."
         case .sore: return "Beim Rudern kommt etwas dazu, sobald deine Schulter ruhig ist."
         case nil:
             let k = min(n, Block.busy(d) ? 1 : 2)
-            return "Deshalb \(k == 1 ? "kommt am Rückentag ein Satz" : "kommen am Rückentag bis zu zwei Sätze") Rudern dazu, außer in leichten Trainings."
+            return "Unter \(n == 1 ? 75 : 60)\(Num.gap)% \(k == 1 ? "kommt am Rückentag ein Satz" : "kommen am Rückentag bis zu zwei Sätze") Rudern dazu, außer in leichten Trainings."
         }
     }
 

@@ -124,7 +124,7 @@ struct RootView: View {
             store.update { $0.care = c }
         }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
-        if let s = Demo.value("-open").flatMap(Way.Spot.init) { way.open = s }
+        if let o = Demo.value("-open"), let s = Way.Spot(rawValue: o.hasPrefix("posture") ? "posture" : o) { way.open = s }
     }
 
     private var tabs: some View {

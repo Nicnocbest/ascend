@@ -132,7 +132,7 @@ func testPosture() {
     check(Posture.time(59) == "0\u{00A0}Minuten" && Posture.time(1, up: true) == "1\u{00A0}Minute" && Posture.time(3600) == "1\u{00A0}Stunde" && Posture.time(6630) == "1\u{00A0}h 50\u{00A0}min" && Posture.time(7200) == "2\u{00A0}Stunden" && Posture.short(6630) == "1:50", "Zeiten")
     func effect(_ days: [(Double, Double)], _ change: (inout AppData) -> Void = { _ in }) -> String { Posture.effect(data(days, change), on: today) }
     check(effect([]).hasPrefix("Ab einer Stunde") && effect([(10, 10)]) == "Noch 40\u{00A0}Minuten messen, an mindestens zwei Tagen, dann richtet sich dein Rückentraining danach.", effect([(10, 10)]))
-    check(effect([(10, 80)]).hasPrefix("Miss noch an einem anderen Tag") && effect([(80, 5), (80, 5)]) == "Gerade genug, dein Trainingsplan bleibt so.", effect([(10, 80)]))
+    check(effect([(10, 80)]).hasPrefix("Miss noch an einem anderen Tag") && effect([(80, 5), (80, 5)]) == "Ab 75\u{00A0}% bleibt dein Trainingsplan, wie er ist.", effect([(10, 80)]))
     check(effect([(65, 35), (65, 35)]).contains("ein Satz Rudern") && effect(bad).contains("bis zu zwei Sätze") && effect(bad) { $0.states["bench"]?.hold = 2 }.contains("Schulter") && effect(bad) { Sick.start(&$0, from: today) }.contains("fit"), effect(bad))
 
     // MARK: Report

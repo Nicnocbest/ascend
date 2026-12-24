@@ -22,7 +22,8 @@ struct PostureFitView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.buttonStyle(.plain).accessibilityLabel("Schließen").padding(.top, 6)
-            BustView(stage: stage, look: look, limit: nil).padding(.horizontal, -24).frame(minHeight: 180, maxHeight: .infinity)
+            // Das Licht darf unter dem Kreuz und dem Text auslaufen
+            BustView(stage: stage, look: look, limit: nil).padding(.horizontal, -24).frame(minHeight: 180, maxHeight: 400).frame(maxHeight: .infinity).zIndex(-1)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text(text).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
