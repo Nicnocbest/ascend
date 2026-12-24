@@ -153,6 +153,8 @@ struct DayChecks: Codable, Equatable {
     var star: Bool? = nil
     /// Welche Pflege an diesem Tag gemacht wurde
     var care: [CareMoment]? = nil
+    /// Parfüm drauf
+    var perfume: Bool? = nil
 }
 
 struct Settings: Codable, Equatable {
@@ -171,6 +173,10 @@ struct Settings: Codable, Equatable {
     var bedtime: Bool? = nil
     /// So oft hintereinander das Aufwärmen übersprungen
     var warmSkips: Int? = nil
+    /// Morgens an Parfüm erinnern. nil heißt: an
+    var perfume: Bool? = nil
+    /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
+    var plates: [String: Int]? = nil
 }
 
 struct AppData: Codable, Equatable {
