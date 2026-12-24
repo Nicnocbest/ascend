@@ -12,7 +12,8 @@ struct ModCut: Equatable {
     /// Das eingestellte Ziel lag nicht nach dem letzten Schnitt, deshalb ist dieses hier gerechnet
     var guessed: Bool
 
-    /// Kopfhaar wächst im Mittel etwa 0,37 mm am Tag. Gemessen an 511 Erwachsenen, Loussouarn 2005, doi 10.1111/j.1365-4632.2005.02800.x
+    /// Kopfhaar wächst im Mittel etwa 0,37 mm am Tag, je nach Mensch deutlich mehr oder weniger.
+    /// Loussouarn 2005, doi 10.1111/j.1365-4632.2005.02800.x, ähnlich 2001, doi 10.1046/j.1365-2133.2001.04350.x, beide an Erwachsenen.
     static let pace = 0.037
     /// So viel muss nach einem kurzen Schnitt nachwachsen, damit die Seiten über das Ohr reichen
     static let need = 2.3
@@ -68,13 +69,16 @@ struct ModCut: Equatable {
         }
     }
 
-    /// Nach einem Zentimeter wird der Nacken unordentlich, nach 1,6 liegen die Seiten auf dem Ohr
+    /// Nach einem Zentimeter wird der Nacken unordentlich, nach 1,6 liegen die Seiten auf dem Ohr.
+    /// Was du nicht gemacht hast, fällt weg, sobald das Nächste dran ist. So bleibt nichts liegen, was sich erledigt hat.
     var stages: [Stage] {
-        let ear = last + Self.days(1.6), tidy = last + Self.days(1), book = max(last + 1, goal - 14)
-        var s = [Stage(kind: .neck, day: tidy, when: neck ?? tidy, done: neck != nil || done != nil), Stage(kind: .ear, day: ear, when: ear, done: today >= ear || done != nil)].filter { $0.day < goal }
-        s.append(Stage(kind: .book, day: book, when: booked ?? book, done: booked != nil || done != nil))
+        let tidy = last + Self.days(1), ear = last + Self.days(1.6), book = max(last + 1, goal - 14), over = done != nil
+        var s: [Stage] = []
+        if tidy < goal, neck != nil || today < max(book, tidy) { s.append(Stage(kind: .neck, day: tidy, when: neck ?? tidy, done: neck != nil)) }
+        if ear < goal { s.append(Stage(kind: .ear, day: ear, when: ear, done: today >= ear || over)) }
+        if booked != nil || today < goal { s.append(Stage(kind: .book, day: book, when: booked ?? book, done: booked != nil)) }
         s = s.enumerated().sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }.map(\.element)
-        return s + [Stage(kind: .cut, day: goal, when: done ?? goal, done: done != nil)]
+        return s + [Stage(kind: .cut, day: goal, when: done ?? goal, done: over)]
     }
 
     /// Die erste, die noch offen ist
@@ -90,9 +94,9 @@ struct ModCut: Equatable {
         switch phase {
         case .cut:
             guard let done else { return "" }
-            return "Geschnitten am \(done.dayMonth). Damit er in Form bleibt, etwa alle sechs bis acht Wochen nachschneiden lassen."
+            return "Geschnitten am \(done.dayMonth). Lass ihn etwa alle sechs bis acht Wochen nachschneiden, dann bleibt er in Form."
         case .ready:
-            return "Lang genug für den Mod Cut. Zeig beim Friseur die Karte, dann weiß er, was du willst."
+            return "Geh zum Friseur und zeig die Karte, dann ist gleich klar, was du willst."
         case .growing:
             let cm = grown(today)
             if cm < 0.1 { return "Frisch geschnitten. Ab jetzt wächst es, etwa einen Zentimeter im Monat." }

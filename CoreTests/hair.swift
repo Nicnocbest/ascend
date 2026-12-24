@@ -26,12 +26,17 @@ func testHair() {
     let later = plan(last, goal, Day(2027, 1, 25)) { $0.neckCut = Day(2027, 1, 7) }
     check(later.stages.map(\.done) == [true, true, false, false] && later.next?.kind == .book, "Nacken und Ohr erledigt")
     check(plan(last, goal, Day(2027, 1, 25)).next?.kind == .neck, "Was du noch nicht abgehakt hast, bleibt dran")
+    let late = plan(last, goal, Day(2027, 1, 28))
+    check(late.stages.map(\.kind) == [.ear, .book, .cut] && late.next?.kind == .book, "Ist der Termin dran, ist der Nacken vorbei")
+    check(plan(last, goal, goal + 1).stages.map(\.kind) == [.ear, .cut] && plan(last, goal, goal + 1).next?.kind == .cut, "Am Ziel zählt nur noch der Schnitt")
+    check(plan(last, goal, goal + 1) { $0.neckCut = last + 30; $0.cutBooked = goal - 9 }.stages.map(\.done) == [true, true, true, false], "Gemachtes bleibt stehen")
+    check(later.stages.first?.when == Day(2027, 1, 7) && later.stages.first?.day == Day(2027, 1, 6), "Beim Haken steht der Tag, an dem es wirklich war")
     check(plan(last, goal, xmas) { $0.neckCut = last - 1; $0.cutBooked = last - 20; $0.modDone = last - 40 } == now, "Haken von vor dem letzten Schnitt zählen nicht")
     for span in [1, 2, 10, 20, 30, 45, 63, 90, 150, 400] {
         for k in [0, span / 2, span, span + 30] {
             let p = plan(last, last + span, last + k), s = p.stages
             check(s.last?.kind == .cut && s.last?.day == p.goal && zip(s, s.dropFirst()).allSatisfy { $0.day <= $1.day }, "Reihenfolge bei \(span) Tagen")
-            check(s.allSatisfy { $0.day > last && $0.day <= p.goal } && Set(s.map(\.id)).count == s.count && s.count >= 2, "Alle zwischen Schnitt und Ziel bei \(span)")
+            check(s.allSatisfy { $0.day > last && $0.day <= p.goal } && Set(s.map(\.id)).count == s.count && s.count >= (k >= span ? 1 : 2), "Alle zwischen Schnitt und Ziel bei \(span)")
             check((1.2...3.6).contains(p.grow) && p.phase == (k >= span ? .ready : .growing), "Zeichnung und Stand bei \(span), \(k)")
         }
     }
@@ -75,7 +80,7 @@ func testHair() {
     check(all.allSatisfy { !$0.isEmpty && $0.count <= 125 && !$0.contains("!") && !$0.contains("–") && !$0.contains("—") && !$0.contains("  ") }, "Texte: \(all.max { $0.count < $1.count } ?? "")")
     check(all.filter { $0.contains("cm") }.allSatisfy { $0.contains("twa ") }, "Zentimeter sind geschätzt")
     check(now.words == "Etwa 0,6\u{00A0}cm nachgewachsen. Lass gerade nichts schneiden, auch nicht an den Seiten.", "Heute: \(now.words)")
-    check(plan(last, goal, last).words.hasPrefix("Frisch geschnitten") && plan(last, goal, goal).words.hasPrefix("Lang genug"), "Anfang und Ziel")
+    check(plan(last, goal, last).words.hasPrefix("Frisch geschnitten") && plan(last, goal, goal).words.contains("zeig die Karte"), "Anfang und Ziel")
 
     drawing()
 }

@@ -20,12 +20,10 @@ struct ModCutCard: View {
     var body: some View {
         let p = ModCut(store.data.settings, today: store.today), now = p.share(p.today)
         VStack(alignment: .leading, spacing: 0) {
-            GrowingHead(t: at, plan: p)
+            GrowingHead(t: at, plan: p, step: { step($0, p) }, reset: { at = now })
                 .contentShape(.rect)
                 .gesture(SidePan(changed: { q in if p.phase != .cut { pull(Double(q.x)) } }, ended: { hold = nil; glide(to: now, 0.8) }))
                 .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = max(1, $0) }
-                .accessibilityAdjustableAction { d in step(d == .increment ? 7 : -7, p) }
-                .accessibilityAction(named: "Zurück auf heute") { at = now }
                 .onScrollVisibilityChange(threshold: 0.4) { v in
                     guard v, !grown else { return }
                     grown = true
@@ -43,8 +41,12 @@ struct ModCutCard: View {
         .sensoryFeedback(.success, trigger: visits)
         .fullScreenCover(isPresented: $card) { BarberCard() }
         .confirmationDialog("Was gemacht wurde", isPresented: $asking, titleVisibility: .visible) {
-            if p.close { Button("Mod Cut geschnitten") { visit(.mod) } }
-            Button("Nur Nacken und Konturen") { visit(.tidy) }
+            if p.phase == .cut {
+                Button("Nachgeschnitten") { visit(.mod) }
+            } else {
+                if p.close { Button("Mod Cut geschnitten") { visit(.mod) } }
+                Button("Nur Nacken und Konturen") { visit(.tidy) }
+            }
             Button("Alles kürzer") { visit(.shorter) }
             Button("Abbrechen", role: .cancel) {}
         } message: {
@@ -135,7 +137,7 @@ struct ModCutCard: View {
     }
 }
 
-/// Haken, Ring oder Punkt vor einer Etappe
+/// Haken oder Ring vor einer Etappe
 private struct StageMark: View {
     var done: Bool
     var on: Bool
@@ -155,6 +157,10 @@ private struct StageMark: View {
 private struct GrowingHead: View, Animatable {
     var t: Double
     var plan: ModCut
+    /// Für VoiceOver: so viele Tage weiter oder zurück, und wieder auf heute
+    var step: (Int) -> Void
+    var reset: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var animatableData: Double {
         get { t }
@@ -167,7 +173,7 @@ private struct GrowingHead: View, Animatable {
     var body: some View {
         let day = day
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            head {
                 Section_(title: "Mod Cut")
                 count(day)
             }
@@ -179,10 +185,17 @@ private struct GrowingHead: View, Animatable {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Deine Haare \(day == plan.today ? "heute" : "am \(day.dayMonth)")")
             .accessibilityValue(plan.words(on: day))
+            .accessibilityAdjustableAction { d in step(d == .increment ? 7 : -7) }
+            .accessibilityAction(named: "Zurück auf heute", reset)
         }
     }
 
     // MARK: Zahl
+
+    /// Bei sehr großer Schrift steht die Zahl unter der Überschrift
+    private var head: AnyLayout {
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+    }
 
     @ViewBuilder private func count(_ day: Day) -> some View {
         let left = max(0, plan.goal - day)
@@ -225,6 +238,7 @@ private struct GrowingHead: View, Animatable {
             }
             .font(.footnote).monospacedDigit().foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     // MARK: Satz
@@ -265,7 +279,7 @@ private struct Above: Layout {
 // MARK: Zeichnung
 
 /// Der gezeichnete Kopf mit den Haaren. Was seit dem letzten Schnitt gewachsen ist, fängt das Licht.
-struct HairHead: View, Animatable {
+struct HairHead: View {
     /// 0 frisch geschnitten, 1 am Ziel
     var t: Double
     /// So viele Zentimeter wachsen dazwischen
@@ -281,11 +295,6 @@ struct HairHead: View, Animatable {
     private static let inks: [Color] = (0..<(HairView.grays + 1) * (HairView.warms + 1)).map { let c = HairView.color($0); return Color(red: c.r, green: c.g, blue: c.b) }
     /// Dunkles Haar zwischen den Strähnen
     private static let deep = Color(white: 0.07)
-
-    var animatableData: Double {
-        get { t }
-        set { t = newValue }
-    }
 
     var body: some View {
         Canvas { c, size in draw(c, size) }
