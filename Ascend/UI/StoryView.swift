@@ -50,7 +50,7 @@ struct StoryView: View {
         .sheet(isPresented: $importing) { ImportView(angle: angle) }
         .fullScreenCover(item: $camera, onDismiss: { settle(0.3) }) { FaceCaptureView(angles: $0.angles) }
         .alert("Foto löschen?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), presenting: doomed) { f in
-            Button("Löschen", role: .destructive) { withAnimation(.snappy) { store.remove(f) } }
+            Button("Löschen", role: .destructive) { withAnimation(.snappy) { drop(f) } }
             Button("Abbrechen", role: .cancel) {}
         } message: { f in
             Text(f.id == start?.id ? "Das ist dein Startfoto vom \(f.day.full). Links steht danach ein anderes." : "Das Foto vom \(f.day.full) ist dann weg.")
@@ -71,7 +71,7 @@ struct StoryView: View {
     @ViewBuilder private func full(_ start: FaceEntry, _ now: FaceEntry?, _ shots: [FaceEntry]) -> some View {
         // Zwei gleiche Bilder gibt es nur, wenn du im Streifen selbst beim Start angekommen bist
         let right = facing(shots, now), other = older(shots, now) ?? (right?.id == start.id ? nil : right)
-        CompareView(start: start, now: other, past: past, fresh: fresh, pair: pair, near: near, today: today, note: Story.soon(store.data, angle, today))
+        CompareView(start: start, now: other, past: past, fresh: fresh, pair: pair, near: other == nil ? nil : near, today: today, note: Story.soon(store.data, angle, today))
             .overlay(alignment: .top) { if other != nil { knobs } }
             .id(angle)
             .padding(.top, 16)
@@ -107,9 +107,11 @@ struct StoryView: View {
     /// Im Streifen steht gerade ein anderes als das neueste
     private func older(_ shots: [FaceEntry], _ now: FaceEntry?) -> FaceEntry? { picked == now?.id ? nil : shots.first { $0.id == picked } }
 
-    /// Ein neues Foto wechselt erst, wenn du es auch siehst. Bis dahin steht rechts noch das von davor.
+    /// Ein neues Foto wechselt erst, wenn du es auch siehst. Bis dahin steht rechts noch das von davor, oder nichts, wenn es noch keins gab.
     private func facing(_ shots: [FaceEntry], _ now: FaceEntry?) -> FaceEntry? {
-        older(shots, now) ?? shots.first { $0.guided && $0.id.uuidString == seen[angle.rawValue] } ?? now
+        if let f = older(shots, now) { return f }
+        guard let last = seen[angle.rawValue] else { return now }
+        return last.isEmpty ? nil : shots.first { $0.guided && $0.id.uuidString == last } ?? now
     }
 
     /// Zurück zum neuesten
@@ -118,16 +120,17 @@ struct StoryView: View {
     /// Bringt rechts das neueste Foto hin. War vorher ein anderes zu sehen, blendet es sichtbar über.
     private func settle(_ wait: Double) {
         turn?.cancel()
-        let shots = Story.shots(store.data, angle)
-        guard let now = Story.now(store.data, angle) else { return }
-        guard let old = facing(shots, now), old.id != now.id, !calm else { mark(now); return }
+        let shots = Story.shots(store.data, angle), start = Story.start(store.data, angle)
+        guard let now = Story.now(store.data, angle) else { mark(nil); return }
+        let old = facing(shots, now), alone = older(shots, now) == nil && (old == nil || old?.id == start?.id)
+        guard old?.id != now.id, !(alone && now.id == start?.id), !calm else { mark(now); return }
         turn = Task {
             // Erst laden, sonst blendet nur Grau ein
             _ = await PhotoVault.full(now.file)
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, visible, camera == nil else { return }
-            if old.id == Story.start(store.data, angle)?.id, older(shots, now) == nil {
-                // Das erste zum Vergleichen: Die Linie gibt es von rechts her frei
+            if alone {
+                // Das erste zum Vergleichen: Die Linie kommt von rechts und gibt es frei
                 withAnimation(.smooth(duration: 0.9)) { mark(now) }
                 return
             }
@@ -141,10 +144,12 @@ struct StoryView: View {
         }
     }
 
-    private func mark(_ now: FaceEntry) {
-        if picked != nil { picked = now.id }
-        guard seen[now.angle.rawValue] != now.id.uuidString else { return }
-        seen[now.angle.rawValue] = now.id.uuidString
+    /// Bis hierhin hast du es gesehen. Leer heißt: Es gab noch kein Foto aus der Kamera.
+    private func mark(_ now: FaceEntry?) {
+        if picked != nil { picked = now?.id }
+        let last = now?.id.uuidString ?? ""
+        guard seen[angle.rawValue] != last else { return }
+        seen[angle.rawValue] = last
         if !Demo.isOn { UserDefaults.standard.set(seen, forKey: "journey.seen") }
     }
 
@@ -197,7 +202,18 @@ struct StoryView: View {
         }
     }
 
-    private func choose(_ f: FaceEntry) { withAnimation(calm ? nil : .smooth(duration: 0.5)) { store.choose(f) } }
+    private func choose(_ f: FaceEntry) {
+        withAnimation(calm ? nil : .smooth(duration: 0.5)) {
+            near = nil
+            store.choose(f)
+        }
+    }
+
+    private func drop(_ f: FaceEntry) {
+        near = nil
+        store.remove(f)
+        picked = Story.now(store.data, angle)?.id
+    }
 
     @ViewBuilder private func save(_ start: FaceEntry, _ other: FaceEntry?) -> some View {
         if let other, other.id != start.id {

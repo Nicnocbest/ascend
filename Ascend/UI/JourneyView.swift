@@ -15,6 +15,7 @@ struct JourneyView: View {
     private var today: Day { store.today }
 
     var body: some View {
+        let edge = head + 16
         ScrollViewReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -35,7 +36,7 @@ struct JourneyView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
-            .onScrollGeometryChange(for: Bool.self) { g in Double(g.contentOffset.y + g.contentInsets.top) > head + 16 } action: { _, v in below = v }
+            .onScrollGeometryChange(for: Bool.self) { g in Double(g.contentOffset.y + g.contentInsets.top) > edge } action: { _, v in below = v }
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
