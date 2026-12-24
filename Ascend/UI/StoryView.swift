@@ -11,9 +11,8 @@ struct StoryView: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.dynamicTypeSize) private var type
 
-    /// Vorne liegen die Fotos übereinander, Profile sieht man nebeneinander besser. Gemerkt wird beides einzeln.
-    @AppStorage("journey.pair.front") private var pairFront = false
-    @AppStorage("journey.pair.side") private var pairSide = true
+    /// Nebeneinander? Vorne liegen die Fotos sonst übereinander, Profile sieht man nebeneinander besser. Gemerkt wird beides einzeln.
+    @State private var pairs: [String: Bool] = UserDefaults.standard.dictionary(forKey: "journey.pair") as? [String: Bool] ?? [:]
 
     /// Im Streifen gewähltes Foto. Gilt nur, solange du hinschaust, danach steht rechts wieder das neueste.
     @State private var picked: UUID?
@@ -36,7 +35,8 @@ struct StoryView: View {
     private struct Shoot: Identifiable { var id = UUID(); var angles: [Angle] }
 
     private var today: Day { store.today }
-    private var pair: Bool { Demo.value("-pair").map { $0 == "1" } ?? (angle == .front ? pairFront : pairSide) }
+    private var kind: String { angle == .front ? "front" : "side" }
+    private var pair: Bool { pairs[kind] ?? (angle != .front) }
 
     var body: some View {
         let shots = Story.shots(store.data, angle), now = Story.now(store.data, angle), start = Story.start(store.data, angle)
@@ -55,7 +55,12 @@ struct StoryView: View {
         } message: { f in
             Text(f.id == start?.id ? "Das ist dein Startfoto vom \(f.day.full). Links steht danach ein anderes." : "Das Foto vom \(f.day.full) ist dann weg.")
         }
-        .onAppear { visible = true; settle(0.5) }
+        .onAppear {
+            visible = true
+            if Demo.value("-pair") != nil { pairs = ["front": true] }
+            if Demo.value("-open") == "import" { importing = true }
+            settle(0.5)
+        }
         .onDisappear { visible = false; near = nil; latest() }
         .onChange(of: now?.id) { if camera == nil { settle(0.1) } }
         .onChange(of: angle) { past = nil; fresh = 1; near = nil; picked = nil; settle(0.5) }
@@ -64,7 +69,8 @@ struct StoryView: View {
     }
 
     @ViewBuilder private func full(_ start: FaceEntry, _ now: FaceEntry?, _ shots: [FaceEntry]) -> some View {
-        let right = facing(shots, now), other = right?.id != start.id || older(now) ? right : nil
+        // Zwei gleiche Bilder gibt es nur, wenn du im Streifen selbst beim Start angekommen bist
+        let right = facing(shots, now), other = older(shots, now) ?? (right?.id == start.id ? nil : right)
         CompareView(start: start, now: other, past: past, fresh: fresh, pair: pair, near: near, today: today, note: Story.soon(store.data, angle, today))
             .overlay(alignment: .top) { if other != nil { knobs } }
             .id(angle)
@@ -75,14 +81,16 @@ struct StoryView: View {
             Filmstrip(faces: shots, now: now?.id, start: start.id, picked: $picked, choose: choose, delete: { doomed = $0 })
                 .id(angle).padding(.horizontal, -24).padding(.top, 10)
         }
-        HStack(spacing: 16) {
-            menu(start, shots)
-            Spacer(minLength: 0)
-            if let other, other.id != start.id {
-                ShareLink(item: Versus(before: start, after: other), preview: SharePreview("Dein Vergleich", image: Versus(before: start, after: other))) {
-                    Label("Sichern", systemImage: "square.and.arrow.up").frame(minHeight: 44)
-                }
-                .accessibilityLabel("Vergleich sichern")
+        // Mit großer Schrift untereinander
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                menu(start)
+                Spacer(minLength: 0)
+                save(start, other)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                menu(start)
+                save(start, other)
             }
         }
         .font(.subheadline.weight(.semibold))
@@ -97,12 +105,11 @@ struct StoryView: View {
     // MARK: Was rechts steht
 
     /// Im Streifen steht gerade ein anderes als das neueste
-    private func older(_ now: FaceEntry?) -> Bool { picked != nil && picked != now?.id }
+    private func older(_ shots: [FaceEntry], _ now: FaceEntry?) -> FaceEntry? { picked == now?.id ? nil : shots.first { $0.id == picked } }
 
+    /// Ein neues Foto wechselt erst, wenn du es auch siehst. Bis dahin steht rechts noch das von davor.
     private func facing(_ shots: [FaceEntry], _ now: FaceEntry?) -> FaceEntry? {
-        if older(now), let f = shots.first(where: { $0.id == picked }) { return f }
-        // Ein neues Foto wechselt erst, wenn du es auch siehst
-        return shots.first { $0.guided && $0.id.uuidString == seen[angle.rawValue] } ?? now
+        older(shots, now) ?? shots.first { $0.guided && $0.id.uuidString == seen[angle.rawValue] } ?? now
     }
 
     /// Zurück zum neuesten
@@ -119,7 +126,7 @@ struct StoryView: View {
             _ = await PhotoVault.full(now.file)
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, visible, camera == nil else { return }
-            if old.id == Story.start(store.data, angle)?.id, !older(now) {
+            if old.id == Story.start(store.data, angle)?.id, older(shots, now) == nil {
                 // Das erste zum Vergleichen: Die Linie gibt es von rechts her frei
                 withAnimation(.smooth(duration: 0.9)) { mark(now) }
                 return
@@ -159,7 +166,7 @@ struct StoryView: View {
                 .transition(.opacity)
             }
             Spacer(minLength: 0)
-            Button { withAnimation(calm ? nil : .smooth(duration: 0.55)) { if angle == .front { pairFront.toggle() } else { pairSide.toggle() } } } label: {
+            Button(action: swap) {
                 Image(systemName: pair ? "square.lefthalf.filled" : "square.split.2x1").font(.system(size: 16, weight: .medium)).contentTransition(.symbolEffect(.replace))
                     .frame(width: 40, height: 40).glassEffect(.regular.interactive(), in: .circle)
                     .frame(width: 44, height: 44).contentShape(.circle)
@@ -170,6 +177,13 @@ struct StoryView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(10)
         .sensoryFeedback(.selection, trigger: pair)
+    }
+
+    /// Übereinander oder nebeneinander, und das merken
+    private func swap() {
+        let on = !pair
+        withAnimation(calm ? nil : .smooth(duration: 0.55)) { pairs[kind] = on }
+        if !Demo.isOn { UserDefaults.standard.set(pairs, forKey: "journey.pair") }
     }
 
     private var due: [Angle] { Story.due(store.data, angle, today) }
@@ -185,7 +199,15 @@ struct StoryView: View {
 
     private func choose(_ f: FaceEntry) { withAnimation(calm ? nil : .smooth(duration: 0.5)) { store.choose(f) } }
 
-    private func menu(_ start: FaceEntry, _ shots: [FaceEntry]) -> some View {
+    @ViewBuilder private func save(_ start: FaceEntry, _ other: FaceEntry?) -> some View {
+        if let other, other.id != start.id {
+            let both = Versus(before: start, after: other)
+            ShareLink(item: both, preview: SharePreview("Dein Vergleich", image: both)) { Label("Sichern", systemImage: "square.and.arrow.up").frame(minHeight: 44).contentShape(.rect) }
+                .accessibilityLabel("Vergleich sichern")
+        }
+    }
+
+    private func menu(_ start: FaceEntry) -> some View {
         let old = Story.old(store.data, angle)
         return Menu {
             ForEach(Story.choices(store.data, angle, picked: picked)) { c in
@@ -316,7 +338,7 @@ struct CompareView: View {
                     }
                     .transition(.opacity)
                 }
-                picture(start, s.before)
+                picture(start, s.before).id(start.id).transition(.opacity)
                 line(w, Double(s.size.height))
                 alone.opacity(mode == .alone ? 1 : 0)
                 if let now { dates(now) }
@@ -387,6 +409,7 @@ struct CompareView: View {
             Text(note).font(.subheadline).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(20)
         .background {
             LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.6), .init(color: .black.opacity(0.82), location: 0.94)], startPoint: .top, endPoint: .bottom)
@@ -505,7 +528,7 @@ struct Filmstrip: View {
     private let wide: CGFloat = 42, high: CGFloat = 56
 
     /// Ein Foto im Streifen. Tippen zeigt es rechts, lange tippen öffnet das Menü.
-    private func frame(_ f: FaceEntry, on: Bool) -> some View {
+    private func cell(_ f: FaceEntry, on: Bool) -> some View {
         Thumb(file: f.file)
             .frame(width: wide, height: high)
             .overlay(alignment: .bottom) { if f.id == start { mark } }
@@ -530,7 +553,7 @@ struct Filmstrip: View {
         GeometryReader { g in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 5) {
-                    ForEach(faces) { f in frame(f, on: f.id == on) }
+                    ForEach(faces) { f in cell(f, on: f.id == on) }
                 }
                 .scrollTargetLayout()
             }

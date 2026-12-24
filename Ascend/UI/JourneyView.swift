@@ -6,7 +6,6 @@ struct JourneyView: View {
     @Environment(AppStore.self) private var store
     @State private var angle = Demo.value("-angle").flatMap(Angle.init) ?? .front
     @State private var film = false
-    @State private var importing = false
     @State private var scan = false
     @State private var allLifts = false
     /// Höhe von Titel und Auswahl. Weiter gerollt heißt, der Vergleich ist oben angeschnitten.
@@ -44,11 +43,7 @@ struct JourneyView: View {
         .background(.black)
         .fullScreenCover(isPresented: $film) { FilmView(faces: Story.shots(store.data, angle)) }
         .fullScreenCover(isPresented: $scan) { BodyCaptureView() }
-        .sheet(isPresented: $importing) { ImportView(angle: angle) }
-        .onAppear {
-            if Demo.value("-open") == "film" { film = true }
-            if Demo.value("-open") == "import" { importing = true }
-        }
+        .onAppear { if Demo.value("-open") == "film" { film = true } }
     }
 
     // MARK: Körper

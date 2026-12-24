@@ -253,7 +253,7 @@ struct FaceCaptureView: View {
                     .accessibilityElement().accessibilityLabel(s.angle.label)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: 440)
+        .frame(maxWidth: .infinity, maxHeight: saved.count > 1 ? nil : 440)
     }
 
     /// Ein Satz statt der Zahlen, solange es noch nichts zu vergleichen gibt oder du nur die Seiten gemacht hast

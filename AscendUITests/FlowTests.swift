@@ -268,7 +268,7 @@ final class FlowTests: XCTestCase {
         shot("slider")
         tap("Nebeneinander zeigen")
         XCTAssert(app.buttons["Übereinander zeigen"].waitForExistence(timeout: 3), "Liegen nebeneinander")
-        let eyes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Augenringe,'")).firstMatch
+        let eyes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Augenringe' AND label CONTAINS 'Start'")).firstMatch
         XCTAssert(eyes.waitForExistence(timeout: 3), "Zeile für die Augenringe")
         eyes.tap()
         sleep(1)
