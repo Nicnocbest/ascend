@@ -18,6 +18,9 @@ enum Demo {
         return a[i + 1]
     }
 
+    /// Fester Tag für die Bilder, damit immer das Gleiche ansteht
+    static var today: Day? { value("-today").flatMap { Day(iso: $0) } }
+
     private struct Rng: RandomNumberGenerator {
         var s: UInt64
         mutating func next() -> UInt64 {

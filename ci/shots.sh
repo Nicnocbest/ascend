@@ -10,7 +10,7 @@ xcrun simctl status_bar "$DEV" override --time 7:02 --batteryState charged --bat
 xcrun simctl install "$DEV" "$APP"
 shot() { # Name, Wartezeit, Argumente
   local name="$1" wait="$2"; shift 2
-  xcrun simctl launch --terminate-running-process "$DEV" $ID -demo -AppleLanguages "(de)" -AppleLocale de_DE "$@" >/dev/null 2>&1 || echo "Start fehlgeschlagen: $name"
+  xcrun simctl launch --terminate-running-process "$DEV" $ID -demo -today 2026-12-23 -AppleLanguages "(de)" -AppleLocale de_DE "$@" >/dev/null 2>&1 || echo "Start fehlgeschlagen: $name"
   sleep "$wait"
   xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
 }
