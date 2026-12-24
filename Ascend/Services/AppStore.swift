@@ -75,6 +75,7 @@ final class AppStore {
             problem = "Deine Daten ließen sich nicht lesen. Die alte Datei liegt noch auf dem iPhone."
         }
         loaded = true
+        Progression.stock = Rack.half(data.settings.plates)
         let copy = try? FileManager.default.attributesOfItem(atPath: Self.url(Storage.older[0]).path)
         kept = (copy?[.modificationDate] as? Date).map { Day($0) }
         save()
@@ -131,6 +132,7 @@ final class AppStore {
             c.star = full ? true : nil
             next.checks[today.iso] = c
         }
+        if next.settings.plates != data.settings.plates { Progression.stock = Rack.half(next.settings.plates) }
         data = next
         dirty = true
         pending?.cancel()
@@ -176,9 +178,10 @@ final class AppStore {
         kept = nil
         data = new
         dirty = true
-        if save() { return true }
-        data = before
-        return false
+        let ok = save()
+        if !ok { data = before }
+        Progression.stock = Rack.half(data.settings.plates)
+        return ok
     }
 
     /// Fotos erst löschen, wenn sicher gespeichert ist, dass sie niemand mehr braucht
@@ -210,6 +213,16 @@ final class AppStore {
             c.creatine.toggle()
             d.checks[d.key(self.today)] = c
         }
+        Notifier.schedule(data)
+    }
+
+    func togglePerfume() {
+        update { d in
+            var c = d.checks[d.key(self.today)] ?? DayChecks()
+            c.perfume = c.perfume == true ? nil : true
+            d.checks[d.key(self.today)] = c
+        }
+        Notifier.schedule(data)
     }
 
     func toggleDad(_ day: Day) {
@@ -217,6 +230,16 @@ final class AppStore {
     }
 
     var creatineDone: Bool { data.checks[today.iso]?.creatine == true }
+    var perfumeDone: Bool { data.checks[today.iso]?.perfume == true }
+
+    /// So viele Scheiben einer Größe gibt es zuhause
+    func setPlates(_ kg: Double, _ count: Int) {
+        update { d in
+            var p = d.settings.plates ?? Rack.home
+            p[Rack.key(kg)] = max(0, min(20, count))
+            d.settings.plates = p
+        }
+    }
 
     // MARK: Pflege
 

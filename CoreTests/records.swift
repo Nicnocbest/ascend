@@ -86,12 +86,28 @@ func testRecords() {
     check(Rack.side(bench, 20) == 20 && Rack.side(curl, 12.5) == 6.25 && Rack.side(push, 0) == nil, "Je Seite")
     check(Rack.problem(bench, 18.75) == nil && Rack.problem(curl, 15) == nil, "Geht auf")
     check(Rack.problem(bench, 13) == "13\u{00A0}kg geht mit deinen Scheiben nicht auf. Am nächsten ist 12,5\u{00A0}kg.", "Geht nicht auf: \(Rack.problem(bench, 13) ?? "")")
-    check(Rack.problem(curl, 13.75)?.hasSuffix("Am nächsten ist 15\u{00A0}kg.") == true, "Plus Stange in Zweierschritten: \(Rack.problem(curl, 13.75) ?? "")")
-    check(Rack.problem(bench, 30) == "So viele Scheiben hast du nicht. Voll sind es 23,75\u{00A0}kg.", "Zu viel")
-    for k in 1...19 { let w = Double(k) * 1.25; check(Progression.plates(w)?.reduce(0, +) == w, "Scheiben für \(w)") }
+    check(Rack.problem(curl, 13.75)?.hasSuffix("Am nächsten ist 12,5\u{00A0}kg.") == true, "Plus Stange in Zweierschritten: \(Rack.problem(curl, 13.75) ?? "")")
+    check(Rack.problem(bench, 40) == "So viele Scheiben hast du nicht. Voll sind es 33,75\u{00A0}kg.", "Zu viel")
+    for k in 1...27 { let w = Double(k) * 1.25; check(Progression.plates(w)?.reduce(0, +) == w, "Scheiben für \(w)") }
     check(Rack.change(from: [10, 5], to: [10, 2.5]) == "5\u{00A0}kg runter, 2,5\u{00A0}kg drauf, je Seite", "Wechsel: \(Rack.change(from: [10, 5], to: [10, 2.5]))")
     check(Rack.change(from: [10, 5, 5], to: [5]) == "10 und 5\u{00A0}kg runter, je Seite" && Rack.change(from: [5], to: [5]) == "Die Scheiben bleiben drauf.", "Nur runter oder nichts")
-    let l = Rack.layout([5, 10, 5, 2.5, 1.25])
-    check(l.map(\.kg) == [10, 5, 5, 2.5, 1.25] && Set(l.map(\.id)).count == 5, "Größte innen")
-    check(l.last!.x + l.last!.width + Rack.gap + 7 <= Rack.width && zip(l, l.dropFirst()).allSatisfy { $0.x + $0.width < $1.x }, "Alle Scheiben passen ins Bild")
+    func fits(_ p: [Double], _ why: String) {
+        let l = Rack.layout(p)
+        check(l.map(\.kg) == p.sorted(by: >) && Set(l.map(\.id)).count == p.count, "Größte innen, \(why)")
+        check((l.last.map { $0.x + $0.width + Rack.gap + 7 } ?? 0) <= Rack.width && Rack.width <= 232 && zip(l, l.dropFirst()).allSatisfy { $0.x + $0.width < $1.x }, "Alle Scheiben passen ins Bild, \(why) \(Rack.width)")
+    }
+    fits([5, 10, 5, 2.5, 1.25], "ein Teil"); fits(Progression.stock, "alle")
+
+    // Eigener Bestand
+    let normal = Progression.stock
+    check(Rack.half(["10": 3, "5": 1, "1.25": 4]) == [10, 1.25, 1.25] && Rack.half([:]).isEmpty && Rack.half(nil) == normal, "Nur Paare zählen")
+    Progression.stock = Rack.half(["15": 2, "10": 4])
+    check(Progression.plates(20)! == [10, 10] && Progression.plates(25)! == [15, 10] && Progression.plates(5) == nil, "Sucht auch ohne die größte weiter")
+    check(Progression.heavier(bench, than: 10) == 15 && Progression.heavier(bench, than: 20) == 25 && Progression.heavier(bench, than: 35) == nil, "Nur Gewichte, die aufgehen")
+    check(Progression.lighter(bench, 25) == 20 && Rack.nearest(18) == 20, "Leichter und am nächsten")
+    Progression.stock = Rack.half(["20": 8, "15": 8, "10": 8, "5": 8, "2.5": 8, "1.25": 8])
+    fits(Progression.stock, "sehr viele")
+    Progression.stock = []
+    check(Rack.full == 0 && Progression.plates(5) == nil && Rack.nearest(5) == 0 && Progression.heavier(bench, than: 5) == 6.25, "Ohne Scheiben stürzt nichts ab")
+    Progression.stock = normal
 }

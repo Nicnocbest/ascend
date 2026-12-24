@@ -93,6 +93,8 @@ struct SettingsView: View {
         Section {
             NavigationLink { WeekPage() } label: { SettingsRow(title: "Deine Woche", value: trainings(perWeek)) }
                 .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
+            NavigationLink { PlatesPage() } label: { SettingsRow(title: "Deine Scheiben", value: "bis \(Num.with(Rack.full, "kg")) pro Seite") }
+                .accessibilityLabel("Deine Scheiben").accessibilityValue("Bis \(Num.with(Rack.full, "kg")) pro Seite")
             NavigationLink { FitbitView() } label: { SettingsRow(title: linked ? "Fitbit" : "Fitbit verbinden", value: fitbit) }
                 .accessibilityLabel(linked ? "Fitbit" : "Fitbit verbinden").accessibilityValue(fitbit)
             Button { care = true } label: { SettingsRow(title: "Pflege", value: store.data.care == nil ? "einrichten" : "ändern") }
