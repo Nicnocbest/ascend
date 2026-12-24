@@ -337,6 +337,20 @@ private func sickPlan() {
     for i in 34..<37 { full(begin + i, &a) }
     check(Ascent.shape(a, today: begin + 37).share == 1, "Danach geht es ohne Lücke weiter: \(Ascent.shape(a, today: begin + 37).share)")
 
+    // Monatsrückblick: Der Stern-Zähler zählt kranke Tage nicht, und die Reihe reißt nicht
+    var r = steady(0, week: Array(repeating: .rest, count: 7))
+    for i in 0..<12 where !(5..<8).contains(i) {
+        full(begin + i, &r)
+        r.checks[(begin + i).iso]!.star = true
+    }
+    let june = Month(begin), torn = Recap.of(r, june, today: begin + 11)
+    r.ill = [Ill(from: begin + 5, until: begin + 8)]
+    let whole = Recap.of(r, june, today: begin + 11)
+    check(torn.days == 12 && torn.streak == 5 && torn.starLine == "An 9 von 12 Tagen war alles drin.", "Ohne Meldung: \(torn.starLine)")
+    check(whole.days == 9 && whole.streak == 9 && whole.starLine == "An allen 9 Tagen war alles drin.", "Krank gemeldet: \(whole.starLine) Reihe \(whole.streak)")
+    r.ill = [Ill(from: begin + 12)]
+    check(Recap.of(r, june, today: begin + 13).days == 12, "Noch krank: Die offenen Tage zählen nicht")
+
     // Report und Essen
     var w = steady(0, week: d.week)
     w.startDay = begin - 30

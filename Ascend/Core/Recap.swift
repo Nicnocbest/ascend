@@ -110,11 +110,13 @@ struct Recap: Equatable {
         r.creatine = days.filter { data.checks[$0.iso]?.creatine == true }.count
 
         r.stars = stars(data, month, today: today)
-        // Heute ist noch offen und damit nicht verpasst
-        r.days = days.count - (to == today && r.stars.last != today ? 1 : 0)
+        // Heute ist noch offen und damit nicht verpasst. An kranken Tagen fehlt auch nichts.
+        let ill = { (d: Day) in Sick.on(data, d, today: today) }
+        r.days = days.filter { r.stars.contains($0) || $0 != today && !ill($0) }.count
         var run = 0, last: Day?
         for d in r.stars {
-            run = last == d - 1 ? run + 1 : 1
+            // Eine Reihe reißt nicht, nur weil du dazwischen krank warst
+            run = last.map { l in (l.index + 1..<d.index).allSatisfy { ill(Day(index: $0)) } } == true ? run + 1 : 1
             last = d
             r.streak = max(r.streak, run)
         }

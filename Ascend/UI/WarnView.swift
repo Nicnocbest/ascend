@@ -22,12 +22,10 @@ struct WarnRow: View {
             Button { Way.shared.open = .warn } label: {
                 HStack(spacing: 10) {
                     words {
-                        Text("Werde ich krank?").font(.subheadline.weight(.semibold))
-                        if !type.isAccessibilitySize { Spacer(minLength: 6) }
-                        Text(answer(r)).font(.subheadline).foregroundStyle(loud ? .white : Ink.soft)
+                        Text("Werde ich krank?").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(answer(r)).font(.subheadline).foregroundStyle(loud ? .white : Ink.soft).layoutPriority(1)
                     }
-                    .lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8)
-                    if type.isAccessibilitySize { Spacer(minLength: 0) }
+                    .lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
                     Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
                 }
                 .frame(minHeight: 48)
@@ -40,7 +38,7 @@ struct WarnRow: View {
 
     /// Bei sehr großer Schrift steht die Antwort unter der Frage
     private var words: AnyLayout {
-        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 0))
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
     }
 
     private func answer(_ r: HealthBaseline.Reading) -> String {
