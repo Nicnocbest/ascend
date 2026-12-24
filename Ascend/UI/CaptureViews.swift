@@ -44,7 +44,7 @@ struct FaceCaptureView: View {
         // Schon wieder zu, bevor es losging
         guard !cam.over else { return }
         if Demo.value("-stage") == "saved" {
-            saved = Array(store.data.faces(.front).suffix(1))
+            saved = angles.compactMap { Story.now(store.data, $0) }
             finished = true
             return
         }
@@ -81,7 +81,7 @@ struct FaceCaptureView: View {
             }
             .clipped()
             .ignoresSafeArea()
-            if Demo.isOn, let i = Demo.portrait("demo-40") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
+            if Demo.isOn, let i = Demo.portrait(angle == .front ? "demo-40" : "demo-\(angle.rawValue)-20") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
             guide(good)
             VStack(spacing: 0) {
                 HStack {
@@ -224,12 +224,10 @@ struct FaceCaptureView: View {
         let list = first.map { f in FaceTrend.Kind.allCases.compactMap { FaceTrend.change($0, from: f, faces: front) } } ?? []
         return VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
-            if let s = saved.first(where: { $0.angle == .front }) ?? saved.last {
-                Photo(file: s.file).aspectRatio(512 / 680, contentMode: .fit).clipShape(.rect(cornerRadius: 28)).frame(maxWidth: .infinity, maxHeight: 440)
-            }
-            Text("Gespeichert").font(.title.weight(.bold)).padding(.top, 24)
-            if front.filter(\.guided).count < 3 || list.isEmpty {
-                Text("Nach ein paar Tagen siehst du hier, was sich verändert.").foregroundStyle(Ink.soft).padding(.top, 4)
+            pictures
+            Text("Gespeichert").font(.title.weight(.bold)).padding(.top, 24).accessibilityAddTraits(.isHeader)
+            if let news {
+                Text(news).foregroundStyle(Ink.soft).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
             } else {
                 HStack(spacing: 34) {
                     ForEach(list, id: \.kind) { c in Figures(value: c.text, label: c.kind.title, size: 38, color: c.sure && c.value > 0 ? Ink.gain : .white) }
@@ -245,6 +243,30 @@ struct FaceCaptureView: View {
             .minimumScaleFactor(0.8)
         }
         .padding(24)
+    }
+
+    /// Ein Foto groß, mehrere nebeneinander
+    private var pictures: some View {
+        HStack(spacing: 8) {
+            ForEach(saved) { s in
+                Photo(file: s.file).aspectRatio(Stage.whole, contentMode: .fit).clipShape(.rect(cornerRadius: saved.count > 1 ? 18 : 28))
+                    .accessibilityElement().accessibilityLabel(s.angle.label)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: saved.count > 1 ? nil : 440)
+    }
+
+    /// Ein Satz statt der Zahlen, solange es noch nichts zu vergleichen gibt oder du nur die Seiten gemacht hast
+    private var news: String? {
+        let start = saved.filter { $0.angle != .front && Story.start(store.data, $0.angle)?.id == $0.id }
+        if let one = start.first {
+            let what = start.count > 1 ? "Das ist dein Start für beide Seiten." : one.angle == .left ? "Das ist dein Start für links." : "Das ist dein Start für rechts."
+            return what + " In Journey steht daneben immer das neueste."
+        }
+        guard saved.contains(where: { $0.angle == .front }) else { return "In Journey siehst du beide neben deinem Start." }
+        let front = store.data.faces(.front).filter(\.guided)
+        let none = front.first.map { f in FaceTrend.Kind.allCases.allSatisfy { FaceTrend.change($0, from: f, faces: front) == nil } } ?? true
+        return front.count < 3 || none ? "Nach ein paar Tagen siehst du hier, was sich verändert." : nil
     }
 
     /// Nach einem Foto von vorne geht es mit der Pflege weiter, wenn die Ansicht darunter das möchte

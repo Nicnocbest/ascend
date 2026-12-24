@@ -98,6 +98,13 @@ enum Demo {
             }
             if Ascent.full(d, day) { d.checks[day.iso]?.star = true }
         }
+        // -sides 1: ab dem 24.12.2026 beide Seiten, danach jeden Sonntag. Heute nur mit -done.
+        if value("-sides") != nil, today >= Story.sides {
+            let last = value("-done") != nil ? today : today - 1
+            for (i, day) in stride(from: Story.sides.index, through: last.index, by: 1).map(Day.init(index:)).filter({ $0 == Story.sides || $0.weekday == 6 }).enumerated() {
+                for a in [Angle.left, .right] { d.faces.append(FaceEntry(day: day, angle: a, guided: true, file: "demo-\(a.rawValue)-\(4 * i)")) }
+            }
+        }
         // So viele Nächte sind bekannt, zum Beispiel am ersten Morgen nur eine
         if let n = value("-nights").flatMap(Int.init) { d.health = d.health.filter { (Day(iso: $0.key) ?? today) > today - n } }
         if value("-night") == "none" { d.health[today.iso] = nil }
@@ -133,8 +140,9 @@ enum Demo {
         return (right + left).flatMap { [$0.0, $0.1] }
     }
 
-    /// Gezeichnetes Gesicht statt eines echten Fotos
+    /// Gezeichnetes Gesicht statt eines echten Fotos: "demo-12" von vorne, "demo-left-12" von der Seite
     static func portrait(_ file: String) -> UIImage? {
+        for a in [Angle.left, .right] where file.hasPrefix("demo-\(a.rawValue)-") { return profile(Int(file.split(separator: "-").last ?? "") ?? 0, a) }
         guard file.hasPrefix("demo-"), let n = Int(file.dropFirst(5)) else { return nil }
         let t = Double(n) / 62, size = CGSize(width: 1024, height: 1360)
         let f = UIGraphicsImageRendererFormat()
@@ -157,6 +165,58 @@ enum Demo {
             }
             c.setFillColor(gray(0.62)); c.fillEllipse(in: CGRect(x: 468, y: 690, width: 88, height: 60))
             c.setFillColor(gray(0.46)); c.fillEllipse(in: CGRect(x: 420, y: 840, width: 184, height: 46))
+        }
+    }
+
+    /// Derselbe Kopf wie auf der leeren Karte, nur ausgemalt. Nase und Ohr liegen da, wo die Auswertung sie hinlegt, und die Haare wachsen.
+    private static func profile(_ n: Int, _ a: Angle) -> UIImage {
+        let t = min(1, Double(n) / 48), size = CGSize(width: 1024, height: 1360), f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).image { r in
+            let c = r.cgContext
+            func gray(_ w: Double) -> CGColor { UIColor(white: w, alpha: 1).cgColor }
+            func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 686 + 40 * x, y: 606 + 40 * y) }
+            func at(_ p: Pt) -> CGPoint { at(p.x, p.y) }
+            func bow(_ a: CGPoint, _ b: CGPoint, _ end: CGPoint) { c.addCurve(to: end, control1: a, control2: b) }
+            func trace(_ l: Head.Line, from: Int = 0, bows: Int = 99, start: Bool = true) {
+                if start { c.move(to: at(from == 0 ? l.start : l.bows[from - 1].end)) }
+                for b in l.bows.dropFirst(from).prefix(bows) { bow(at(b.a), at(b.b), at(b.end)) }
+            }
+            func fill(_ w: Double, _ draw: () -> Void) { c.setFillColor(gray(w)); c.beginPath(); draw(); c.closePath(); c.fillPath() }
+            c.setFillColor(gray(0.24)); c.fill(CGRect(origin: .zero, size: size))
+            // Rechts ist dasselbe gespiegelt
+            if a == .right { c.translateBy(x: size.width, y: 0); c.scaleBy(x: -1, y: 1) }
+            let throat = Head.piece(.throat), crown = Head.piece(.crown), thick = 0.5 + 1.9 * t, low = 1.5 + 4.5 * t
+            func hair() {
+                c.move(to: at(-9.7, -7.2))
+                bow(at(-9.6 - 0.8 * thick, -10.5 - 0.6 * thick), at(-6.5, -13.2 - thick), at(-1, -13 - thick))
+                bow(at(5.5, -13 - thick), at(9.6 + thick, -9), at(9.5 + thick, -3.6))
+            }
+            fill(0.09) {
+                hair()
+                bow(at(9.6 + thick, 0), at(8.6 + 0.6 * thick, 2.6), at(7 + 0.4 * thick, 4 + low))
+                c.addLine(to: at(3, 4 + 0.7 * low)); c.addLine(to: at(-4, -6))
+            }
+            fill(0.62) { trace(throat); trace(crown, start: false); c.addLine(to: at(13.2, 30)); c.addLine(to: at(-2.9, 30)) }
+            fill(0.72) { trace(throat, from: 3); trace(crown, bows: 8, start: false); bow(at(5.5, -13), at(7, -3), at(3.4, 1.5)); bow(at(1.4, 6.5), at(-3, 10.2), at(-8.3, 11)) }
+            fill(0.13) {
+                c.move(to: at(-6.5, 30)); bow(at(-6, 20), at(-4, 17.8), at(-1, 17.5)); bow(at(3, 17.5), at(5, 14.5), at(8, 13.8)); bow(at(14, 15.5), at(18, 18), at(22, 22))
+                c.addLine(to: at(22, 40)); c.addLine(to: at(-6.5, 40))
+            }
+            fill(0.09) {
+                hair()
+                bow(at(9.6 + thick, 0), at(8.6 + 0.6 * thick, 2.6), at(7 + 0.4 * thick, 4 + 0.6 * low)); bow(at(5, 3.5 + 0.5 * low), at(3.8, 2 + 0.5 * low), at(3.2, 0))
+                bow(at(2.8, -3.6), at(0.6, -4), at(-0.6, -3)); bow(at(-1.2, -2), at(-1.2, -0.5 + 0.3 * low), at(-1.6, 0.2 + 0.45 * low))
+                bow(at(-2.6, -1.5), at(-3.4, -4.5), at(-6.6, -6)); bow(at(-8, -6.8), at(-9, -7), at(-9.7, -7.2))
+            }
+            fill(0.66) { trace(Head.piece(.ear)) }
+            c.setLineCap(.round)
+            let pens: [(Head.Piece, Double, Double)] = [(.brow, 0.12, 18), (.lid, 0.12, 9), (.mouth, 0.46, 9), (.shell, 0.5, 7), (.wing, 0.56, 8)]
+            for (p, w, wide) in pens {
+                c.setStrokeColor(gray(w)); c.setLineWidth(wide); c.beginPath(); trace(Head.piece(p)); c.strokePath()
+            }
+            let eye = at(-8.75, -0.95)
+            c.setFillColor(gray(0.12)); c.fillEllipse(in: CGRect(x: eye.x - 13, y: eye.y - 13, width: 26, height: 26))
         }
     }
 }

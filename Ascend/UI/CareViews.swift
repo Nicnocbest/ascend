@@ -437,10 +437,9 @@ struct CareView: View {
         CareRouter.shared.keep(stage == .finish ? nil : p)
     }
 
-    /// Sonntags auch beide Seiten, wie auf der Startseite
+    /// Alles, was heute noch fehlt, wie auf der Startseite
     private func shoot() {
-        let want: [Angle] = store.today.weekday == 6 ? Angle.allCases : [.front]
-        let open = want.filter { !store.data.hasFace(on: store.today, $0) }
+        let open = Story.missing(store.data, store.today)
         shots = Shots(angles: open.isEmpty ? [.front] : open)
     }
 
