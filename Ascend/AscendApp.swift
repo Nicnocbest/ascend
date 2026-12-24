@@ -4,6 +4,7 @@ import SwiftUI
 final class Launch: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Notifier.listen()
+        Background.shared.start()
         return true
     }
 }
@@ -68,6 +69,7 @@ struct RootView: View {
             switch p {
             case .active:
                 store.refreshDay()
+                Background.shared.start()
                 lock.back()
                 Task {
                     await lock.unlock(enabled: guarded)

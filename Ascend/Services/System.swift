@@ -164,7 +164,7 @@ enum Notifier {
         guard !Demo.isOn, app.loaded, await allowed() else { return }
         schedule(app.data)
         planExpiry()
-        await app.tell(open: true)
+        await app.tell()
     }
 
     // MARK: Eintragen
@@ -301,14 +301,17 @@ extension AppStore {
         save()
         Notifier.schedule(data)
         // Mit dem Antippen ist die Mitteilung weg. Ist noch etwas offen, bleibt der Rest leise liegen.
-        await tell(open: UIApplication.shared.applicationState == .active, tapped: card)
+        await tell(tapped: card)
     }
 
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
-    func tell(open: Bool, tapped: News.Card? = nil) async {
+    func tell(tapped: News.Card? = nil) async {
         let cards = await Notifier.cards() + [tapped].compactMap { $0 }
-        // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt
-        let now = Date(), day = Day(now), u = News.update(data, now: now, open: open, cards: cards)
+        guard loaded else { return }
+        // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
+        // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
+        let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background
+        let u = News.update(data, now: now, open: open, cards: cards)
         if u.warned || u.told && data.told != day {
             update { d in
                 if u.told { d.told = day }

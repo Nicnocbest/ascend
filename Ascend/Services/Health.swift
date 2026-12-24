@@ -17,9 +17,20 @@ final class HealthService {
     static let shared = HealthService()
     /// So weit geht es beim vollen Abgleich zurück
     private static let far = 180
+    /// Wann zuletzt ganz zurück geschaut wurde. Neuer Name seit 1.4, damit auch die alten Nächte einmal ihre Schlafphasen bekommen.
+    private static let full = "healthFull14"
 
     private(set) var status: Status = UserDefaults.standard.bool(forKey: "healthConnected") ? .connected : .unknown
     private(set) var lastSync: Date?
+    /// Wann zuletzt neue Werte ankamen, nicht nur nachgesehen wurde
+    private(set) var arrived: Date? = {
+        // Nur für Screenshots: vor so vielen Stunden
+        if Demo.isOn { return Demo.value("-news").flatMap(Double.init).map { Demo.now.addingTimeInterval(-$0 * 3600) } }
+        let t = UserDefaults.standard.double(forKey: "healthNews")
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }()
+    /// iOS weckt Ascend, sobald etwas Neues da ist. Fehlt der Installation das Recht dazu, bleibt es beim Nachsehen beim Öffnen.
+    var delivers = false
 
     @ObservationIgnored private let reader = HealthReader()
     @ObservationIgnored private var running: Task<Void, Never>?
@@ -41,23 +52,38 @@ final class HealthService {
         if status == .working { status = before == .connected ? .connected : .empty }
         if status == .connected { await sync(app, days: days) }
         others(app, days: days)
+        Background.shared.start()
     }
 
-    /// Holt beim Öffnen die letzten Tage, ohne nochmal zu fragen
-    func refresh(_ app: AppStore) async {
+    /// Holt beim Öffnen die letzten Tage, ohne nochmal zu fragen. heard: Apple Health hat gemeldet, dass es etwas Neues gibt.
+    func refresh(_ app: AppStore, heard: Bool = false) async {
         let d = UserDefaults.standard
         guard status != .working, d.bool(forKey: "healthAsked") else { return }
         if let running { await running.value }
-        // Fehlt die Nacht noch, kommst du vielleicht gerade aus Google Health zurück. Sonst reicht einmal pro Minute.
-        if let l = lastSync, Date().timeIntervalSince(l) < (waiting(app) ? 5 : 60) { return }
+        if let l = lastSync {
+            let ago = Date().timeIntervalSince(l)
+            if heard {
+                if ago < 5 { try? await Task.sleep(for: .seconds(5 - ago)) }
+            } else if ago < (waiting(app) ? 5 : 60) {
+                // Fehlt die Nacht noch, kommst du vielleicht gerade aus Google Health zurück. Sonst reicht einmal pro Minute.
+                return
+            }
+        }
         await sync(app, days: 14)
         others(app, days: 14)
         look(app)
         // Google Health liefert alte Nächte erst nach und nach. Ganz zurück geht es alle sechs Stunden, am Anfang öfter.
         let few = app.data.health.values.filter { $0.restingHR != nil }.count < HealthBaseline.needed
-        if status == .connected, Date().timeIntervalSince1970 - d.double(forKey: "healthFull") > (few ? 600 : 6 * 3600) {
+        if status == .connected, Date().timeIntervalSince1970 - d.double(forKey: Self.full) > (few ? 600 : 6 * 3600) {
             await sync(app, days: Self.far)
         }
+    }
+
+    /// Im Hintergrund nur das Nötigste: die letzten Nächte und ein gerade beendetes Training. Schritte und alles von früher holt das nächste Öffnen.
+    /// false: Apple Health hat nicht geantwortet, meistens weil das iPhone gesperrt ist.
+    func wake(_ app: AppStore, nights: Bool, training: Bool) async -> Bool {
+        if training, let w = await reader.strength(now: Date()) { app.strengthFound(ended: w.end, minutes: w.minutes) }
+        return nights ? await sync(app, days: 3, quick: true) : true
     }
 
     private func waiting(_ app: AppStore) -> Bool { app.data.health[Day.today.iso]?.sleep == nil }
@@ -76,34 +102,49 @@ final class HealthService {
     }
 
     /// Immer nur ein Abgleich gleichzeitig. Er läuft weiter, auch wenn du die Seite verlässt.
-    private func sync(_ app: AppStore, days: Int) async {
+    /// quick: im Hintergrund, da bleibt der Stand der Verbindung, wie er ist. false: keine Antwort
+    @discardableResult
+    private func sync(_ app: AppStore, days: Int, quick: Bool = false) async -> Bool {
         while let r = running { await r.value }
+        var ok = false
         let t = Task {
-            await self.nights(app, days: days)
+            ok = await self.nights(app, days: days, quick: quick)
+            // Erst eintragen, dann melden: Kommt die Erinnerung noch, steht die Nacht schon drin
+            await app.tell()
             self.running = nil
         }
         running = t
         await t.value
+        return ok
     }
 
-    private func nights(_ app: AppStore, days: Int) async {
+    private func nights(_ app: AppStore, days: Int, quick: Bool) async -> Bool {
         let now = Date(), reader = reader, known = app.data.health[Day(now).iso]?.sleep
         let got = await Task.detached(priority: .userInitiated) { await reader.nights(days: days, known: known, now: now) }.value
         // Gesperrt oder keine Antwort: Alles bleibt, wie es war
-        guard let got else { return }
-        put(app, got.days)
-        lastSync = Date()
+        guard let got, app.loaded else { return false }
         let d = UserDefaults.standard
-        if got.sure, days >= Self.far { d.set(now.timeIntervalSince1970, forKey: "healthFull") }
+        if put(app, got.days) {
+            let at = Date()
+            arrived = at
+            d.set(at.timeIntervalSince1970, forKey: "healthNews")
+            // Im Hintergrund kann iOS die App sofort wieder beenden
+            app.save()
+            Notifier.schedule(app.data)
+        }
+        if quick { return true }
+        lastSync = Date()
+        if got.sure, days >= Self.far { d.set(now.timeIntervalSince1970, forKey: Self.full) }
         if got.any {
             status = .connected
             d.set(true, forKey: "healthConnected")
         } else if got.sure {
             // In den letzten Tagen nichts dabei. Erst ganz zurück schauen, bevor es heißt, da ist nichts.
-            if days < Self.far { return await nights(app, days: Self.far) }
+            if days < Self.far { return await nights(app, days: Self.far, quick: false) }
             status = .empty
             d.set(false, forKey: "healthConnected")
         }
+        return true
     }
 
     /// Training und Schritte laufen nebenher. Schritte bleiben auf manchen iPhones hängen und dürfen die Nacht nicht aufhalten.
@@ -112,19 +153,21 @@ final class HealthService {
         Task { if let w = await reader.strength(now: now) { app.strengthFound(ended: w.end, minutes: w.minutes) } }
         guard counting == nil else { return }
         counting = Task {
-            self.put(app, await reader.steps(days: days, now: now))
+            _ = self.put(app, await reader.steps(days: days, now: now))
             self.counting = nil
         }
     }
 
-    /// Nur, was sich geändert hat, sonst würde die App bei jedem Öffnen alles neu speichern
-    private func put(_ app: AppStore, _ days: [Day: HealthDay]) {
-        app.mergeHealth(days.filter { day, new in
+    /// Nur, was sich geändert hat, sonst würde die App bei jedem Öffnen alles neu speichern. false: Es war nichts Neues dabei.
+    private func put(_ app: AppStore, _ days: [Day: HealthDay]) -> Bool {
+        let new = days.filter { day, new in
             let old = app.data.health[day.iso] ?? HealthDay()
             var h = old
             h.merge(new)
             return h != old
-        })
+        }
+        app.mergeHealth(new)
+        return !new.isEmpty
     }
 }
 
@@ -173,7 +216,7 @@ private struct HealthReader: @unchecked Sendable {
     }
 
     func nights(days: Int, known: Double?, now: Date) async -> Nights? {
-        let today = Day(now), first = today - days, wait = days > 30 ? 40.0 : 12
+        let today = Day(now), first = today - days, wait = days > 30 ? 40.0 : days > 3 ? 12 : 8
         // Einen Tag früher anfangen, sonst fehlt der ersten Nacht der Abend und sie sähe zu kurz aus
         let start = Calendar.current.startOfDay(for: (first - 1).date)
         async let s = sleep(since: start, wait)
