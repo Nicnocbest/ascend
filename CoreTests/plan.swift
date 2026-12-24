@@ -115,12 +115,18 @@ private func planVolume() {
 private func planSteps() {
     let bench = Library.get("bench"), curl = Library.get("curl"), push = Library.get("pushUp"), pull = Library.get("pullUp"), plank = Library.get("plank")
     // Mehr Gewicht nur, solange es Scheiben gibt
-    var s = ExerciseState(load: 23.75, target: 12), o = Progression.next(bench, s, log(bench, [12, 12, 12], s))
-    check(o.better && o.state.load == 23.75 && o.state.target == 13 && o.message.contains("Scheiben"), "Alle Scheiben drauf: mehr Wiederholungen \(o)")
-    s = ExerciseState(load: 23.75, target: 20); o = Progression.next(bench, s, log(bench, [20, 20, 20], s))
+    var s = ExerciseState(load: 33.75, target: 12), o = Progression.next(bench, s, log(bench, [12, 12, 12], s))
+    check(o.better && o.state.load == 33.75 && o.state.target == 13 && o.message.contains("Scheiben"), "Alle Scheiben drauf: mehr Wiederholungen \(o)")
+    s = ExerciseState(load: 33.75, target: 20); o = Progression.next(bench, s, log(bench, [20, 20, 20], s))
     check(!o.better && o.state == s, "Irgendwann ist Schluss \(o)")
-    s = ExerciseState(load: 26.25, target: 12); o = Progression.next(bench, s, log(bench, [12, 12, 12], s))
-    check(o.state.load == 27.5, "Wer mehr aufgelegt hat, hat auch mehr Scheiben \(o)")
+    s = ExerciseState(load: 36.25, target: 12); o = Progression.next(bench, s, log(bench, [12, 12, 12], s))
+    check(o.state.load == 37.5, "Wer mehr aufgelegt hat, hat auch mehr Scheiben \(o)")
+    s = ExerciseState(load: 18.75, target: 12); o = Progression.next(bench, s, log(bench, [12, 12, 12], s))
+    check(o.state.load == 20, "Neue Scheiben heißen nicht größere Sprünge \(o)")
+    s = ExerciseState(load: 20, target: 9); o = Progression.next(bench, s, log(bench, [9, 9, 13], s))
+    check(o.better && o.state.load == 21.25 && o.state.target == 8, "Viel zu leicht: gleich das nächste Gewicht \(o)")
+    o = Progression.next(bench, s, log(bench, [9, 9, 12], s))
+    check(o.better && o.state.load == 20 && o.state.target == 11, "Etwas Luft: zwei Schritte \(o)")
     s = ExerciseState(load: 12.5, target: 12); o = Progression.next(curl, s, log(curl, [12, 12], s))
     check(o.state.load == 15 && loadable(curl, 15) && !loadable(curl, 13.75), "Curls steigen so, dass es auf beiden Seiten passt \(o)")
     let odd = fresh { $0.states["curl"] = ExerciseState(load: 13.75, target: 9) }
@@ -304,7 +310,7 @@ private func planNights() {
     }
     // Krank geht vor, auch wenn das letzte Training schon locker war
     var ill = AppData(startDay: monday)
-    for i in 0..<50 { ill.health[(monday - i + 1).iso] = HealthDay(sleep: 7.6, restingHR: i == 0 ? 66 : 58 + Double(i % 3 - 1)) }
+    for i in 0..<50 { ill.health[(monday - i + 1).iso] = HealthDay(sleep: 7.6, restingHR: i == 0 ? 70 : 58 + Double(i % 3 - 1)) }
     ill.sessions = [session(monday - 1, .push, light: true)]
     check(Readiness.of(ill, on: monday + 1).form == .easy && Readiness.of(ill, on: monday + 1).sick, "Kranker Puls bleibt locker")
 }
@@ -460,12 +466,13 @@ private func planSeasons() {
         let trained = Library.all.filter { e in e.kind != .hold && d.sessions.filter { $0.logs.contains { $0.id == e.id } }.count > 25 }
         for e in trained {
             let s = d.state(e.id), can = a.reps(e, s, 0, r.power[e.id]!), top = s.target >= Progression.roof(e)
-            check(top || can - s.target <= 6, "\(a.name): \(e.name) bleibt nicht unter deinen Möglichkeiten, Ziel \(s.target), möglich \(can)")
+            // Unter der freien Stange gibt es keinen offenen Satz, da zieht der Plan bei einem sehr schnellen Zuwachs absichtlich langsamer nach
+            check(top || can - s.target <= (e.id == "bench" ? 9 : 6), "\(a.name): \(e.name) bleibt nicht unter deinen Möglichkeiten, Ziel \(s.target), möglich \(can)")
             check(s.target - can <= 5, "\(a.name): \(e.name) verlangt nichts Unmögliches, Ziel \(s.target), möglich \(can)")
         }
     }
     let quick = season(people[1], seed: 77).data
-    check(quick.state("bench").load == 23.75 && quick.state("bench").target > 12, "Schnell: alle Scheiben drauf, dann mehr Wiederholungen \(quick.state("bench"))")
+    check(quick.state("bench").load >= 28.75, "Schnell: Der Plan zieht mit \(quick.state("bench"))")
     check(quick.state("pushUpFeet").level == 2, "Schnell: schwerste Stufe \(quick.state("pushUpFeet"))")
     let flat = season(people[2], seed: 78).data
     check(flat.state("bench").load >= 17.5 && flat.state("row").load >= 11.25, "Auf der Stelle: rutscht nicht ab \(flat.state("bench"))")

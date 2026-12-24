@@ -49,6 +49,7 @@ struct HomeView: View {
     private var left: Int { max(0, store.data.goalDay - today) }
     private var sunday: Bool { today.weekday == 6 }
 
+    /// Ohne die Seiten ist der Tag trotzdem geschafft, nur sonntags gehören sie dazu
     private var faceDone: Bool {
         sunday ? Angle.allCases.allSatisfy { store.data.hasFace(on: today, $0) } : store.data.hasFace(on: today)
     }
@@ -123,10 +124,9 @@ struct HomeView: View {
         }
     }
 
-    /// Sonntags alle Seiten, die noch fehlen, sonst nur von vorne
+    /// Alles, was heute noch fehlt. Ist alles da, geht es nochmal von vorn.
     private func shoot() {
-        let open = Angle.allCases.filter { !store.data.hasFace(on: today, $0) }
-        camera = Shoot(angles: sunday ? open.ifEmpty(Angle.allCases) : [.front])
+        camera = Shoot(angles: Story.missing(store.data, today).ifEmpty(sunday ? Angle.allCases : [.front]))
     }
 
     /// Nach dem Foto am Morgen geht es gleich mit der Pflege weiter
@@ -293,14 +293,14 @@ struct HomeView: View {
                 row("Papa-Tage", "Wann bist du diese Woche dort?", nil) { dad = true }
                 Hairline()
             }
-            row("Gesicht", sunday ? "Vorne und beide Seiten" : "Foto von vorne", faceDone, .face) { shoot() }
+            row("Gesicht", Story.line(store.data, today), faceDone, .face) { shoot() }
             Hairline()
             CareCard()
             Hairline()
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
             } else {
-                row(p.kind == .football ? "Fußball" : "Pause", p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
+                row(p.kind == .football ? "Fußball" : "Pause", p.ill ? "Bis du wieder fit bist" : p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
             }
             Hairline()
             if store.data.nextBodyScan(from: today) == today, store.data.height != nil || store.data.bodies.isEmpty {
@@ -310,6 +310,11 @@ struct HomeView: View {
             row("Kreatin", Num.with(store.data.settings.creatineGrams, "g"), store.creatineDone, .creatine) { store.toggleCreatine() }
                 .sensoryFeedback(.selection, trigger: store.creatineDone)
             Hairline()
+            if store.data.settings.perfume != false {
+                row("Parfüm", "Hals und Brust, nicht ins Gesicht", store.perfumeDone) { store.togglePerfume() }
+                    .sensoryFeedback(.selection, trigger: store.perfumeDone)
+                Hairline()
+            }
             FoodRow()
             Hairline()
             SleepRow()

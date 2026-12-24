@@ -178,12 +178,19 @@ struct Settings: Codable, Equatable {
     var nightNews: Bool? = nil
     /// Abends ans Schlafengehen erinnern. nil heißt: aus
     var bedtime: Bool? = nil
+    /// Wann du aufstehst, in Stunden, für Werktage und fürs Wochenende. nil heißt: wie in deinen letzten Nächten
+    var wakeWork: Double? = nil
+    var wakeFree: Double? = nil
     /// So oft hintereinander das Aufwärmen übersprungen
     var warmSkips: Int? = nil
     /// Morgens an Parfüm erinnern. nil heißt: an
     var perfume: Bool? = nil
     /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
     var plates: [String: Int]? = nil
+    /// Auf dem Weg zum Mod Cut: Nacken gesäubert, Termin gemacht, Mod Cut geschnitten
+    var neckCut: Day? = nil
+    var cutBooked: Day? = nil
+    var modDone: Day? = nil
 }
 
 struct AppData: Codable, Equatable {
@@ -223,6 +230,8 @@ struct AppData: Codable, Equatable {
     var told: Day? = nil
     /// Tag, an dem du zuletzt gewarnt wurdest, dass du krank werden könntest
     var warned: Day? = nil
+    /// Wann du dich krank gemeldet hast, die ältesten zuerst
+    var ill: [Ill]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

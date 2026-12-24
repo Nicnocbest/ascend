@@ -7,6 +7,14 @@ final class Launch: NSObject, UIApplicationDelegate {
         Background.shared.start()
         return true
     }
+
+    /// Beim Start vom App-Zeichen aus steht hier, was du angetippt hast. Läuft die App schon, meldet es sich in `QuickScene`.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let i = options.shortcutItem { Quick.take(i.type) }
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = QuickScene.self
+        return c
+    }
 }
 
 @main
@@ -63,6 +71,7 @@ struct RootView: View {
         .onAppear { demo() }
         // „Foto machen“ in der Mitteilung: Die Kamera gehört zu Home
         .onChange(of: way.camera) { if way.camera { tab = 0 } }
+        .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
         .onChange(of: phase) { _, p in

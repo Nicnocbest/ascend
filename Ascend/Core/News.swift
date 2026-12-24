@@ -36,7 +36,7 @@ enum News {
     /// Weihnachts-, Oster- und Sommerferien in NRW und die Feiertage dazwischen, jeweils erster und letzter Tag
     private static let holidays = [
         (Day(2026, 12, 23), Day(2027, 1, 6)), (Day(2027, 3, 22), Day(2027, 4, 3)), (Day(2027, 5, 6), Day(2027, 5, 6)),
-        (Day(2027, 5, 17), Day(2027, 5, 17)), (Day(2027, 5, 27), Day(2027, 5, 27)), (Day(2027, 7, 19), Day(2027, 8, 31)),
+        (Day(2027, 5, 17), Day(2027, 5, 18)), (Day(2027, 5, 27), Day(2027, 5, 27)), (Day(2027, 7, 19), Day(2027, 8, 31)),
     ]
 
     /// Wochenende, Ferien oder Feiertag: Da darfst du ausschlafen
@@ -169,6 +169,8 @@ enum News {
     /// Hat ein Tag seinen eigenen Text oder seine eigene Zeit, kommt er nur einmal. Sonst wiederholt er sich, auch wenn du die App länger nicht öffnest.
     static func plan(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
         let s = d.settings, today = Day(now, calendar: cal)
+        // An diesen Abenden steht das Waschen schon in der Erinnerung ans Schlafengehen
+        let nights = s.bedtime == true ? Set(Bedtime.calls(d, now: now, cal).map { Day($0.at, calendar: cal) }) : []
         var out: [Note] = []
         for i in 0..<7 {
             let first = today + i, w = (first.weekday + 1) % 7 + 1
@@ -189,7 +191,7 @@ enum News {
                     out.append(Note(id: "perfume-\(w)", title: "Parfüm drauf?", body: "Ein, zwei Sprüher, dann los.", when: b.when, buttons: [.perfume]))
                 }
             }
-            if d.care?.evening == true, date(first, (21, 0), cal) <= now || d.checks[first.iso]?.care?.contains(.evening) != true {
+            if d.care?.evening == true, !nights.contains(first), date(first, (21, 0), cal) <= now || d.checks[first.iso]?.care?.contains(.evening) != true {
                 out.append(Note(id: "care-evening-\(w)", title: "Noch kurz ans Waschbecken", body: "Gesicht waschen und eincremen, dann schlafen.", when: .weekly(w, hour: 21, minute: 0)))
             }
         }

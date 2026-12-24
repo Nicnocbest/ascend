@@ -93,8 +93,10 @@ final class Way {
     }
 
     var open: Spot?
-    /// Die Kamera soll aufgehen, aus der Mitteilung am Morgen
+    /// Die Kamera soll aufgehen, aus der Mitteilung am Morgen oder vom App-Zeichen
     var camera = false
+    /// Der Tab Training soll aufgehen
+    var training = false
 }
 
 enum Notifier {
@@ -135,6 +137,10 @@ enum Notifier {
             switch id {
             case News.night: Way.shared.open = .sleep
             case News.sick: Way.shared.open = .warn
+            case _ where id.hasPrefix("bedtime"):
+                // Steht das Waschen noch aus, geht erst die Anleitung auf
+                let d = AppStore.shared.data
+                if Bedtime.washes(d, CarePlan.day(.evening, now: Date())) { CareRouter.shared.tapped("care-evening", d) } else { Way.shared.open = .sleep }
             default: CareRouter.shared.tapped(id, AppStore.shared.data)
             }
         }
@@ -222,6 +228,7 @@ enum Notifier {
         n.removePendingNotificationRequests(withIdentifiers: News.ids.filter { id in !l.contains { $0.id == id } })
         l.forEach(add)
         if d.settings.perfume == false || News.done(d, .perfume, .today) { n.removeDeliveredNotifications(withIdentifiers: News.ids.filter { $0.hasPrefix("perfume") }) }
+        BedtimeNotice.schedule(d)
     }
 
     // MARK: Neuigkeiten
@@ -302,6 +309,17 @@ extension AppStore {
         Notifier.schedule(data)
         // Mit dem Antippen ist die Mitteilung weg. Ist noch etwas offen, bleibt der Rest leise liegen.
         await tell(tapped: card)
+    }
+
+    /// Vom App-Zeichen aus abgehakt, gilt für heute
+    func tick(_ t: News.Todo) {
+        refreshDay()
+        guard loaded else { return }
+        let day = today
+        update { News.tick(&$0, t, on: day) }
+        save()
+        Notifier.schedule(data)
+        Task { await tell() }
     }
 
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist

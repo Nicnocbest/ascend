@@ -238,7 +238,7 @@ enum FaceMap {
             let k = levels[z] ?? 1
             guard k > 0.02 else { continue }
             for (m, r, way) in rounds(z) {
-                let turn = (time ?? 0) / 1.6 * 2 * .pi - .pi / 2
+                let turn: Double = (time ?? 0) * 1.25 * Double.pi - Double.pi / 2
                 // Fünf Bögen übereinander, so läuft die Spur weich aus
                 for i in 1...5 {
                     let bow = Path { p in
@@ -437,10 +437,9 @@ struct CareView: View {
         CareRouter.shared.keep(stage == .finish ? nil : p)
     }
 
-    /// Sonntags auch beide Seiten, wie auf der Startseite
+    /// Alles, was heute noch fehlt, wie auf der Startseite
     private func shoot() {
-        let want: [Angle] = store.today.weekday == 6 ? Angle.allCases : [.front]
-        let open = want.filter { !store.data.hasFace(on: store.today, $0) }
+        let open = Story.missing(store.data, store.today)
         shots = Shots(angles: open.isEmpty ? [.front] : open)
     }
 

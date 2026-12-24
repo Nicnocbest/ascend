@@ -6,6 +6,8 @@ struct DayPlan: Equatable, Identifiable {
     var focus: Focus?
     var place: Place
     var done: Bool
+    /// Krank gemeldet, deshalb Pause
+    var ill = false
     var id: Int { day.index }
 }
 
@@ -29,14 +31,14 @@ enum Planner {
         var next = nextFocus(data, before: min(first, today))
         return (0..<count).map { i in
             let day = first + i
-            let kind = data.week[day.weekday]
+            let ill = Sick.on(data, day, today: today), kind = ill ? .rest : data.week[day.weekday]
             let place = data.place(on: day)
             if let s = data.session(on: day) {
                 next = s.focus.other
                 return DayPlan(day: day, kind: kind, focus: s.focus, place: s.place, done: true)
             }
-            if day < today { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
-            guard kind.trains else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false) }
+            // Vergangene, freie und kranke Tage
+            guard day >= today, kind.trains else { return DayPlan(day: day, kind: kind, focus: nil, place: place, done: false, ill: ill) }
             let f = next
             next = f.other
             return DayPlan(day: day, kind: kind, focus: f, place: place, done: false)
@@ -98,15 +100,27 @@ enum Progression {
 
     static func loadText(_ e: Exercise, _ load: Double) -> String { Num.with(load, "kg") + (e.note.isEmpty ? "" : " " + e.note) }
 
+    /// Seiten, auf die sich das angezeigte Gewicht verteilt
+    private static func sides(_ e: Exercise) -> Double { e.note == "pro Seite" ? 1 : 2 }
+
     /// Das nächste Gewicht, das sich auflegen lässt. nil, wenn alle deine Scheiben schon drauf sind.
     static func heavier(_ e: Exercise, than load: Double) -> Double? {
-        let top = stock.reduce(0, +) * (e.note == "pro Seite" ? 1 : 2), next = ((load / e.step).rounded(.down) + 1) * e.step
+        let top = stock.reduce(0, +) * sides(e)
+        var next = ((load / e.step).rounded(.down) + 1) * e.step
+        while next <= top, plates(next / sides(e)) == nil { next += e.step }
         // Hast du schon mehr aufgelegt, gibt es bei dir wohl mehr Scheiben
         return next <= top || load > top ? next : nil
     }
 
     /// Zehn Prozent weniger, abgerundet auf ein Gewicht, das sich auflegen lässt
-    static func lighter(_ e: Exercise, _ load: Double) -> Double { min(load, max(e.step, (load * 0.9 / e.step).rounded(.down) * e.step)) }
+    static func lighter(_ e: Exercise, _ load: Double) -> Double { min(load, down(e, load * 0.9)) }
+
+    /// Abgerundet auf das nächste Gewicht, das mit deinen Scheiben aufgeht
+    private static func down(_ e: Exercise, _ load: Double) -> Double {
+        var x = max(e.step, (load / e.step + 0.001).rounded(.down) * e.step)
+        while x > e.step, plates(x / sides(e)) == nil { x -= e.step }
+        return x
+    }
 
     /// So weit gehen Wiederholungen oder Sekunden hoch, wenn es nicht mehr schwerer wird
     static func roof(_ e: Exercise) -> Int { e.kind == .hold ? e.hi + 30 : e.kind == .weight ? 20 : 30 }
@@ -121,6 +135,13 @@ enum Progression {
         if s.hold == 0, log.pain != true, complete(e, log), let low = weakest(e, log), low > s.target { s.target = min(even(e, low), max(s.target, e.hi)) }
         let one = step(e, s, log)
         guard one.better, e.kind != .hold, let last = log.sets.last?.reps, last >= s.target + 3 else { return one }
+        // Der offene Satz ging weit über den Bereich hinaus: Dann ist das Gewicht zu leicht, egal wo das Ziel gerade stand
+        if e.kind == .weight, last > e.hi, one.state.load == s.load, let load = heavier(e, than: s.load) {
+            var n = one.state
+            n.load = load
+            n.target = e.lo
+            return Outcome(state: n, message: "Nächstes Mal \(loadText(e, load)), da war noch viel Luft", better: true)
+        }
         var l = log
         l.sets = l.sets.map { SetLog(reps: max($0.reps, one.state.target), load: $0.load, level: $0.level) }
         let two = step(e, one.state, l)
@@ -196,7 +217,7 @@ enum Progression {
             if e.kind == .weight, s.load > e.step {
                 // Weit daneben: zwei Stufen, wenn sie klein genug sind
                 let two = low < e.lo - 2 && s.load >= 10 * e.step
-                n.load = s.load - (two ? 2 : 1) * e.step
+                n.load = down(e, s.load - (two ? 2 : 1) * e.step)
                 n.target = e.lo
                 return out("\(two ? "Zwei Stufen" : "Eine Stufe") leichter: \(loadText(e, n.load))")
             }
@@ -214,18 +235,23 @@ enum Progression {
         return out("Neues Ziel: \(unit(e, n.target)), von da geht es wieder hoch")
     }
 
-    /// Deine Scheiben für eine Seite. Auf der anderen liegt das Gleiche.
-    static let stock = [10, 5, 5, 2.5, 1.25]
+    /// Deine Scheiben für eine Seite, die größte zuerst. Auf der anderen liegt das Gleiche.
+    /// Der Speicher setzt das neu, wenn du unter „Deine Scheiben“ etwas änderst.
+    static var stock = Rack.half(nil)
 
-    /// Welche Scheiben auf eine Seite kommen
+    /// Welche Scheiben auf eine Seite kommen, möglichst große. nil, wenn es nicht aufgeht.
     static func plates(_ perSide: Double) -> [Double]? {
-        var left = (perSide * 100).rounded() / 100
-        var out: [Double] = []
-        for p in stock where left >= p - 0.001 {
-            out.append(p)
-            left -= p
+        func find(_ i: Int, _ left: Int) -> [Double]? {
+            if left == 0 { return [] }
+            guard i < stock.count, left > 0 else { return nil }
+            let p = Int((stock[i] * 100).rounded())
+            if p <= left, let rest = find(i + 1, left - p) { return [stock[i]] + rest }
+            // Die gleiche Scheibe nicht nochmal probieren
+            var next = i + 1
+            while next < stock.count, stock[next] == stock[i] { next += 1 }
+            return find(next, left)
         }
-        return abs(left) < 0.01 ? out : nil
+        return find(0, Int((perSide * 100).rounded()))
     }
 }
 
@@ -290,8 +316,10 @@ enum Ascent {
         }
     }
 
-    static func planned(_ data: AppData, _ day: Day) -> Int {
-        2 + (data.week[day.weekday].trains ? 1 : 0) + (cares(data, day) ? 1 : 0)
+    /// So viele Haken gehören zu diesem Tag. Bist du krank, wird nichts erwartet.
+    static func planned(_ data: AppData, _ day: Day, today: Day? = nil) -> Int {
+        if Sick.on(data, day, today: today ?? day) { return 0 }
+        return 2 + (data.week[day.weekday].trains ? 1 : 0) + (cares(data, day) ? 1 : 0)
     }
 
     /// Gehört die Pflege an diesem Tag schon dazu?
@@ -321,7 +349,7 @@ enum Ascent {
         let first = data.startDay, last = max(first + 1, data.goalDay)
         let span = last - first
         var total = 0
-        for i in 0..<span { total += planned(data, first + i) }
+        for i in 0..<span { total += planned(data, first + i, today: today) }
         let goal = Double(max(1, total))
         var sum = 0, should = 0
         var line: [(x: Double, y: Double)] = [(0, 0)]
@@ -329,7 +357,7 @@ enum Ascent {
         for i in 0...(end - first) {
             let d = first + i
             sum += ticks(data, d)
-            if d < today { should += planned(data, d) }
+            if d < today { should += planned(data, d, today: today) }
             line.append((min(1, Double(i + 1) / Double(span)), min(1, Double(sum) / goal)))
         }
         let before = sum - (end == today ? ticks(data, today) : 0)

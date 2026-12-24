@@ -154,6 +154,26 @@ final class FlowTests: XCTestCase {
         shot("weg")
     }
 
+    /// „Werde ich krank?“ aufmachen, krank melden, im Plan ist Pause, wieder fit
+    func testSick() {
+        launch(["-demo", "-tab", "0", "-today", "2026-12-23"])
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Werde ich krank?'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 8), "Die Zeile steht immer auf Home")
+        row.tap()
+        XCTAssert(app.staticTexts["Deine letzten 14 Nächte"].waitForExistence(timeout: 5), "Die Seite dahinter geht auf")
+        shot("krank-seite")
+        app.swipeUp()
+        tap("Ich bin krank")
+        XCTAssert(app.buttons["Ich bin wieder fit"].firstMatch.waitForExistence(timeout: 4), "Krank gemeldet")
+        tap("Fertig")
+        app.tabBars.buttons["Training"].tap()
+        XCTAssert(app.staticTexts["Ruh dich aus"].firstMatch.waitForExistence(timeout: 5), "Im Plan ist Pause")
+        XCTAssertFalse(app.buttons["Training starten"].exists, "Kein Training, solange du krank bist")
+        shot("krank-plan")
+        app.buttons["Ich bin wieder fit"].firstMatch.tap()
+        XCTAssert(app.buttons["Training starten"].waitForExistence(timeout: 5), "Am selben Tag zurückgenommen: alles wie vorher")
+    }
+
     /// Mitteilungen erlauben, falls iOS danach fragt
     private func allow() {
         let s = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -258,17 +278,43 @@ final class FlowTests: XCTestCase {
         shot("health")
     }
 
+    /// Journey: schieben, nah ran, nebeneinander, Startfoto wählen, spiegeln, Zeitraffer
     func testCompareSlider() {
-        launch(["-demo", "-tab", "2"])
+        launch(["-demo", "-tab", "2", "-done", "1", "-today", "2026-12-24"])
         let c = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Vergleich'")).firstMatch
         XCTAssert(c.waitForExistence(timeout: 6), "Vergleich ist da")
+        XCTAssert(c.label.contains("9. März 2025") && c.label.contains("Heute"), "Links das alte, rechts das von heute: \(c.label)")
         c.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: c.coordinate(withNormalizedOffset: .init(dx: 0.15, dy: 0.5)))
         shot("slider")
-        tap("Altes Foto")
-        tap("Spiegeln")
+        tap("Nebeneinander zeigen")
+        XCTAssert(app.buttons["Übereinander zeigen"].waitForExistence(timeout: 3), "Liegen nebeneinander")
+        let eyes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Augenringe' AND label CONTAINS 'Start'")).firstMatch
+        XCTAssert(eyes.waitForExistence(timeout: 3), "Zeile für die Augenringe")
+        eyes.tap()
         sleep(1)
-        XCTAssert(c.exists, "Vergleich steht nach dem Spiegeln noch da")
+        XCTAssert(eyes.isSelected, "Fährt an die Augen heran")
+        shot("augen")
+        tap("Augenringe, wieder ganzes Bild")
+        sleep(1)
+        XCTAssertFalse(eyes.isSelected, "Und wieder zurück")
+        tap("Startfoto")
+        tap("Erstes App-Foto")
+        sleep(1)
+        XCTAssertFalse(c.label.contains("2025"), "Links steht jetzt das erste App-Foto: \(c.label)")
+        tap("Startfoto")
+        tap("Foto von 2025")
+        sleep(1)
+        tap("Startfoto")
+        tap("Altes Foto spiegeln")
+        sleep(1)
+        XCTAssert(c.exists && c.label.contains("9. März 2025"), "Vergleich steht nach dem Spiegeln noch da")
         shot("gespiegelt")
+        tap("Übereinander zeigen")
+        // Seiten: noch leer
+        tap("Links")
+        XCTAssert(app.buttons["Beide Seiten aufnehmen"].waitForExistence(timeout: 4), "Lädt ein, beide Seiten zu machen")
+        shot("links-leer")
+        tap("Vorne")
         tap("Zeitraffer")
         tap("Als Video")
         XCTAssert(app.buttons["Video sichern"].waitForExistence(timeout: 30), "Zeitraffer wird zum Video")

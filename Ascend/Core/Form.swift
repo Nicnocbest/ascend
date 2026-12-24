@@ -35,6 +35,8 @@ struct DayForm: Equatable {
     var parts: [Part]
     /// Schlecht geschlafen, aber zuletzt schon locker trainiert: Heute geht es nach Plan weiter
     var steady = false
+    /// Gerade erst wieder gesund: Die ersten Tage bleiben locker
+    var back = false
 
     /// Woran es liegt, in einem Satz
     var reason: String {
@@ -49,7 +51,7 @@ struct DayForm: Equatable {
         switch form {
         case .strong: return "Heute ist viel drin"
         case .normal: return score == nil ? "Wie fit bist du?" : steady ? "Trotzdem nach Plan" : "Alles bereit"
-        case .easy: return "Heute etwas lockerer"
+        case .easy: return back ? "Noch locker anfangen" : "Heute etwas lockerer"
         }
     }
 }
@@ -115,7 +117,7 @@ enum Readiness {
         }
         // Was dir noch in den Knochen steckt
         var load = 0.0, why: [String] = []
-        if data.week[(day - 1).weekday].plays { load += 1; why.append("Fußball") }
+        if data.week[(day - 1).weekday].plays, !Sick.on(data, day - 1, today: day) { load += 1; why.append("Fußball") }
         if let s = data.session(on: day - 1), s.light != true { load += 1; why.append("Training") }
         if let s = data.session(on: day - 2), s.light != true { load += 0.5 }
         add("Belastung", why.isEmpty ? "frei" : why.joined(separator: " + "), clamp(1 - 0.15 * load), why.isEmpty ? "gestern erholt" : "gestern", 0.15)
@@ -125,12 +127,12 @@ enum Readiness {
         if (h?.sleep ?? 0) < 7.5 { score = score.map { min($0, strong - 1) } }
         // Höchstens jedes dritte Training ist wegen einer schlechten Nacht locker, sonst kämst du bei wenig Schlaf nie weiter
         if let s = score, s < easy, data.week[day.weekday].trains, spared(data, before: day) { score = easy; steady = true }
-        let level = HealthBaseline.level(data, on: day)
-        if level == .alert { score = min(score ?? 25, 25) }
-        if level == .watch { score = min(score ?? 50, 50) }
+        let level = HealthBaseline.level(data, on: day), ill = Sick.on(data, day, today: day), back = Sick.back(data, day)
+        if level == .alert || ill { score = min(score ?? 25, 25) }
+        if level == .watch || back { score = min(score ?? 50, 50) }
         let advice: Form = score.map { $0 >= strong ? .strong : $0 < easy ? .easy : .normal } ?? .normal
         let own = data.formFor?[day.iso]
-        return DayForm(score: score, advice: advice, form: own ?? advice, chosen: own != nil, sick: level == .alert && own == nil, parts: parts, steady: steady)
+        return DayForm(score: score, advice: advice, form: own ?? advice, chosen: own != nil, sick: ill || level == .alert && own == nil, parts: parts, steady: steady && !back, back: back)
     }
 }
 
@@ -157,6 +159,7 @@ enum Block {
     }
 
     /// Eine Woche zählt ab zwei Trainings, die leichte schon ab einem. Nach einer ganzen Woche Pause geht es wieder von vorn los.
+    /// Warst du nur ein paar Tage krank, wartet der Block und macht da weiter, wo er war.
     static func phase(_ data: AppData, on day: Day) -> Phase {
         guard let first = data.sessions.map(\.day).min() else { return Phase(index: 0, busy: busy(data)) }
         var count: [Int: Int] = [:]
@@ -164,7 +167,7 @@ enum Block {
         var i = 0, monday = first.weekStart
         while monday < day.weekStart {
             let n = count[monday.index] ?? 0
-            if n == 0 { i = 0 } else if n >= 2 || i == length - 1 { i = (i + 1) % length }
+            if n == 0 { if !Sick.holds(data, week: monday, today: day) { i = 0 } } else if n >= 2 || i == length - 1 { i = (i + 1) % length }
             monday = monday + 7
         }
         return Phase(index: i, back: back(data, on: day), busy: busy(data))

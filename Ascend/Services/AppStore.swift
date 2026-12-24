@@ -75,6 +75,7 @@ final class AppStore {
             problem = "Deine Daten ließen sich nicht lesen. Die alte Datei liegt noch auf dem iPhone."
         }
         loaded = true
+        Progression.stock = Rack.half(data.settings.plates)
         let copy = try? FileManager.default.attributesOfItem(atPath: Self.url(Storage.older[0]).path)
         kept = (copy?[.modificationDate] as? Date).map { Day($0) }
         save()
@@ -131,6 +132,7 @@ final class AppStore {
             c.star = full ? true : nil
             next.checks[today.iso] = c
         }
+        if next.settings.plates != data.settings.plates { Progression.stock = Rack.half(next.settings.plates) }
         data = next
         dirty = true
         pending?.cancel()
@@ -176,9 +178,10 @@ final class AppStore {
         kept = nil
         data = new
         dirty = true
-        if save() { return true }
-        data = before
-        return false
+        let ok = save()
+        if !ok { data = before }
+        Progression.stock = Rack.half(data.settings.plates)
+        return ok
     }
 
     /// Fotos erst löschen, wenn sicher gespeichert ist, dass sie niemand mehr braucht
@@ -210,6 +213,16 @@ final class AppStore {
             c.creatine.toggle()
             d.checks[d.key(self.today)] = c
         }
+        Notifier.schedule(data)
+    }
+
+    func togglePerfume() {
+        update { d in
+            var c = d.checks[d.key(self.today)] ?? DayChecks()
+            c.perfume = c.perfume == true ? nil : true
+            d.checks[d.key(self.today)] = c
+        }
+        Notifier.schedule(data)
     }
 
     func toggleDad(_ day: Day) {
@@ -217,6 +230,16 @@ final class AppStore {
     }
 
     var creatineDone: Bool { data.checks[today.iso]?.creatine == true }
+    var perfumeDone: Bool { data.checks[today.iso]?.perfume == true }
+
+    /// So viele Scheiben einer Größe gibt es zuhause
+    func setPlates(_ kg: Double, _ count: Int) {
+        update { d in
+            var p = d.settings.plates ?? Rack.home
+            p[Rack.key(kg)] = max(0, min(20, count))
+            d.settings.plates = p
+        }
+    }
 
     // MARK: Pflege
 
@@ -318,15 +341,18 @@ final class AppStore {
         if CarePlan.counts(s) { sweated(Date()) }
     }
 
-    func add(_ face: FaceEntry) {
-        // Pro Tag und Blickwinkel zählt das letzte Foto
-        let old = data.faces.filter { $0.day == face.day && $0.angle == face.angle && $0.guided == face.guided }
-        update { d in
-            d.faces.removeAll { f in old.contains { $0.id == f.id } }
-            d.faces.append(face)
-        }
-        drop(old.map(\.file))
-    }
+    // MARK: Fotos
+
+    /// Neues Foto aus der Kamera. Pro Tag und Blickwinkel zählt das letzte.
+    func add(_ face: FaceEntry) { change { Story.add(face, to: &$0) } }
+
+    /// Altes Foto aus der Mediathek. Damit wird ab jetzt verglichen.
+    func bring(_ face: FaceEntry) { change { Story.bring(face, to: &$0) } }
+
+    /// Dieses Foto steht ab jetzt links im Vergleich
+    func choose(_ face: FaceEntry) { update { Story.choose(face, in: &$0) } }
+
+    func remove(_ face: FaceEntry) { change { Story.remove(face, from: &$0) } }
 
     /// Dreht ein gespiegeltes Foto um
     func flip(_ face: FaceEntry) {
@@ -338,8 +364,10 @@ final class AppStore {
         drop([face.file])
     }
 
-    func remove(_ face: FaceEntry) {
-        update { d in d.faces.removeAll { $0.id == face.id } }
-        drop([face.file])
+    /// Ändern und die Dateien löschen, die danach niemand mehr braucht
+    private func change(_ run: (inout AppData) -> [String]) {
+        var gone: [String] = []
+        update { gone = run(&$0) }
+        if !gone.isEmpty { drop(gone) }
     }
 }

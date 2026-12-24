@@ -43,11 +43,10 @@ struct Mark: Equatable {
         return Progression.unit(e, reps) + step
     }
 
-    /// Der alte Wert daneben, ohne die Einheit zu wiederholen
+    /// Der alte Wert daneben. Auf einer neuen Stufe fängst du mit weniger Wiederholungen an, da würde die alte Zahl nur verwirren.
     func before(_ e: Exercise, _ now: Mark) -> String {
-        if e.kind == .weight { return big(e) }
-        if level == now.level { return "\(reps)" }
-        return "\(reps) " + (level > 0 && e.levels.indices.contains(level) ? "(\(e.levels[level]))" : "(normal)")
+        if e.kind == .weight { return "bisher \(big(e))" }
+        return level == now.level ? "bisher \(reps)" : "neue Stufe"
     }
 }
 
@@ -165,8 +164,20 @@ extension AppData {
     }
 }
 
-/// Die Scheiben auf der Stange: was drauf kommt, was sich ändert und wie es aussieht
+/// Die Scheiben auf der Stange: was es gibt, was drauf kommt, was sich ändert und wie es aussieht
 enum Rack {
+    /// Größen, die du einstellen kannst
+    static let sizes = [20, 15, 10, 5, 2.5, 1.25]
+    /// Deine Scheiben seit Weihnachten 2026, in Stück
+    static let home: [String: Int] = [key(15): 1, key(10): 4, key(5): 4, key(2.5): 2, key(1.25): 2]
+
+    static func key(_ kg: Double) -> String { kg == kg.rounded() ? "\(Int(kg))" : "\(kg)" }
+
+    /// Was davon auf eine Seite passt. Eine einzelne Scheibe bleibt liegen, beide Seiten müssen gleich schwer sein.
+    static func half(_ have: [String: Int]?) -> [Double] {
+        sizes.flatMap { kg in Array(repeating: kg, count: max(0, (have ?? home)[key(kg)] ?? 0) / 2) }
+    }
+
     /// kg auf einer Seite. "plus Stange" meint beide Seiten zusammen. nil, wenn die Übung keine Scheiben hat.
     static func side(_ e: Exercise, _ load: Double) -> Double? {
         e.kind == .weight ? (e.note == "pro Seite" ? load : load / 2) : nil
@@ -177,8 +188,9 @@ enum Rack {
 
     /// Das nächste Gewicht je Seite, das aufgeht
     static func nearest(_ side: Double) -> Double {
-        let step = Progression.stock.min() ?? 1.25
-        return min(full, max(step, (side / step).rounded() * step))
+        var sums: Set<Double> = [0]
+        for p in Progression.stock { sums.formUnion(sums.map { $0 + p }) }
+        return sums.filter { $0 > 0 }.min { (abs($0 - side), $0) < (abs($1 - side), $1) } ?? 0
     }
 
     /// Passt nicht: ein ehrlicher Satz, in der Zählweise der Übung. nil, wenn alles aufgeht.
@@ -220,7 +232,13 @@ enum Rack {
 
     /// Höhe der größten Scheibe, darunter stehen die Zahlen
     static let height = 84.0
-    static let width = 172.0
+    /// Auf die Stange passt alles, was du hast. Sonst würde sie mitten im Training länger.
+    static var width: Double {
+        let end = collar.x + collar.width + 1 + Progression.stock.reduce(0) { $0 + (size($1).width + gap) * squeeze }
+        return max(172, end + 16)
+    }
+    /// Bei sehr vielen Scheiben werden sie schmaler gezeichnet
+    private static var squeeze: Double { min(1, 176 / max(1, Progression.stock.reduce(0) { $0 + size($1).width + gap })) }
     /// Griffstück bis zum Bund, dann beginnen die Scheiben
     static let collar = (x: 22.0, width: 8.0, height: 30.0)
     static let gap = 3.0
@@ -236,10 +254,10 @@ enum Rack {
     static func layout(_ plates: [Double]) -> [Plate] {
         var x = collar.x + collar.width + 1, seen: [Double: Int] = [:]
         return plates.sorted(by: >).map { kg in
-            let s = size(kg), n = seen[kg, default: 0]
+            let s = size(kg), n = seen[kg, default: 0], thin = squeeze
             seen[kg] = n + 1
-            defer { x += s.width + gap }
-            return Plate(id: "\(kg)-\(n)", kg: kg, x: x, width: s.width, height: s.height, shade: s.shade)
+            defer { x += (s.width + gap) * thin }
+            return Plate(id: "\(kg)-\(n)", kg: kg, x: x, width: s.width * thin, height: s.height, shade: s.shade)
         }
     }
 }
