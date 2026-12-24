@@ -20,6 +20,7 @@ struct ReportView: View {
                 Text(r.lead).font(.title2.weight(.semibold)).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
                 HabitGrid(monday: monday).padding(.top, 22)
                 if back == 0, health.level == .alert || health.level == .watch { early(health).padding(.top, 30) }
+                if back == 0 { RecapCard().padding(.top, 30) }
                 sets
                 changed(r.changed)
                 sleep(r.sleep)
