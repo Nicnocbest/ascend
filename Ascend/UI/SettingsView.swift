@@ -8,6 +8,8 @@ struct SettingsView: View {
     @State private var export: BackupFile?
     @State private var exporting = false
     @State private var importing = false
+    /// Ausgesuchte Sicherung, die noch auf dein Ja wartet
+    @State private var found: BackupFile.Content?
     @State private var message: String?
     @State private var oldPhoto = false
 
@@ -37,25 +39,57 @@ struct SettingsView: View {
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            // Speichern hängt innen, Laden außen. An derselben Ansicht kommen sich zwei Dateidialoge in die Quere.
+            .fileExporter(isPresented: $exporting, document: export, contentType: BackupFile.type, defaultFilename: "Ascend \(store.today.iso)") { r in
+                if case .failure = r { say("Die Sicherung wurde nicht gespeichert.") }
+                export = nil
+            }
+            .alert("Sicherung laden?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { c in
+                Button("Laden", role: .destructive) { load(c) }
+                Button("Abbrechen", role: .cancel) {}
+            } message: { c in
+                Text(inside(c))
+            }
         }
         .sheet(isPresented: $oldPhoto) { ImportView(angle: .front) }
-        .fileExporter(isPresented: $exporting, document: export, contentType: BackupFile.type, defaultFilename: "Ascend \(store.today.iso)") { r in
-            if case .failure = r { message = "Die Sicherung wurde nicht gespeichert." }
-            export = nil
-        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [BackupFile.type, .data]) { r in
             guard case let .success(u) = r else { return }
-            do { try BackupFile.restore(u, into: store); message = "Sicherung geladen." } catch { message = "Das ist keine Ascend-Sicherung." }
+            guard let c = try? BackupFile.read(u) else { say("Das ist keine Ascend-Sicherung."); return }
+            // Auf einem frischen iPhone gibt es nichts zu verlieren
+            if store.data.sessions.isEmpty && store.data.faces.isEmpty { load(c) } else { later { found = c } }
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
+    }
+
+    private func inside(_ c: BackupFile.Content) -> String {
+        let photos = c.photos.count == 1 ? "1 Foto" : "\(c.photos.count) Fotos"
+        return "Darin: \(trainings(c.data.sessions.count)) und \(photos). Das ersetzt alles, was jetzt in Ascend steht."
+    }
+
+    /// Erst wenn der Dateidialog ganz weg ist, sonst geht der Hinweis unter
+    private func later(_ run: @escaping @MainActor () -> Void) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            run()
+        }
+    }
+
+    private func say(_ text: String) { later { message = text } }
+
+    private func load(_ c: BackupFile.Content) {
+        do { try BackupFile.restore(c, into: store) } catch { say("Die Sicherung ließ sich nicht laden. Ist auf dem iPhone noch Platz?"); return }
+        say("Sicherung geladen.")
+        // Auf einem neuen iPhone weiß iOS noch nichts von den Erinnerungen
+        let s = store.data.settings
+        if s.morningReminder || s.sundayReminder { Task { if await Notifier.allow() { Notifier.schedule(s) } } }
     }
 
     // MARK: Dein Plan
 
     private var plan: some View {
         Section {
-            NavigationLink { WeekPage() } label: { SettingsRow(title: "Deine Woche", value: trainings) }
-                .accessibilityLabel("Deine Woche").accessibilityValue(trainings)
+            NavigationLink { WeekPage() } label: { SettingsRow(title: "Deine Woche", value: trainings(perWeek)) }
+                .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
             NavigationLink { FitbitView() } label: { SettingsRow(title: "Fitbit verbinden", value: fitbit) }
                 .accessibilityLabel("Fitbit verbinden").accessibilityValue(fitbit)
             Button { oldPhoto = true } label: { SettingsRow(title: "Altes Foto von 2025", value: hasOld ? "ändern" : "wählen") }
@@ -64,10 +98,9 @@ struct SettingsView: View {
         .quietRows()
     }
 
-    private var trainings: String {
-        let n = store.data.week.filter(\.trains).count
-        return n == 1 ? "1 Training" : "\(n) Trainings"
-    }
+    private var perWeek: Int { store.data.week.filter(\.trains).count }
+
+    private func trainings(_ n: Int) -> String { n == 1 ? "1 Training" : "\(n) Trainings" }
 
     private var fitbit: String {
         switch health.status {
@@ -84,7 +117,7 @@ struct SettingsView: View {
     private var goals: some View {
         Section {
             SettingsTitle("Ziele")
-            DatePicker("Dein Zieltag", selection: date(\.goalDay), displayedComponents: .date)
+            DatePicker("Dein Zieltag", selection: date(\.goalDay), in: (max(store.today, store.data.startDay) + 1).date..., displayedComponents: .date)
             DatePicker("Mod Cut ab", selection: date(\.settings.modCut), displayedComponents: .date)
             DatePicker("Letzter Haarschnitt", selection: date(\.settings.lastCut), displayedComponents: .date)
             Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.de(store.data.settings.creatineGrams)) g") }
@@ -251,7 +284,16 @@ struct FitbitView: View {
         .background(.black)
         .navigationTitle("Fitbit")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { fill() }
+        .onChange(of: health.status) { fill() }
         .sensoryFeedback(.success, trigger: health.status) { _, now in now == .connected }
+    }
+
+    /// Von Hand geht es bei den Werten los, die schon da sind. Sonst würde „Eintragen“ den echten Puls mit 60 überschreiben.
+    private func fill() {
+        guard !typed, let h = store.data.health[store.today.iso] else { return }
+        if let v = h.sleep { sleep = v }
+        if let v = h.restingHR { pulse = v.rounded() }
     }
 
     // MARK: So geht es
