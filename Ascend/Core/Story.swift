@@ -31,6 +31,22 @@ enum Story {
     /// Rechts: das neueste aus der Kamera. Ein altes aus der Mediathek ist nie das neueste.
     static func now(_ d: AppData, _ a: Angle) -> FaceEntry? { shots(d, a).last(where: \.guided) }
 
+    struct Choice: Identifiable, Equatable {
+        var face: FaceEntry
+        var name: String
+        var id: UUID { face.id }
+    }
+
+    /// Welche Fotos als Start zur Wahl stehen: das alte, das erste aus der App und das, was gerade im Streifen steht
+    static func choices(_ d: AppData, _ a: Angle, picked: UUID?) -> [Choice] {
+        var out: [Choice] = []
+        func offer(_ f: FaceEntry?, _ name: (FaceEntry) -> String) { if let f, !out.contains(where: { $0.id == f.id }) { out.append(Choice(face: f, name: name(f))) } }
+        offer(old(d, a)) { "Foto von \($0.day.ymd.y)" }
+        offer(first(d, a)) { _ in "Erstes App-Foto" }
+        for f in [start(d, a), shots(d, a).first { $0.id == picked }] { offer(f) { "Foto vom \($0.day.dayMonth)" } }
+        return out
+    }
+
     // MARK: Ändern. Zurück kommen die Dateien, die danach niemand mehr braucht.
 
     /// Neues Foto aus der Kamera. Pro Tag und Blickwinkel zählt das letzte.

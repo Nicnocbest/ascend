@@ -27,10 +27,12 @@ struct Stage: Equatable {
     static let whole = Double(FaceMeasure.width) / Double(FaceMeasure.height), half = 0.65
     static let gap = 3.0
 
+    static func aspect(_ m: Mode) -> Double { m == .pair ? 2 * half : whole }
+
     /// cut: wo die Linie steht, 0…1. near: worauf beide Bilder herangefahren sind.
     init(width w: Double, _ mode: Mode, cut: Double = 0.5, near: FaceTrend.Kind? = nil) {
         if mode == .pair {
-            let one = (w - Self.gap) / 2, h = one / Self.half, crop = near.map { Self.crop($0, pair: true) }
+            let one = (w - Self.gap) / 2, h = w / Self.aspect(mode), crop = near.map { Self.crop($0, pair: true) }
             size = CGSize(width: w, height: h)
             let l = CGRect(x: 0, y: 0, width: one, height: h), r = CGRect(x: one + Self.gap, y: 0, width: one, height: h)
             before = Spot(photo: Self.place(crop, in: l), window: l)
