@@ -51,7 +51,7 @@ struct TrainingView: View {
             if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
             if Demo.value("-open") == "day" { editing = plan }
             if Demo.value("-open") == "path" { path = true }
-            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: .home) }
+            if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: Demo.value("-place").flatMap(Place.init) ?? .home) }
         }
     }
 

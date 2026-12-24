@@ -22,18 +22,26 @@ struct WorkoutView: View {
     var place: Place
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var w: Workout?
     @State private var help: Exercise?
     @State private var leaving = false
     @State private var pain: Set<String> = []
     @State private var beat = 0
+    /// Läuft gerade das Aufwärmen
+    @State private var warm: [Warmup.Step] = []
+    /// Oft übersprungen: Dann steht es nur noch als kleiner Knopf da
+    @State private var offer: [Warmup.Step] = []
 
     var body: some View {
         GeometryReader { screen in
             let room = Room(edge: screen.safeAreaInsets.top, high: screen.size.height)
             ZStack {
                 Color.black.ignoresSafeArea()
-                if let w {
+                if !warm.isEmpty {
+                    WarmupView(steps: warm, close: { dismiss() }, done: warmed)
+                        .transition(calm ? AnyTransition.opacity : AnyTransition.move(edge: .leading).combined(with: .opacity))
+                } else if let w {
                     if case let .rest(until, total) = w.phase {
                         Sunrise(until: until, total: total).ignoresSafeArea().transition(.opacity)
                     }
@@ -53,11 +61,12 @@ struct WorkoutView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.3), value: w?.phase)
+            .animation(.easeInOut(duration: 0.45), value: warm.isEmpty)
         }
         .background(.black)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear {
-            if w == nil { w = begin() }
+            if w == nil { w = begin(); prepare() }
             store.training = true
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
@@ -84,6 +93,20 @@ struct WorkoutView: View {
         n.onRest = { seconds, next in Notifier.rest(after: seconds, next) }
         n.onRestEnd = { Notifier.cancelRest() }
         return n
+    }
+
+    /// Nur vor dem ersten Satz. Ein angefangenes Training geht ohne weiter, und für die Bilder gibt es das nur mit -warm.
+    private func prepare() {
+        let begun = store.data.draft.map { $0.runs(on: store.today) && $0.focus == focus && $0.place == place } ?? false
+        guard let w, !begun, !w.hasSets, !Demo.isOn || Demo.value("-warm") != nil else { return }
+        let steps = Warmup.steps(store.data, focus, list: w.list, doses: w.doses)
+        if Warmup.quiet(store.data) { offer = steps } else { warm = steps }
+    }
+
+    private func warmed(_ done: Bool) {
+        store.update { Warmup.note(&$0, done: done) }
+        warm = []
+        offer = []
     }
 
     /// In der Erklärung lassen sich Ziel, Gewicht und Übung ändern. Das gilt dann sofort.
@@ -120,10 +143,14 @@ struct WorkoutView: View {
             .animation(.snappy, value: w.logs)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Übung \(w.index + 1) von \(w.list.count)")
-            Button { w.undo(); keep(w) } label: { GlassIcon(name: "arrow.uturn.backward", size: 15) }
-                .opacity(w.canUndo ? 1 : 0)
-                .disabled(!w.canUndo)
-                .accessibilityLabel("Einen Schritt zurück")
+            if !offer.isEmpty, !w.canUndo {
+                Button { warm = offer } label: { GlassLabel(text: "Aufwärmen", icon: "figure.cooldown") }
+            } else {
+                Button { w.undo(); keep(w) } label: { GlassIcon(name: "arrow.uturn.backward", size: 15) }
+                    .opacity(w.canUndo ? 1 : 0)
+                    .disabled(!w.canUndo)
+                    .accessibilityLabel("Einen Schritt zurück")
+            }
         }
         .buttonStyle(.plain)
         .padding(.top, 6)
