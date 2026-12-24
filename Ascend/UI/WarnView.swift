@@ -229,9 +229,9 @@ struct WarnView: View {
 
     private func how(_ r: HealthBaseline.Reading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Section_(title: "So geht das")
+            Section_(title: "So geht das").foregroundStyle(.white)
             Text("Bevor man krank wird, schlägt das Herz nachts oft schneller, und man atmet schneller. Ascend vergleicht jede Nacht mit deinen letzten sechs Wochen.\(r.level == .learning ? "" : " Der helle Streifen ist dein Normalbereich.")")
-            Text("Fußball, wenig Schlaf und Stress treiben den Puls auch hoch. Deshalb liegt so eine Warnung manchmal falsch.")
+            Text("Fußball, wenig Schlaf und Stress treiben den Puls auch hoch. Deshalb liegt so eine Warnung auch mal daneben.")
         }
         .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
     }
@@ -243,7 +243,7 @@ struct WarnView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Was die Studien sagen").font(.body.weight(.semibold))
-                        Text("Und wie oft so etwas falsch liegt").font(.subheadline).foregroundStyle(Ink.soft)
+                        Text("Und wie oft so eine Warnung danebenliegt").font(.subheadline).foregroundStyle(Ink.soft)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 12)
@@ -266,9 +266,9 @@ private struct NightTape: View {
     var body: some View {
         let m = HealthBaseline.marks
         VStack(spacing: 6) {
-            Ticks(lit: lit).frame(height: 44)
+            Ticks(lit: lit).frame(height: 48).padding(.horizontal, -Ticks.air)
             GeometryReader { g in
-                Text("erste Einschätzung").position(x: Ticks.x(m.first, Double(g.size.width)), y: 9)
+                Text("erste Einschätzung").position(x: Ticks.x(Double(m.first), Double(g.size.width)), y: 9)
                 Text("ganz genau").frame(maxWidth: .infinity, alignment: .trailing)
             }
             .font(.footnote).foregroundStyle(Ink.soft).lineLimit(1)
@@ -289,19 +289,22 @@ private struct NightTape: View {
             set { lit = newValue }
         }
 
-        /// Wo der Strich für diese Nacht steht
-        static func x(_ night: Int, _ width: Double) -> Double { 2 + (width - 4) * Double(night - 1) / Double(HealthBaseline.marks.sure - 1) }
+        /// Platz links und rechts, damit das Leuchten nicht abgeschnitten wird
+        static let air: CGFloat = 12
+
+        /// Wo der Strich für diese Nacht steht, ohne den Platz am Rand
+        static func x(_ night: Double, _ width: Double) -> Double { 2 + (width - 4) * (night - 1) / Double(HealthBaseline.marks.sure - 1) }
 
         var body: some View {
             Canvas { c, size in
-                let base = Double(size.height) - 4, m = HealthBaseline.marks
+                let base = Double(size.height) - 8, m = HealthBaseline.marks, air = Double(Self.air), wide = Double(size.width) - 2 * air
                 for i in 1...m.sure {
-                    let tall = i == m.first || i == m.sure ? 25.0 : 15, x = Self.x(i, Double(size.width))
+                    let tall = i == m.first || i == m.sure ? 25.0 : 15, x = air + Self.x(Double(i), wide)
                     let p = Path { p in p.move(to: CGPoint(x: x, y: base - tall)); p.addLine(to: CGPoint(x: x, y: base)) }
                     c.stroke(p, with: .color(.white.opacity(Double(i) <= lit + 0.001 ? 1 : 0.28)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                 }
                 guard lit >= 1 else { return }
-                let x = 2 + (Double(size.width) - 4) * (min(lit, Double(m.sure)) - 1) / Double(m.sure - 1)
+                let x = air + Self.x(min(lit, Double(m.sure)), wide)
                 let hand = Path { p in p.move(to: CGPoint(x: x, y: base - 32)); p.addLine(to: CGPoint(x: x, y: base)) }
                 var glow = c
                 glow.addFilter(.shadow(color: .white.opacity(0.8), radius: 6))
