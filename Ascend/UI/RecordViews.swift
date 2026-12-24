@@ -69,7 +69,7 @@ struct Plates: View {
 
     var body: some View {
         if let problem = Rack.problem(exercise, load) {
-            Text(problem).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text(problem).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true)
         } else if let side = Rack.side(exercise, load) {
             HStack(alignment: .top, spacing: 10) {
                 PlateBar(side: side, from: from, tall: tall)
@@ -210,7 +210,7 @@ struct NewRecords: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(records.prefix(3)) { one($0) }
             if records.count > 3 {
-                Text("Dazu \(records.count == 4 ? "noch einer" : "noch welche") bei \(rest).").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Text("Auch neu bei \(rest).").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
         }
         .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: felt)
