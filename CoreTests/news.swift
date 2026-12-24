@@ -62,6 +62,8 @@ func testNews() {
     check(says(7.7, 57, tue) { $0.sessions = [Session(day: tue, focus: .push, place: .home, minutes: 40, logs: [])] }.hasSuffix("dein Training ist schon geschafft."), "Schon trainiert")
     for h in stride(from: 3.0, through: 11, by: 0.5) { for hr in [50.0, 57, 61, 72] { let t = says(h, hr); check(t.hasSuffix(".") && !t.contains("  ") && t.count < 60, "Satz: \(t)") } }
 
+    check(News.words(data(), tue) == "Foto, Gesicht, Kreatin und Parfüm" && News.words(data(), tue + 4) == News.words(data(), tue) && News.words(data { $0.care?.from = tue + 1 }, tue).contains("Gesicht"), "In den Einstellungen steht, was dabei ist")
+
     // MARK: Wann
     func plan(_ d: AppData, _ now: Date) -> [String: Note] { Dictionary(uniqueKeysWithValues: News.plan(d, now: now, cal).map { ($0.id, $0) }) }
     var p = plan(data(), at(tue - 1, 20))
@@ -119,10 +121,12 @@ func testNews() {
     // Zweite Lieferung am selben Tag
     var told = night; told.told = tue
     check(upd(told, at(tue, 8)) == News.Update(), "Nur einmal am Tag")
-    let shown = News.Card(id: "night", day: tue, title: "6:10\(gap)h geschlafen", body: "x")
+    let shown = News.Card(id: "night", day: tue, title: "6:10\(gap)h geschlafen", body: News.night(told, on: tue)!.body)
     u = upd(told, at(tue, 8), [shown])
     check(u.post.map(\.id) == ["night"] && u.post[0].quiet && u.drop.isEmpty, "Berichtigte Nacht: leise ersetzt: \(u)")
     check(upd(told, at(tue, 8), [News.Card(id: "night", day: tue, title: "7:42\(gap)h geschlafen", body: News.night(told, on: tue)!.body)]) == News.Update(), "Gleicher Text: nichts tun")
+    var fine = told; fine.health[tue.iso] = slept(7.75, 58)
+    check(News.night(fine, on: tue)!.body != News.night(told, on: tue)!.body && upd(fine, at(tue, 9), [card("morning", told)]) == News.Update(), "Ein Punkt mehr oder weniger ist keine Meldung wert")
     // Noch keine Nacht, Schalter aus, App offen
     check(upd(data(), at(tue, 8)) == News.Update(), "Ohne Nacht nichts")
     check(upd({ var d = solo; d.settings.nightNews = false; return d }(), at(tue, 8)) == News.Update(), "Schalter aus")

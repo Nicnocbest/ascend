@@ -117,6 +117,7 @@ struct HomeView: View {
         switch Demo.value("-open") {
         case "dad": dad = true
         case "settings": settings = true
+        case "fitbit": fitbit = true
         case "face": shoot()
         case "body": body_ = true
         default: break

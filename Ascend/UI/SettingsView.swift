@@ -1,10 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    /// Was iOS zu Mitteilungen sagt. nil: noch nicht nachgesehen
+    @State private var allowed: UNAuthorizationStatus?
     @State private var export: BackupFile?
     @State private var exporting = false
     @State private var importing = false
@@ -41,6 +46,8 @@ struct SettingsView: View {
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            // Auch nach der Rückkehr aus den iPhone-Einstellungen
+            .task(id: phase) { allowed = Demo.isOn && Demo.value("-remind") != "ask" ? .authorized : await Notifier.status() }
             // Speichern hängt innen, Laden außen. An derselben Ansicht kommen sich zwei Dateidialoge in die Quere.
             .fileExporter(isPresented: $exporting, document: export, contentType: BackupFile.type, defaultFilename: "Ascend \(store.today.iso)") { r in
                 if case .failure = r { say("Die Sicherung wurde nicht gespeichert.") }
@@ -141,22 +148,57 @@ struct SettingsView: View {
     private var reminders: some View {
         Section {
             SettingsTitle("Erinnerungen")
-            Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", store.data.care == nil ? "Foto, Kreatin und Tagesform" : "Foto, Pflege und Tagesform") }
+            if allowed == .denied || allowed == .notDetermined { silent }
+            Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", News.words(store.data, store.today)) }
             if store.data.settings.morningReminder {
-                DatePicker("Uhrzeit", selection: time, displayedComponents: .hourAndMinute)
+                DatePicker("Unter der Woche", selection: time(free: false), displayedComponents: .hourAndMinute)
+                DatePicker("Wochenende und Ferien", selection: time(free: true), displayedComponents: .hourAndMinute)
+                Toggle(isOn: remind(\.settings.perfume)) { two("Parfüm", "\(News.later) Minuten später nochmal, falls offen") }
             }
+            Toggle(isOn: remind(\.settings.nightNews)) { two("Wie die Nacht war", "Sobald sie morgens da ist") }
+            Toggle(isOn: remind(\.settings.sickNews)) { two("Wenn ich krank werden könnte", "Sobald dein Ruhepuls auffällig ist") }
             Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
         }
         .quietRows()
     }
 
-    private var time: Binding<Date> {
+    /// Ohne Erlaubnis bleibt alles hier drunter stumm, deshalb steht das ganz oben
+    private var silent: some View {
+        let never = allowed == .notDetermined
+        return Button {
+            if never {
+                Task { if await Notifier.allow() { Notifier.schedule(store.data) }; allowed = await Notifier.status() }
+            } else if let u = URL(string: UIApplication.openNotificationSettingsURLString) {
+                openURL(u)
+            }
+        } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(never ? "Mitteilungen erlauben" : "Mitteilungen sind aus").font(.body.weight(.semibold))
+                    Text(never ? "Sonst kann sich Ascend nicht bei dir melden." : "Tipp hier und schalte sie für Ascend ein.").font(.subheadline)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: never ? "bell" : "arrow.up.forward").font(.system(size: 17, weight: .semibold))
+            }
+            .foregroundStyle(.black)
+            .padding(18)
+            .background(.white, in: .rect(cornerRadius: 24))
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowButton())
+        .listRowSeparator(.hidden)
+    }
+
+    private func time(free: Bool) -> Binding<Date> {
         Binding(get: {
-            Calendar.current.date(from: DateComponents(hour: store.data.settings.reminderHour, minute: store.data.settings.reminderMinute)) ?? Date()
-        }, set: { d in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-            store.update { $0.settings.reminderHour = c.hour ?? 7; $0.settings.reminderMinute = c.minute ?? 0 }
-            Notifier.schedule(store.data.settings)
+            let t = News.time(store.data.settings, free: free)
+            return Calendar.current.date(from: DateComponents(hour: t.hour, minute: t.minute)) ?? Date()
+        }, set: { v in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: v), h = c.hour ?? 7, m = c.minute ?? 0
+            store.update { d in
+                if free { (d.settings.weekendHour, d.settings.weekendMinute) = (h, m) } else { (d.settings.reminderHour, d.settings.reminderMinute) = (h, m) }
+            }
+            Notifier.schedule(store.data)
         })
     }
 
@@ -208,12 +250,19 @@ struct SettingsView: View {
         .quietRows()
     }
 
-    private func remind(_ k: WritableKeyPath<AppData, Bool>) -> Binding<Bool> {
-        Binding(get: { store.data[keyPath: k] }, set: { v in
+    private func remind(_ k: WritableKeyPath<AppData, Bool>) -> Binding<Bool> { ask({ $0[keyPath: k] }) { $0[keyPath: k] = $1 } }
+
+    /// Noch nie umgestellt heißt an
+    private func remind(_ k: WritableKeyPath<AppData, Bool?>) -> Binding<Bool> { ask({ $0[keyPath: k] ?? true }) { $0[keyPath: k] = $1 } }
+
+    /// Schalter, der beim Einschalten erst iOS um Erlaubnis fragt
+    private func ask(_ get: @escaping (AppData) -> Bool, _ set: @escaping (inout AppData, Bool) -> Void) -> Binding<Bool> {
+        Binding(get: { get(store.data) }, set: { v in
             Task {
                 let ok = v ? await Notifier.allow() : true
-                store.update { $0[keyPath: k] = v && ok }
-                Notifier.schedule(store.data.settings)
+                store.update { set(&$0, v && ok) }
+                Notifier.schedule(store.data)
+                allowed = await Notifier.status()
                 if v && !ok { message = "Erlaub Mitteilungen in den iPhone-Einstellungen unter Ascend." }
             }
         })
@@ -372,8 +421,29 @@ struct FitbitView: View {
                 .padding(.top, 24)
                 Text(last.day == store.today ? "Von letzter Nacht" : "Vom \(last.day.dayMonth)").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 8)
             }
+            if let at = health.arrived { arrived(at).padding(.top, 24) }
             Button("Nochmal abgleichen") { Task { await health.connect(store) } }.buttonStyle(SolidButton(quiet: true)).padding(.top, 24)
-            Text("Fehlt eine Nacht, öffne kurz Google Health. Dann kommen die Werte nach.").font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+            Text(health.delivers ? "Neue Nächte kommen von selbst, auch wenn Ascend zu ist. Fehlt eine, öffne kurz Google Health." : "Neue Nächte holt sich Ascend beim Öffnen. Fehlt eine, öffne kurz Google Health.")
+                .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+        }
+    }
+
+    /// Wann zuletzt etwas Neues kam, und was hilft, wenn es zu lange her ist
+    private func arrived(_ at: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Hairline()
+            HStack {
+                Text("Letzte Werte").font(.body.weight(.semibold))
+                Spacer(minLength: 12)
+                Text(News.when(at, now: Demo.now)).foregroundStyle(Ink.soft)
+            }
+            .frame(minHeight: 56)
+            .accessibilityElement(children: .combine)
+            if Demo.now.timeIntervalSince(at) > 86_400 {
+                Text("Seit über einem Tag kam nichts Neues. Öffne einmal Google Health, dann kommen die Werte nach.")
+                    .font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
+            }
+            Hairline()
         }
     }
 

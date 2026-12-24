@@ -30,7 +30,7 @@ final class HealthService {
         return t > 0 ? Date(timeIntervalSince1970: t) : nil
     }()
     /// iOS weckt Ascend, sobald etwas Neues da ist. Fehlt der Installation das Recht dazu, bleibt es beim Nachsehen beim Öffnen.
-    var delivers = false
+    var delivers = Demo.isOn
 
     @ObservationIgnored private let reader = HealthReader()
     @ObservationIgnored private var running: Task<Void, Never>?
