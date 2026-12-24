@@ -15,7 +15,12 @@ shot() { # Name, Wartezeit, Argumente
   xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
 }
 shot 00-warm 6 -tab 0
-if [ -n "${SHOTS:-}" ]; then source ci/list.sh; else source ci/list.sh; fi
+# „[bilder 03 65 70]“ in der Commit-Nachricht macht nur diese Bilder
+WANT=$(printf '%s' "${MSG:-}" | sed -nE 's/.*\[bilder ([0-9 ]+)\].*/\1/p' | head -1)
+all=$(declare -f shot | sed '1s/shot/really/')
+eval "$all"
+shot() { [ -z "$WANT" ] || [[ " $WANT " == *" ${1%%-*} "* ]] || return 0; really "$@"; }
+for l in ci/list.sh ci/neu/*.sh; do [ -f "$l" ] && source "$l"; done
 # Abstürze einsammeln
 find ~/Library/Logs/DiagnosticReports -name 'Ascend*' -newer "$APP/Info.plist" -exec cp {} "$OUT/" \; 2>/dev/null
 ls "$OUT"

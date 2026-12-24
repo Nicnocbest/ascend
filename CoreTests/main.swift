@@ -1,6 +1,6 @@
 import Foundation
 
-// Läuft ohne Xcode: swiftc Ascend/Core/*.swift CoreTests/main.swift && ./main
+// Läuft ohne Xcode: swiftc Ascend/Core/*.swift CoreTests/*.swift -o t && ./t
 var failed = 0, passed = 0
 func check(_ ok: Bool, _ what: String, line: Int = #line) {
     if ok { passed += 1 } else { failed += 1; print("FEHLER Zeile \(line): \(what)") }
@@ -9,6 +9,24 @@ func near(_ a: Double?, _ b: Double, _ tol: Double) -> Bool { a.map { abs($0 - b
 
 struct Rng: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; let x = (s ^ (s >> 33)) &* 0xff51afd7ed558ccd; return x ^ (x >> 29) } }
 func gauss(_ g: inout Rng) -> Double { let u = Double.random(in: 1e-9..<1, using: &g), v = Double.random(in: 0..<1, using: &g); return (-2 * log(u)).squareRoot() * cos(2 * .pi * v) }
+
+// ./t care prüft nur die Pflege, ohne die langen Simulationen
+let parts: [String: @MainActor () -> Void] = [
+    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() },
+]
+func run(_ names: [String]) {
+    MainActor.assumeIsolated {
+        for n in names { if let t = parts[n] { t() } else { check(false, "Teil \(n) gibt es nicht") } }
+    }
+}
+func finish() -> Never {
+    print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
+    exit(failed == 0 ? 0 : 1)
+}
+if CommandLine.arguments.count > 1 {
+    run(Array(CommandLine.arguments.dropFirst()))
+    finish()
+}
 
 // MARK: Tage
 check(Day(1970, 1, 1).index == 0, "Epoche")
@@ -450,11 +468,5 @@ do {
     }
 }
 
-MainActor.assumeIsolated { testWorkout() }
-MainActor.assumeIsolated { testStorage() }
-testPlan()
-testHealth()
-testCare()
-testFood()
-print(failed == 0 ? "\(passed) Prüfungen ok" : "\(failed) von \(failed + passed) fehlgeschlagen")
-exit(failed == 0 ? 0 : 1)
+run(parts.keys.sorted())
+finish()

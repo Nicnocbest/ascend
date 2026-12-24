@@ -25,6 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Ascend-IPA, path: Ascend.ipa }
       - name: Simulator
+        env: { MSG: "${{ github.event.head_commit.message }}" }
         run: |
           xcodebuild -project Ascend.xcodeproj -scheme Ascend -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD" sim.log | sort -u | head -60; exit 1; }
