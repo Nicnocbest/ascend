@@ -304,7 +304,7 @@ struct FitbitView: View {
             VStack(alignment: .leading, spacing: 0) {
                 step(1, "Öffne Google Health und tippe oben links auf „Verbindungen“, dann „Apps und Dienste“ und „Apple Health“.")
                 step(2, "Tippe auf „Jetzt starten“ und „Alle Kategorien aktivieren“.")
-                step(3, "Komm zurück und verbinde Ascend.")
+                step(3, "Komm zurück und verbinde Ascend. Schalte alle Leserechte ein. Fragt dein iPhone, wie weit zurück, nimm alle Daten.")
             }
             .padding(.top, 18)
             Button { Task { await health.connect(store) } } label: {
