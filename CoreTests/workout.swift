@@ -58,10 +58,10 @@ func testWorkout() {
     // Übergang zur nächsten Übung
     do {
         let w = Workout(fresh(), day: day, focus: .push, place: .home)
-        for i in 1...4 {
+        for i in 1...3 {
             check(w.exercise.id == "bench" && w.setNumber == i, "Bankdrücken Satz \(i)")
             w.completeSet()
-            check(resting(w) && total(w) == (i < 4 ? 120 : 90), "Pause \(total(w))")
+            check(resting(w) && total(w) == (i < 3 ? 120 : 90), "Pause \(total(w))")
             if i == 1 {
                 // Doppelt getippt zählt nur einmal
                 w.completeSet(); w.completeSet(3)
@@ -79,9 +79,9 @@ func testWorkout() {
 
         // Zurück über die Grenze zwischen zwei Übungen
         w.undo()
-        check(w.exercise.id == "bench" && w.logs[0].sets.count == 3 && w.setNumber == 4 && w.phase == .set && w.load == 20, "Zurück zum letzten Satz Bankdrücken")
+        check(w.exercise.id == "bench" && w.logs[0].sets.count == 2 && w.setNumber == 3 && w.phase == .set && w.load == 20, "Zurück zum letzten Satz Bankdrücken")
         w.reps = 6; w.completeSet(); w.endRest(); w.completeSet(); w.undo()
-        check(w.exercise.id == "pushUpFeet" && w.logs[1].sets.isEmpty && w.logs[0].sets.map(\.reps) == [8, 8, 8, 6], "Rückgängig nimmt nur den letzten Satz: \(w.logs[0].sets.map(\.reps))")
+        check(w.exercise.id == "pushUpFeet" && w.logs[1].sets.isEmpty && w.logs[0].sets.map(\.reps) == [8, 8, 6], "Rückgängig nimmt nur den letzten Satz: \(w.logs[0].sets.map(\.reps))")
     }
 
     // Überspringen und wieder holen
@@ -203,13 +203,13 @@ func testWorkout() {
             for (r, l) in sets { w.load = l; w.reps = r; w.completeSet(); w.endRest() }
             return outcome(w, "row")
         }
-        var o = row([(10, 15), (10, 15), (10, 15), (10, 15)]); check(o.better && o.state.load == 15 && o.state.target == 11, "Wie geplant \(o.state)")
-        o = row([(10, 16.25), (10, 16.25), (10, 16.25), (10, 16.25)]); check(o.better && o.state.load == 16.25 && o.state.target == 11, "Mehr aufgelegt und geschafft \(o.state)")
-        o = row([(10, 15), (10, 15), (9, 17.5), (8, 17.5)]); check(o.state.load == 17.5 && o.state.target == 9 && o.better, "Mittendrin mehr: neues Gewicht ab 8 Wiederholungen \(o.state)")
-        o = row([(6, 20), (5, 20), (5, 20), (4, 20)]); check(!o.better && o.state.load == 20 && o.state.target == 8 && o.state.stall == 1, "Zu viel aufgelegt: noch ein Versuch \(o.state)")
-        o = row([(10, 15), (10, 15), (10, 12.5), (10, 12.5)]); check(!o.better && o.state.load == 15 && o.state.stall == 1, "Mittendrin leichter gemacht steigert nicht \(o.state)")
-        o = row([(10, 12.5), (10, 12.5), (10, 12.5), (10, 12.5)]); check(o.better && o.state.load == 12.5 && o.state.target == 11, "Ganz mit weniger trainiert: das zählt ab jetzt \(o.state)")
-        o = row([(10, 15), (10, 15)]); check(!o.better && o.state.load == 15 && o.state.target == 10, "Nur zwei von vier Sätzen \(o.state)")
+        var o = row([(10, 15), (10, 15), (10, 15)]); check(o.better && o.state.load == 15 && o.state.target == 11, "Wie geplant \(o.state)")
+        o = row([(10, 16.25), (10, 16.25), (10, 16.25)]); check(o.better && o.state.load == 16.25 && o.state.target == 11, "Mehr aufgelegt und geschafft \(o.state)")
+        o = row([(10, 15), (9, 17.5), (8, 17.5)]); check(o.state.load == 17.5 && o.state.target == 9 && o.better, "Mittendrin mehr: neues Gewicht ab 8 Wiederholungen \(o.state)")
+        o = row([(6, 20), (5, 20), (4, 20)]); check(!o.better && o.state.load == 20 && o.state.target == 8 && o.state.stall == 2, "Zu viel aufgelegt: noch ein Versuch \(o.state)")
+        o = row([(10, 15), (10, 12.5), (10, 12.5)]); check(!o.better && o.state.load == 15 && o.state.stall == 2, "Mittendrin leichter gemacht steigert nicht \(o.state)")
+        o = row([(10, 12.5), (10, 12.5), (10, 12.5)]); check(o.better && o.state.load == 12.5 && o.state.target == 11, "Ganz mit weniger trainiert: das zählt ab jetzt \(o.state)")
+        o = row([(10, 15), (10, 15)]); check(!o.better && o.state == ExerciseState(load: 15, target: 10), "Nur zwei von drei Sätzen: bleibt gleich \(o.state)")
     }
 
     // Offener letzter Satz
@@ -218,8 +218,8 @@ func testWorkout() {
         let w = Workout(d, day: day, focus: .pull, place: .home)
         w.skip(); w.skip()
         check(w.exercise.id == "curl" && !w.open, "Erster Satz ist nicht offen")
-        w.completeSet(); w.endRest(); w.completeSet(); w.endRest()
-        check(w.open && w.setNumber == 3 && w.reps == 9, "Letzter Satz ist offen, das Ziel steht als Anfang da")
+        w.completeSet(); w.endRest()
+        check(w.open && w.setNumber == 2 && w.reps == 9, "Letzter Satz ist offen, das Ziel steht als Anfang da")
         w.completeSet(12)
         let o = outcome(w, "curl"); check(o.state.target == 11, "Drei mehr geschafft: zwei Schritte \(o)")
         let n = Workout(fresh(), day: day, focus: .push, place: .home); finishAll(n)
@@ -240,7 +240,7 @@ func testWorkout() {
         var d = fresh()
         d.sessions = [Session(day: day - 3, focus: .push, place: .home, minutes: 40, logs: [ExerciseLog(id: "bench", target: 8, sets: Array(repeating: SetLog(reps: 8, load: 18.75, level: 0), count: 4))])]
         let w = Workout(d, day: day, focus: .push, place: .home); finishAll(w)
-        check(w.milestones == ["bench": "Zum ersten Mal mit 20 kg pro Seite"], "Erstes Mal mit 20 kg: \(w.milestones)")
+        check(w.milestones == ["bench": "Zum ersten Mal mit 20\u{00A0}kg pro Seite"], "Erstes Mal mit 20 kg: \(w.milestones)")
         d.formFor = [day.iso: .easy]
         let v = Workout(d, day: day, focus: .push, place: .home); v.load = 25; finishAll(v)
         check(v.milestones.isEmpty, "Am lockeren Tag gibt es keine Rekorde")
@@ -267,7 +267,7 @@ func testWorkout() {
         d.swaps["bench"] = "floorPress"; d.swaps["dips"] = "pushUpClose"; w.refresh(d)
         check(w.list.map(\.id) == ["bench", "pushUpFeet", "pushUpClose", "triceps", "dragon", "flutter"], "Getauscht wird, was noch offen ist: \(w.list.map(\.id))")
         check(w.logs[2].id == "pushUpClose" && w.states["pushUpClose"] != nil && w.doses.count == 6, "Alles passt zusammen")
-        for _ in 0..<3 { w.completeSet(); w.endRest() }
+        for _ in 0..<2 { w.completeSet(); w.endRest() }
         check(w.exercise.id == "pushUpFeet", "Weiter geht es")
         // Tausch gegen etwas, das schon dran ist: fällt weg
         d.swaps["triceps"] = "pushUpClose"; w.refresh(d)

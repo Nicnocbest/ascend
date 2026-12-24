@@ -33,6 +33,8 @@ struct DayForm: Equatable {
     /// Besser ganz pausieren
     var sick: Bool
     var parts: [Part]
+    /// Schlecht geschlafen, aber zuletzt schon locker trainiert: Heute geht es nach Plan weiter
+    var steady = false
 
     /// Woran es liegt, in einem Satz
     var reason: String {
@@ -46,7 +48,7 @@ struct DayForm: Equatable {
         if sick { return "Heute lieber Pause" }
         switch form {
         case .strong: return "Heute ist viel drin"
-        case .normal: return score == nil ? "Wie fit bist du?" : "Alles bereit"
+        case .normal: return score == nil ? "Wie fit bist du?" : steady ? "Trotzdem nach Plan" : "Alles bereit"
         case .easy: return "Heute etwas lockerer"
         }
     }
@@ -54,17 +56,40 @@ struct DayForm: Equatable {
 
 /// Rechnet jeden Morgen aus Schlaf, Puls und den letzten Tagen, wie viel heute drin ist.
 enum Readiness {
+    /// Darunter wird es locker, ab hier voll. Das Lineal in der App hat dieselben Grenzen.
+    static let easy = 58, strong = 84
+
     private static func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
 
-    /// Jugendliche brauchen 8 bis 10 Stunden. Dazu zählt, ob es mehr oder weniger war als sonst.
+    /// Jugendliche brauchen 8 bis 10 Stunden. Dazu zählt, ob es mehr oder weniger war als sonst. Ohne Vergleich gilt die Nacht als üblich.
     static func sleepShare(_ h: Double, usual: Double?) -> Double {
-        let enough = clamp((h - 4.5) / 4)
-        guard let u = usual else { return enough }
-        return 0.6 * enough + 0.4 * clamp(0.75 + (h - u) / 3)
+        0.6 * clamp((h - 4.5) / 4) + 0.4 * clamp(0.75 + (h - (usual ?? h)) / 3)
+    }
+
+    /// Eine einzelne kurze Nacht macht kaum schwächer, mehrere hintereinander schon. Deshalb zählen die zwei davor zu 40 Prozent mit.
+    /// Eine gute Nacht zählt sofort ganz.
+    static func rested(_ data: AppData, on day: Day, usual: Double?) -> Double? {
+        guard let h = data.health[day.iso]?.sleep else { return nil }
+        let before = [1, 2].compactMap { data.health[(day - $0).iso]?.sleep }
+        let past = before.isEmpty ? usual ?? h : before.reduce(0, +) / Double(before.count)
+        return max(h, 0.6 * h + 0.4 * past)
+    }
+
+    /// Dein Schlaf der zwei Wochen davor. So wird aus wochenlang kurzen Nächten nicht wochenlang lockeres Training.
+    static func usual(_ data: AppData, before day: Day) -> Double? {
+        let v = (3...16).compactMap { data.health[(day - $0).iso]?.sleep }
+        return v.count >= 5 ? HealthBaseline.median(v) : nil
     }
 
     /// z: Abweichung vom Normalwert in typischen Schwankungen, positiv ist anstrengender
     static func strainShare(_ z: Double) -> Double { clamp(0.8 - 0.22 * z) }
+
+    /// Eins der letzten zwei Trainings war schon locker, egal ob wegen der Tagesform oder in der leichten Woche
+    private static func spared(_ data: AppData, before day: Day) -> Bool {
+        data.sessions.filter { $0.day < day && day - $0.day <= 10 }.sorted { $0.day < $1.day }.suffix(2).contains { s in
+            s.light == true && !Block.phase(data, on: s.day).back
+        }
+    }
 
     static func of(_ data: AppData, on day: Day) -> DayForm {
         var parts: [DayForm.Part] = [], sum = 0.0, weight = 0.0
@@ -74,34 +99,38 @@ enum Readiness {
         }
         let h = data.health[day.iso], strain = HealthBaseline.strain(data, on: day)
         var known = false
-        if let s = h?.sleep {
+        let habit = usual(data, before: day)
+        if let s = h?.sleep, let r = rested(data, on: day, usual: habit) {
             known = true
-            let usual = HealthBaseline.sleepRange(data, before: day)?.mid
-            let d = usual.map { s - $0 } ?? 0
-            let note = usual == nil ? (s >= 8 ? "genug" : s >= 7 ? "geht noch" : "zu wenig") : abs(d) < 0.4 ? "wie sonst" : "\(Num.hours(abs(d))) \(d > 0 ? "mehr" : "weniger") als sonst"
-            add("Schlaf", "\(Num.hours(s)) h", sleepShare(s, usual: usual), note, 0.45)
+            let d = habit.map { s - $0 } ?? 0
+            let note = habit == nil ? (s >= 8 ? "genug" : s >= 7 ? "geht noch" : "zu wenig") : abs(d) < 0.4 ? "wie sonst" : "\(Num.hours(abs(d))) \(d > 0 ? "mehr" : "weniger") als sonst"
+            add("Schlaf", Num.hours(s) + Num.gap + "h", sleepShare(r, usual: habit), note, 0.45)
         }
         if let v = h?.restingHR, let z = strain.pulse {
             known = true
             add("Ruhepuls", Num.de(v, 0), strainShare(z), z > 1 ? "höher als sonst" : z < -1 ? "ruhiger als sonst" : "wie sonst", 0.30)
         }
         if let v = h?.hrv, let z = strain.hrv {
-            add("Erholung", "\(Num.de(v, 0)) ms", strainShare(z), z > 1 ? "niedriger als sonst" : z < -1 ? "höher als sonst" : "wie sonst", 0.10)
+            add("Erholung", Num.with(v, "ms", 0), strainShare(z), z > 1 ? "niedriger als sonst" : z < -1 ? "höher als sonst" : "wie sonst", 0.10)
         }
         // Was dir noch in den Knochen steckt
         var load = 0.0, why: [String] = []
         if data.week[(day - 1).weekday].plays { load += 1; why.append("Fußball") }
         if let s = data.session(on: day - 1), s.light != true { load += 1; why.append("Training") }
         if let s = data.session(on: day - 2), s.light != true { load += 0.5 }
-        add("Belastung", why.isEmpty ? "frei" : why.joined(separator: " + "), clamp(1 - 0.2 * load), why.isEmpty ? "gestern erholt" : "gestern", 0.15)
+        add("Belastung", why.isEmpty ? "frei" : why.joined(separator: " + "), clamp(1 - 0.15 * load), why.isEmpty ? "gestern erholt" : "gestern", 0.15)
 
-        var score = known ? Int((sum / weight * 100).rounded()) : nil
+        var score = known ? Int((sum / weight * 100).rounded()) : nil, steady = false
+        // Mehr als geplant gibt es nur nach genug Schlaf. Ein ruhiger Puls allein reicht nicht.
+        if (h?.sleep ?? 0) < 7.5 { score = score.map { min($0, strong - 1) } }
+        // Höchstens jedes dritte Training ist wegen einer schlechten Nacht locker, sonst kämst du bei wenig Schlaf nie weiter
+        if let s = score, s < easy, data.week[day.weekday].trains, spared(data, before: day) { score = easy; steady = true }
         let level = HealthBaseline.level(data, on: day)
         if level == .alert { score = min(score ?? 25, 25) }
         if level == .watch { score = min(score ?? 50, 50) }
-        let advice: Form = score.map { $0 >= 84 ? .strong : $0 < 58 ? .easy : .normal } ?? .normal
+        let advice: Form = score.map { $0 >= strong ? .strong : $0 < easy ? .easy : .normal } ?? .normal
         let own = data.formFor?[day.iso]
-        return DayForm(score: score, advice: advice, form: own ?? advice, chosen: own != nil, sick: level == .alert && own == nil, parts: parts)
+        return DayForm(score: score, advice: advice, form: own ?? advice, chosen: own != nil, sick: level == .alert && own == nil, parts: parts, steady: steady)
     }
 }
 
@@ -111,28 +140,44 @@ enum Block {
 
     struct Phase: Equatable {
         var index: Int
+        /// Die ersten Trainings nach einer langen Pause
+        var back = false
+        /// Fünf Trainings pro Woche oder mehr
+        var busy = false
         var light: Bool { index == Block.length - 1 }
         /// Bei so vielen Übungen kommt ein Satz dazu
-        var extra: Int { light ? 0 : index }
+        var extra: Int { light || busy ? 0 : index }
         var title: String { light ? "Leichte Woche" : "Woche \(index + 1) von \(Block.length)" }
         var text: String {
             if light { return "Weniger Sätze und Gewicht, damit deine Muskeln aufholen. Danach geht es schwerer weiter." }
+            if back { return "Willkommen zurück. Die ersten Trainings sind etwas leichter." }
+            if busy { return "Du trainierst oft. Deshalb kommen keine Sätze dazu, nur Wiederholungen und Gewicht." }
             return index == 0 ? "Der Start. Jede Woche kommt etwas dazu." : index == 1 ? "Ein Satz mehr als am Anfang." : "\(Num.words(index)) Sätze mehr als am Anfang."
         }
     }
 
-    /// Eine Woche zählt ab zwei Trainings. Nach einer ganzen Woche Pause geht es wieder von vorn los.
+    /// Eine Woche zählt ab zwei Trainings, die leichte schon ab einem. Nach einer ganzen Woche Pause geht es wieder von vorn los.
     static func phase(_ data: AppData, on day: Day) -> Phase {
-        guard let first = data.sessions.map(\.day).min() else { return Phase(index: 0) }
+        guard let first = data.sessions.map(\.day).min() else { return Phase(index: 0, busy: busy(data)) }
         var count: [Int: Int] = [:]
         for s in data.sessions { count[s.day.weekStart.index, default: 0] += 1 }
         var i = 0, monday = first.weekStart
         while monday < day.weekStart {
             let n = count[monday.index] ?? 0
-            if n == 0 { i = 0 } else if n >= 2 { i = (i + 1) % length }
+            if n == 0 { i = 0 } else if n >= 2 || i == length - 1 { i = (i + 1) % length }
             monday = monday + 7
         }
-        return Phase(index: i)
+        return Phase(index: i, back: back(data, on: day), busy: busy(data))
+    }
+
+    /// Der Plan ist für vier Trainings pro Woche gemacht. Ab fünf kämen mit den Extrasätzen zu viele zusammen.
+    static func busy(_ data: AppData) -> Bool { Planner.often(data) > 4 }
+
+    /// Drei Wochen Pause kosten kaum Kraft. War es länger, sind die ersten zwei Trainings leichter, nach acht Wochen die ersten vier.
+    private static func back(_ data: AppData, on day: Day) -> Bool {
+        let d = data.sessions.map(\.day).filter { $0 < day }.sorted() + [day]
+        guard let i = d.indices.dropFirst().last(where: { d[$0] - d[$0 - 1] > 21 }) else { return false }
+        return d.count - 1 - i < (d[i] - d[i - 1] > 56 ? 4 : 2)
     }
 }
 
@@ -172,26 +217,51 @@ struct Dose: Codable, Equatable {
 }
 
 enum Dosing {
+    /// Mehr Sätze bekommt keine Übung
+    static let most = 5
+
     /// Bis ans Limit nur da, wo keine Stange auf dich fallen kann und die Schulter nicht leidet
     static func mayOpen(_ e: Exercise) -> Bool { e.kind != .hold && !e.abs && !e.shoulder && e.id != "floorPress" }
 
+    /// Wo im Block Sätze dazukommen: erst die zweite Übung, dann die Arme, dann die Hauptübung. So wächst jeder Bereich mit.
+    /// Solange sich die Schulter beruhigt, kommt bei allem, was sie reizt, nichts dazu.
+    static func growth(_ data: AppData, _ list: [Exercise]) -> [Int] {
+        let free = calm(data, list), arms = list.firstIndex { [.triceps, .biceps].contains(Library.work[$0.id]?.main) }
+        var out: [Int] = []
+        for i in [1, arms ?? 2, 0] + Array(list.indices.dropFirst(2)) where list.indices.contains(i) && !out.contains(i) {
+            if list[i].sets < most, free[i] { out.append(i) }
+        }
+        return out
+    }
+
+    /// Darf hier etwas dazukommen?
+    private static func calm(_ data: AppData, _ list: [Exercise]) -> [Bool] {
+        let sore = list.contains { $0.shoulder && data.state($0.id).hold > 0 }
+        return list.map { data.state($0.id).hold == 0 && !(sore && $0.shoulder) }
+    }
+
+    /// Das Gewicht für heute, passend zu deinen Scheiben
+    private static func load(_ data: AppData, _ e: Exercise) -> Double {
+        let own = data.state(e.id).load
+        // Zum ersten Mal am Boden: nicht schwerer als zuletzt auf der Bank
+        let kg = e.id == "floorPress" && data.states[e.id] == nil ? min(own, data.state("bench").load) : own
+        return e.kind == .weight ? (kg / e.step).rounded(.down) * e.step : kg
+    }
+
     static func doses(_ data: AppData, _ list: [Exercise], form: Form, phase: Block.Phase) -> [Dose] {
-        list.enumerated().map { i, e in
-            let s = data.state(e.id)
-            var d = Dose(sets: e.sets, load: s.load)
-            if phase.light || form == .easy {
+        let busy = Block.busy(data), extra = busy ? 0 : phase.extra, grow = growth(data, list).prefix(extra), free = calm(data, list)
+        return list.enumerated().map { i, e in
+            var d = Dose(sets: e.sets + (grow.contains(i) ? 1 : 0), load: load(data, e))
+            if phase.light || phase.back || form == .easy {
                 d.light = true
-                d.sets = max(2, e.sets - 1)
-                if e.kind == .weight { d.load = max(e.step, ((s.load * 0.9) / e.step).rounded(.down) * e.step) }
+                d.sets = max(1, d.sets - 1)
+                if e.kind == .weight { d.load = Progression.lighter(e, d.load) }
                 return d
             }
-            // Solange sich die Schulter beruhigt, kommt dort nichts dazu
-            guard s.hold == 0 else { return d }
-            if i < phase.extra { d.sets += 1 }
-            if form == .strong {
-                if i == 0 { d.sets += 1 }
-                d.open = i < 3 && mayOpen(e)
-            }
+            // Drei Sätze über dem Grundplan sind genug. In der schwersten Woche kommt auch an guten Tagen keiner mehr dazu.
+            guard form == .strong, free[i] else { return d }
+            if i == 0, extra < Block.length - 2, !busy, d.sets < most { d.sets += 1 }
+            d.open = i < 3 && mayOpen(e)
             return d
         }
     }

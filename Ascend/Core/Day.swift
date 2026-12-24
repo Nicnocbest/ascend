@@ -118,11 +118,16 @@ enum Num {
         return n >= 0 && n < w.count ? w[n] : "\(n)"
     }
 
+    /// Geschütztes Leerzeichen: Zahl und Einheit bleiben in einer Zeile
+    static let gap = "\u{00A0}"
+
+    /// "20 kg", "4 g"
+    static func with(_ v: Double, _ unit: String, _ maxDigits: Int = 2) -> String { de(v, maxDigits) + gap + unit }
+
     /// "+6 %" / "−3 %"
     static func change(_ v: Double, digits: Int = 0, unit: String = "%") -> String {
         let r = (v * pow(10, Double(digits))).rounded() / pow(10, Double(digits))
-        let sign = r > 0 ? "+" : ""
-        return "\(sign)\(de(r, digits)) \(unit)"
+        return (r > 0 ? "+" : "") + de(r, digits) + (unit.isEmpty ? "" : gap + unit)
     }
 
     /// 7.7 → "7:42"
