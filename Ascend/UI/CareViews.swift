@@ -668,7 +668,7 @@ struct CareCard: View {
         }
         .sheet(isPresented: $setup) { CareSetup() }
         .onAppear { if Demo.value("-open") == "care-setup" { setup = true } }
-        .onDisappear { note = nil }
+        .onDisappear { self.note = nil }
     }
 
     private func row(_ title: String, _ detail: String, _ done: Bool?, _ run: @escaping () -> Void) -> some View {
