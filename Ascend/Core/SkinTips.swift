@@ -101,9 +101,10 @@ enum SkinTips {
 
     /// Was heute dran ist, das Wichtigste zuerst, höchstens vier
     static func today(_ d: AppData, _ today: Day) -> [SkinTip] {
-        let f = Facts(d, today), help = lastingTip(f)
+        let f = Facts(d, today), help = lastingTip(f), sore = red(f)
+        // Rote Haut soll sich erst beruhigen, bevor etwas aus der Apotheke dazukommt
         let rules = [
-            help?.id == "doctor" ? help : nil, new(f), red(f), help?.id == "doctor" || f.redder ? nil : help,
+            help?.id == "doctor" ? help : nil, new(f), sore, help?.id == "doctor" || sore != nil ? nil : help,
             picked(f), pimples(f), calm(f, help == nil), wash(f), sleep(f), sweet(f), salty(f), pores(f), warm(f), fresh(f), sun(f),
         ]
         return Array(rules.compactMap { $0 }.prefix(4))

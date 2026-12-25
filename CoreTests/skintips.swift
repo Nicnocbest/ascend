@@ -89,6 +89,7 @@ func testSkintips() {
     check(!ids(weeks(14) { _ in scan(4) }).contains("pharmacy") && !ids(weeks(14, every: 4) { _ in scan(6) }).contains("pharmacy"), "Vier Pickel oder nur vier Fotos: nein")
     let sore = weeks(14) { $0 == 0 ? scan(6, red: 8) : scan(6) }
     check(!ids(sore).contains("pharmacy") && ids(sore).first == "red", "Bei gereizter Haut nichts Neues aus der Apotheke: \(ids(sore))")
+    check(!ids(weeks(14) { _ in scan(6, red: 7) }).contains("pharmacy") && ids(weeks(28) { _ in scan(6, red: 7) }).first == "doctor", "Immer rot: erst beruhigen, nach vier Wochen trotzdem zum Hautarzt")
 
     // MARK: Rest
     check(ids(data(scan(1, pores: 20))) == ["calm", "pores"] && !ids(data(scan(1, pores: 20, sharp: false))).contains("pores") && !ids(data(scan(1, pores: 6))).contains("pores"), "Mitesser nur auf scharfen Fotos und ab ein paar mehr")
