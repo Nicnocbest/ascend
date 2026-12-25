@@ -117,7 +117,7 @@ func testCare() {
     check(shy[0].title == "Mit Wasser waschen" && shy[0].product == nil && shy[2].lines[2] == "Augenserum und Ausstreichen fallen heute weg, deine Haut ist röter als sonst.", "Und es steht da: \(shy[2].lines[2])")
     var bare = hot; bare.care?.items = [.wash]; bare.care?.serumFrom = nil; bare.care?.serumDue = nil
     let short = CarePlan.steps(.morning, bare, now: nine, calendar: cal)
-    check(short.map(\.item) == [.wash, .cool] && short[1].lines[1].hasPrefix("Ausstreichen fällt heute weg") && short[1].lines[2].contains("nie Eis"), "Ohne Creme steht es beim Kühlen: \(short.last?.lines ?? [])")
+    check(short.map(\.item) == [.wash, .cool] && short[1].lines[2].hasPrefix("Ausstreichen fällt heute weg") && short[1].lines[1].contains("Eis kommt nie"), "Ohne Creme steht es beim Kühlen: \(short.last?.lines ?? [])")
     bare.care?.puff = false; bare.care?.items = [.wash, .cream]
     check(CarePlan.steps(.morning, bare, now: nine, calendar: cal).last?.lines.last == "Die Augen lässt du frei.", "Was abgeschaltet ist, fällt auch nicht weg")
     check(items(.evening, hot, at(1, 9, 21, 0, 2027)) == [.wash, .cream] && CarePlan.steps(.evening, hot, now: at(1, 9, 21, 0, 2027), calendar: cal)[1].lines.allSatisfy { !$0.contains("fällt") }, "Abends steht davon nichts")
