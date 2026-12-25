@@ -286,6 +286,14 @@ func testLevel() {
     Workout.add(rest, [:], to: &after)
     check(Climb.gained(talk, after, today: start + 6)?.hasSuffix("m, Drachenfels geschafft") ?? false == (six.left <= 50), "Nach dem Training: \(Climb.gained(talk, after, today: start + 6) ?? "")")
     check(Climb.gained(before, d, today: start + 4) == "+50\u{00A0}m, noch 231\u{00A0}m bis zum Gipfel", "Oder wie weit es noch ist: \(Climb.gained(before, d, today: start + 4) ?? "")")
+    // Am Ende vom Training, gerechnet mit dem Stand beim Start
+    let w0 = Workout(none, day: start, focus: .pull, place: .home)
+    check(w0.climbed(pain: []) == nil, "Ohne einen Satz gibt es nichts")
+    while w0.phase != .finish { w0.completeSet(); w0.endRest() }
+    check(w0.climbed(pain: []) == "+40\u{00A0}m, noch 281\u{00A0}m bis zum Gipfel", "Das erste Training: \(w0.climbed(pain: []) ?? "")")
+    var saved = none
+    Workout.add(w0.session(pain: []), w0.next(pain: []), to: &saved)
+    check(Climb(saved, today: start).left == 281 && w0.climbed(pain: [])?.hasPrefix("+40") == true, "Stimmt mit Home überein und bleibt beim Speichern stehen")
     check(Climb.text(999) == "999\u{00A0}m" && Climb.text(8849) == "8849\u{00A0}m" && Climb.text(12345) == "12\u{202F}345\u{00A0}m" && Climb.text(0) == "0\u{00A0}m", "Zahlen")
     check(Level.rules.count == 3 && Level.rules[0] == "Training 40\u{00A0}m, mit einem neuen Rekord 50\u{00A0}m.", "Wofür es Höhenmeter gibt")
 
