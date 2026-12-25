@@ -17,6 +17,8 @@ struct CareFace: View {
     var smile = 0.0
     /// Ecken wie im Sucher einer Kamera
     var finder = false
+    /// Kühles, weißes Licht statt warmem
+    var cool = false
 
     @Environment(\.accessibilityReduceMotion) private var calm
 
@@ -25,7 +27,7 @@ struct CareFace: View {
         ZStack {
             TimelineView(.animation(minimumInterval: 1 / 60, paused: calm || zones.isEmpty)) { t in
                 Canvas { c, size in
-                    FaceMap.light(in: c, size, zones, at: calm ? 0 : t.date.timeIntervalSinceReferenceDate, levels(t.date))
+                    FaceMap.light(in: c, size, zones, at: calm ? 0 : t.date.timeIntervalSinceReferenceDate, levels(t.date), cool: cool)
                 }
             }
             .id("light" + name)
@@ -33,7 +35,7 @@ struct CareFace: View {
             FaceLines(smile: smile, awake: awake, finder: finder)
             TimelineView(.animation(minimumInterval: 1 / 60, paused: calm || motion == nil)) { t in
                 Canvas { c, size in
-                    FaceMap.hands(in: c, size, zones, motion, at: calm ? nil : t.date.timeIntervalSinceReferenceDate, levels(t.date))
+                    FaceMap.hands(in: c, size, zones, motion, at: calm ? nil : clock(t.date), levels(t.date))
                 }
             }
             .id("hands" + name)
@@ -45,6 +47,12 @@ struct CareFace: View {
     }
 
     private var name: String { zones.map(\.rawValue).joined() + (motion?.rawValue ?? "") }
+
+    /// Beim Zählen fängt die Bewegung mit dem Zähler an, sonst läuft sie einfach durch
+    private func clock(_ now: Date) -> Double {
+        guard let wash, let end, let s = wash.seconds else { return now.timeIntervalSinceReferenceDate }
+        return max(0, Double(s) - end.timeIntervalSince(now))
+    }
 
     /// Wie hell jede Stelle gerade ist
     private func levels(_ now: Date) -> [CareZone: Double] {
@@ -110,13 +118,14 @@ enum FaceMap {
         case .chin: return [Blob(m: Pt(x: 100, y: 189), rx: 19, ry: 9)]
         case .eyes: return pair(Blob(m: Pt(x: 73, y: 124), rx: 16, ry: 7))
         case .ears: return pair(Blob(m: Pt(x: 29, y: 111), rx: 6, ry: 13)) + [Blob(m: Pt(x: 100, y: 224), rx: 20, ry: 9)]
+        case .neck: return pair(Blob(m: Pt(x: 88, y: 219), rx: 8, ry: 13))
         }
     }
 
     private static func pair(_ b: Blob) -> [Blob] { [b, Blob(m: mirror(b.m), rx: b.rx, ry: b.ry)] }
 
     /// Weiches Licht auf den Stellen, das langsam atmet
-    static func light(in c: GraphicsContext, _ size: CGSize, _ zones: [CareZone], at time: Double, _ levels: [CareZone: Double]) {
+    static func light(in c: GraphicsContext, _ size: CGSize, _ zones: [CareZone], at time: Double, _ levels: [CareZone: Double], cool: Bool = false) {
         let f = Field(size), breath = 0.86 + 0.14 * sin(time * 1.7)
         var wide = c, near = c
         wide.addFilter(.blur(radius: 12 * f.s))
@@ -125,8 +134,8 @@ enum FaceMap {
             let k = (levels[z] ?? 1) * breath
             guard k > 0.01 else { continue }
             for b in blobs(z) {
-                wide.fill(f.oval(b.m, b.rx * 1.4, b.ry * 1.5), with: .color(Ink.glow.opacity(0.75 * k)))
-                near.fill(f.oval(b.m, b.rx * 0.85, b.ry * 0.85), with: .color(Ink.gain.opacity(0.85 * k)))
+                wide.fill(f.oval(b.m, b.rx * 1.4, b.ry * 1.5), with: .color((cool ? Color.white : Ink.glow).opacity((cool ? 0.42 : 0.75) * k)))
+                near.fill(f.oval(b.m, b.rx * 0.85, b.ry * 0.85), with: .color((cool ? Color.white : Ink.gain).opacity((cool ? 0.55 : 0.85) * k)))
             }
         }
     }
@@ -228,8 +237,45 @@ enum FaceMap {
         case .circle: circles(c, f, zones, time, levels)
         case .spread: spread(c, f, zones, time)
         case .pat: pat(c, f, time)
+        case .cloth: cloth(c, f, CareDrawing.cloth(at: time, held: !levels.isEmpty))
+        case .glide: CareDrawing.glides(at: time, levels).forEach { glide(c, f, $0, time == nil) }
         case nil: break
         }
+    }
+
+    /// Der Waschlappen deckt zu, was darunter liegt
+    private static func cloth(_ c: GraphicsContext, _ f: Field, _ l: CareDrawing.Cloth) {
+        guard l.alpha > 0.01 else { return }
+        let edge = Path { p in p.addLines(l.edge.map { f.at($0) }); p.closeSubpath() }
+        c.fill(edge, with: .color(.black.opacity(0.8 * l.alpha)))
+        c.fill(edge, with: .color(.white.opacity(0.24 * l.alpha)))
+        let hem = Path { p in p.addLines(l.hem.map { f.at($0) }); p.closeSubpath() }
+        c.stroke(hem, with: .color(.white.opacity(0.5 * l.alpha)), style: StrokeStyle(lineWidth: 1.9 * f.s, lineCap: .round, lineJoin: .round, dash: [CGFloat(4 * f.s), CGFloat(5 * f.s)]))
+        let loop = Path { p in p.addLines(l.loop.map { f.at($0) }) }
+        c.stroke(loop, with: .color(.white.opacity(l.alpha)), style: StrokeStyle(lineWidth: 2.6 * f.s, lineCap: .round, lineJoin: .round))
+        c.stroke(edge, with: .color(.white.opacity(l.alpha)), style: StrokeStyle(lineWidth: 3.4 * f.s, lineCap: .round, lineJoin: .round))
+    }
+
+    /// Eine Fingerspitze mit Spur. Steht das Bild still, zeigt ein Pfeil die Richtung.
+    private static func glide(_ c: GraphicsContext, _ f: Field, _ g: CareDrawing.Glide, _ still: Bool) {
+        let l = g.trail, n = l.count
+        if still {
+            let a = atan2(l[n - 1].y - l[n - 3].y, l[n - 1].x - l[n - 3].x)
+            let arrow = Path { p in
+                p.addLines(l.map { f.at($0) })
+                p.move(to: f.at(g.tip.x + 5 * cos(a + 2.5), g.tip.y + 5 * sin(a + 2.5)))
+                p.addLine(to: f.at(g.tip))
+                p.addLine(to: f.at(g.tip.x + 5 * cos(a - 2.5), g.tip.y + 5 * sin(a - 2.5)))
+            }
+            c.stroke(arrow, with: .color(.white.opacity(g.alpha)), style: StrokeStyle(lineWidth: 2.4 * f.s, lineCap: .round, lineJoin: .round))
+            return
+        }
+        // Mehrere Stücke übereinander, so läuft die Spur weich aus
+        for i in 0..<5 {
+            let part = Path { p in p.addLines(l[(i * (n - 2) / 5)...].map { f.at($0) }) }
+            c.stroke(part, with: .color(.white.opacity(0.2 * g.alpha)), style: StrokeStyle(lineWidth: 2.4 * f.s, lineCap: .round, lineJoin: .round))
+        }
+        c.fill(f.dot(g.tip, 3.6), with: .color(.white.opacity(g.alpha)))
     }
 
     /// Kleine Kreise mit den Fingerspitzen
@@ -514,7 +560,7 @@ struct CareView: View {
     // MARK: Gesicht
 
     private func face(_ step: CareStep) -> some View {
-        var g = CareFace(zones: step.zones)
+        var g = CareFace(zones: step.zones, cool: step.item == .cool)
         switch stage {
         case .photo:
             g.zones = []
@@ -530,6 +576,7 @@ struct CareView: View {
         case .after: break
         case .finish:
             g.zones = [.forehead, .nose, .cheeks, .chin]
+            g.cool = false
             g.smile = 1
         }
         return g
@@ -574,9 +621,8 @@ struct CareView: View {
         TimelineView(.periodic(from: .now, by: 0.2)) { t in
             let rest = end.timeIntervalSince(t.date)
             let left = max(0, Int(rest.rounded(.up)))
-            let zone = step.zone(after: Double(step.seconds ?? 0) - rest)
             VStack(alignment: .leading, spacing: 0) {
-                Text(zone?.label ?? step.title).font(.title.weight(.bold))
+                Text(step.name(after: Double(step.seconds ?? 0) - rest)).font(.title.weight(.bold))
                 Text("\(left)").font(.tall(tight ? 164 : 200)).lineLimit(1).minimumScaleFactor(0.5).frame(height: tight ? 142 : 172).padding(.leading, -6)
                     .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
                     .accessibilityLabel("Noch \(left) Sekunden")
@@ -732,7 +778,7 @@ struct CareSetup: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Deine Pflege").font(.title.weight(.bold)).padding(.top, 30).accessibilityAddTraits(.isHeader)
                 Text("Kurz und sanft. Einmal am Tag zählt als Haken.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-                Section_(title: "Das hast du").padding(.top, 28).padding(.bottom, 4)
+                Section_(title: "Das gehört dazu").padding(.top, 28).padding(.bottom, 4)
                 item(.wash, "Mild und ohne Körnchen")
                 Hairline()
                 item(.cream, "Am besten ohne Duftstoffe")
@@ -740,6 +786,8 @@ struct CareSetup: View {
                 item(.sun, "Kommt von März bis September dazu")
                 Hairline()
                 serum
+                Hairline()
+                Toggle(isOn: Binding(get: { care.puff != false }, set: { care.puff = $0 ? nil : false })) { two("Morgens gegen Schwellungen", "Kühlen und ausstreichen, gut eine Minute") }.frame(minHeight: 72)
                 Section_(title: "Erinnern").padding(.top, 30).padding(.bottom, 4)
                 Toggle(isOn: $care.afterWorkout) { two("Nach dem Training", "Zehn Minuten nach dem Ende") }.frame(minHeight: 72)
                 Hairline()
@@ -792,7 +840,7 @@ struct CareSetup: View {
         return Button {
             // Immer in der Reihenfolge, in der es drankommt
             let now = on ? care.items.filter { $0 != i } : care.items + [i]
-            care.items = CareItem.allCases.filter { now.contains($0) }
+            care.items = CareItem.products.filter { now.contains($0) }
         } label: {
             HStack(spacing: 12) {
                 two(i.label, note)
