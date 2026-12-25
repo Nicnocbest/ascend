@@ -18,14 +18,16 @@ func buffer(_ i: CGImage) -> CVPixelBuffer {
 }
 let a = CommandLine.arguments
 do {
-    let plain = try await FaceAnalyzer.process(load(a[1], 2000), angle: .front, straighten: false)
-    save(plain.aligned, "out/face-plain.jpg")
-    save(Img.flip(plain.aligned)!, "out/face-flip.jpg")
     let r = try await FaceAnalyzer.process(load(a[1], 2000), angle: .front)
-    print("Abstand geschätzt: \(Int(r.distance ?? 0)) cm")
     save(r.aligned, "out/face-aligned.jpg")
-    print("Gesicht: Augen \(r.metrics.eyes.map { Num.de($0) } ?? "nil"), Haut \(r.metrics.skin.map { Num.de($0) } ?? "nil"), Haare \(r.metrics.hair.map { Num.de($0) } ?? "nil") cm, \(r.aligned.width)x\(r.aligned.height)")
+    save(Img.flip(r.aligned)!, "out/face-flip.jpg")
+    print("Gesicht: Augen \(r.metrics.eyes.map { Num.de($0) } ?? "nil"), Haut \(r.metrics.skin.map { Num.de($0) } ?? "nil"), Haare \(r.metrics.hair.map { Num.de($0) } ?? "nil") cm, Licht \(r.metrics.light.map { Num.de($0) } ?? "nil"), \(r.aligned.width)x\(r.aligned.height)")
 } catch { print("Gesicht FEHLER:", error) }
+do {
+    let r = try await SkinAnalyzer.process(load(a[1], 4032))
+    save(r.aligned, "out/skin-aligned.jpg")
+    print("Haut: Rötung \(Num.de(r.scan.red, 1)) (\(r.scan.tone.label)), gleichmäßig \(r.scan.even), scharf \(r.scan.sharp), Pickel \(r.scan.count(.pimple)), Bereiche \(r.scan.count(.patch)), Poren \(r.scan.count(.pore)), Stellen \(r.scan.zones.mapValues { Num.de($0, 1) })")
+} catch { print("Haut FEHLER:", error) }
 for p in a.dropFirst(2) {
     let i = load(p, 1920), b = buffer(i)
     let q = VNDetectHumanBodyPoseRequest()

@@ -156,12 +156,11 @@ enum Report {
 
     private static func face(_ data: AppData) -> ReportGroup? {
         let front = data.faces(.front)
-        guard let start = front.first(where: \.guided) else { return nil }
         let lines = FaceTrend.Kind.allCases.compactMap { k -> ReportLine? in
-            guard let c = FaceTrend.change(k, from: start, faces: front), c.sure else { return nil }
+            guard let c = FaceTrend.change(k, faces: front), c.sure else { return nil }
             return ReportLine(tone: c.value > 0 ? .better : .attention, text: k.title, note: c.value > 0 ? "" : c.words, value: c.text)
         }
-        return lines.isEmpty ? nil : ReportGroup(title: "Seit deinem ersten App-Foto", lines: lines)
+        return lines.isEmpty ? nil : ReportGroup(title: "Seit deinen ersten App-Fotos", lines: lines)
     }
 
     private static func body(_ data: AppData) -> ReportGroup? {

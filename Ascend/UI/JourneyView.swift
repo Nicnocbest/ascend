@@ -303,10 +303,8 @@ struct ImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pick: PhotosPickerItem?
     @State private var source: CGImage?
-    @State private var lens: Double?
     @State private var result: FaceAnalyzer.Result?
     @State private var mirrored = false
-    @State private var straight = true
     @State private var date = Day(2025, 1, 1).date
     @State private var working = false
     @State private var problem: String?
@@ -334,7 +332,7 @@ struct ImportView: View {
         }
         .onChange(of: pick) { _, p in if let p { Task { await load(p) } } }
         .onChange(of: angle) { clear() }
-        .onAppear { if Demo.value("-open") == "import", let i = Demo.portrait("demo-0")?.cgImage { result = .init(aligned: i, metrics: FaceMetrics(), distance: 31) } }
+        .onAppear { if Demo.value("-open") == "import", let i = Demo.portrait("demo-0")?.cgImage { result = .init(aligned: i, metrics: FaceMetrics()) } }
     }
 
     private func shown(_ r: FaceAnalyzer.Result) -> some View {
@@ -374,10 +372,7 @@ struct ImportView: View {
     }
 
     @ViewBuilder private func tools(_ r: FaceAnalyzer.Result) -> some View {
-        HStack(spacing: 10) {
-            chip("Spiegeln", "arrow.left.and.right", mirrored) { withAnimation(.snappy) { mirrored.toggle() } }
-            if angle == .front, (r.distance ?? 0) < 120 { chip("Entzerren", "perspective", straight) { straight.toggle(); Task { await measure() } } }
-        }
+        chip("Spiegeln", "arrow.left.and.right", mirrored) { withAnimation(.snappy) { mirrored.toggle() } }
         Text("Viele Selfies sind gespiegelt. Liegt dein Scheitel auf der falschen Seite, tipp auf „Spiegeln“.")
             .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
         DatePicker("Aufgenommen am", selection: $date, in: ...Date(), displayedComponents: .date)
@@ -398,7 +393,7 @@ struct ImportView: View {
     }
 
     private func clear() {
-        result = nil; pick = nil; problem = nil; source = nil; lens = nil; mirrored = false; straight = true
+        result = nil; pick = nil; problem = nil; source = nil; mirrored = false
     }
 
     private func load(_ p: PhotosPickerItem) async {
@@ -420,7 +415,6 @@ struct ImportView: View {
             return
         }
         source = i
-        lens = Img.lens(d)
         if let day = Img.day(d) { date = day.date }
         await measure()
     }
@@ -431,7 +425,7 @@ struct ImportView: View {
         working = true
         defer { working = false }
         do {
-            let r = try await FaceAnalyzer.process(i, angle: side, lens: lens, straighten: straight)
+            let r = try await FaceAnalyzer.process(i, angle: side)
             // Inzwischen auf eine andere Seite gewechselt: dann gehört das Ergebnis nicht mehr hierher
             guard side == angle, source != nil else { return }
             withAnimation(.snappy) { result = r }
@@ -447,7 +441,7 @@ struct ImportView: View {
         guard let r = result else { return }
         do {
             let f = try PhotoVault.save(mirrored ? Img.flip(r.aligned) ?? r.aligned : r.aligned)
-            store.bring(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics))
+            store.bring(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics, plain: true))
             dismiss()
         } catch {
             problem = "Speichern hat nicht geklappt. Ist auf dem iPhone noch Platz?"

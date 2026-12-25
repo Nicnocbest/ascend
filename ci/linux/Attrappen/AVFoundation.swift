@@ -77,3 +77,27 @@ public final class AVAudioSessionPortDescription { public let portType: AVAudioS
 public final class AVAudioSessionRouteDescription { public let outputs: [AVAudioSessionPortDescription]; public init(_ o: [AVAudioSession.Port]) { outputs = o.map(AVAudioSessionPortDescription.init) } }
 extension AVAudioSession { public struct Port: Hashable, RawRepresentable, Sendable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let bluetoothA2DP = Port(rawValue: "a2dp"), bluetoothHFP = Port(rawValue: "hfp"), bluetoothLE = Port(rawValue: "le"), headphones = Port(rawValue: "phones"), usbAudio = Port(rawValue: "usb"), builtInSpeaker = Port(rawValue: "speaker") } }
 extension AVAudioSession { public var currentRoute: AVAudioSessionRouteDescription { AVAudioSessionRouteDescription([]) } }
+
+// Scharfstellen und Belichten (iOS 26)
+extension AVCaptureDevice {
+  public enum FocusMode: Int { case locked, autoFocus, continuousAutoFocus }
+  public enum ExposureMode: Int { case locked, autoExpose, continuousAutoExposure, custom }
+  public func lockForConfiguration() throws {}
+  public func unlockForConfiguration() {}
+  public var maxAvailableVideoZoomFactor: CGFloat { 1 }
+  public var videoZoomFactor: CGFloat { get { 1 } set {} }
+  public var isFocusPointOfInterestSupported: Bool { true }
+  public var focusPointOfInterest: CGPoint { get { .zero } set {} }
+  public func isFocusModeSupported(_ focusMode: FocusMode) -> Bool { true }
+  public var focusMode: FocusMode { get { .locked } set {} }
+  public var isExposurePointOfInterestSupported: Bool { true }
+  public var exposurePointOfInterest: CGPoint { get { .zero } set {} }
+  public func isExposureModeSupported(_ exposureMode: ExposureMode) -> Bool { true }
+  public var exposureMode: ExposureMode { get { .locked } set {} }
+  public var isAdjustingFocus: Bool { false }
+  public var minimumFocusDistance: Int { -1 }
+  public var iso: Float { 0 }
+  public var exposureDuration: CMTime { .zero }
+  public var lensAperture: Float { 0 }
+}
+extension CMTime { public var seconds: Double { 0 } }

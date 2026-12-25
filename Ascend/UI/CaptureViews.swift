@@ -285,7 +285,7 @@ struct FaceCaptureView: View {
             await retry("Das Foto ließ sich nicht speichern. Ist auf dem iPhone noch Platz?")
             return
         }
-        let entry = FaceEntry(day: store.today, angle: shot.angle, guided: true, file: file, metrics: r.metrics)
+        let entry = FaceEntry(day: store.today, angle: shot.angle, guided: true, file: file, metrics: r.metrics, plain: true)
         store.add(entry)
         saved.append(entry)
         await next(cam)
@@ -366,9 +366,7 @@ struct FaceCaptureView: View {
     // MARK: Danach
 
     private var result: some View {
-        let front = store.data.faces(.front)
-        let first = front.first(where: \.guided)
-        let list = first.map { f in FaceTrend.Kind.allCases.compactMap { FaceTrend.change($0, from: f, faces: front) } } ?? []
+        let front = store.data.faces(.front), list = FaceTrend.Kind.allCases.compactMap { FaceTrend.change($0, faces: front) }.filter(\.sure)
         return VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
             pictures
@@ -435,10 +433,12 @@ struct FaceCaptureView: View {
             let what = start.count > 1 ? "Das ist dein Start für beide Seiten." : one.angle == .left ? "Das ist dein Start für links." : "Das ist dein Start für rechts."
             return what + " In Journey steht daneben immer das neueste."
         }
-        guard saved.contains(where: { $0.angle == .front }) else { return "In Journey siehst du beide neben deinem Start." }
-        let front = store.data.faces(.front).filter(\.guided)
-        let none = front.first.map { f in FaceTrend.Kind.allCases.allSatisfy { FaceTrend.change($0, from: f, faces: front) == nil } } ?? true
-        return front.count < 3 || none ? "Nach ein paar Tagen siehst du hier, was sich verändert." : nil
+        guard let shot = saved.last(where: { $0.angle == .front }) else { return "In Journey siehst du beide neben deinem Start." }
+        // Mit Sonne auf einer Seite misst man den Schatten statt der Haut
+        if !shot.metrics.fair { return "Das Licht war auf beiden Seiten verschieden. Das Foto ist gespeichert, für die Werte zählt es nicht. Schau nächstes Mal direkt zum Fenster." }
+        let front = store.data.faces(.front), n = FaceTrend.missing(front)
+        if n > 0 { return "Gutes Licht. Noch \(n == 1 ? "ein Foto" : "\(n) Fotos") wie dieses, dann siehst du hier, was sich verändert." }
+        return FaceTrend.Kind.allCases.contains { FaceTrend.change($0, faces: front)?.sure == true } ? nil : "Noch kein klarer Unterschied zu deinen ersten Fotos."
     }
 
     /// Nach einem Foto von vorne geht es mit der Pflege weiter, wenn die Ansicht darunter das möchte

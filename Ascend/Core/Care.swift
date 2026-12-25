@@ -3,26 +3,32 @@ import Observation
 
 /// Womit du dein Gesicht pflegst, in der Reihenfolge, in der es drankommt
 enum CareItem: String, Codable, CaseIterable, Identifiable {
-    case wash, serum, cream, sun
+    case wash, cool, serum, cream, drain, sun
     var id: String { rawValue }
+
+    /// Was man hat und auswählt. Nur das steht in `Care.items`, denn ältere Versionen kennen die anderen Schritte nicht.
+    static let owned: [CareItem] = [.wash, .serum, .cream, .sun]
 
     /// Wie das Produkt heißt
     var label: String {
         switch self {
         case .wash: return "Porenreiniger oder Waschgel"
+        case .cool: return "Kühlen"
         case .serum: return "Augenserum"
         case .cream: return "Feuchtigkeitscreme"
+        case .drain: return "Ausstreichen"
         case .sun: return "Sonnencreme"
         }
     }
 
-    /// Ein Wort für die Aufzählung
-    fileprivate var word: String {
+    /// Ein Wort für die Aufzählung. Kühlen und Ausstreichen stehen nicht drin, sonst wird die Zeile auf Home zu lang.
+    fileprivate var word: String? {
         switch self {
         case .wash: return "waschen"
         case .serum: return "Augenserum"
         case .cream: return "eincremen"
         case .sun: return "Sonnencreme"
+        case .cool, .drain: return nil
         }
     }
 }
@@ -52,11 +58,39 @@ struct Care: Codable, Equatable {
     var washed: Date? = nil
     /// Morgens kühlen und ausstreichen, damit Schwellungen schneller weggehen. nil heißt an
     var puff: Bool? = nil
+    /// Wie deine Produkte heißen, Schlüssel `CareItem.rawValue`. Was fehlt, heißt wie in `names`
+    var products: [String: String]? = nil
+    /// Bis zu diesem Tag morgens nur Wasser, der Reiniger ist abends dran. nil heißt: bis `mildUntil`
+    var mild: Day? = nil
+
+    static let names: [CareItem: String] = [.wash: "CeraVe Porentiefe Reinigung", .cream: "CeraVe Feuchtigkeitslotion", .serum: "alverde Eye Caffeine Shot"]
+    /// Salicylsäure kann die Haut austrocknen und röten. Deshalb erst mal zwei Wochen nur abends.
+    static let mildUntil = Day(2027, 1, 8)
+
+    /// nil heißt: kein Name, dann steht auch nichts da
+    func product(_ i: CareItem) -> String? {
+        let n = (products?[i.rawValue] ?? Self.names[i] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? nil : n
+    }
+
+    /// Gespeichert wird nur, was anders heißt als vorgegeben
+    mutating func rename(_ i: CareItem, _ name: String) {
+        var p = products ?? [:]
+        p[i.rawValue] = name == Self.names[i] ?? "" ? nil : name
+        products = p.isEmpty ? nil : p
+    }
+
+    func isMild(_ day: Day) -> Bool { day <= mild ?? Self.mildUntil }
+
+    /// An heißt: noch bis zum vorgegebenen Tag, danach wieder für zwei Wochen
+    mutating func setMild(_ on: Bool, today: Day) {
+        mild = !on ? today - 1 : today <= Self.mildUntil ? nil : today + 13
+    }
 }
 
 /// Stellen im Gesicht, die bei einem Schritt leuchten
 enum CareZone: String, CaseIterable, Identifiable {
-    case forehead, nose, cheeks, chin, eyes, ears
+    case forehead, nose, cheeks, chin, eyes, ears, neck
     var id: String { rawValue }
 
     var label: String {
@@ -67,28 +101,26 @@ enum CareZone: String, CaseIterable, Identifiable {
         case .chin: return "Kinn"
         case .eyes: return "Unter den Augen"
         case .ears: return "Ohren"
-        }
-    }
-
-    /// Anteil an der Waschzeit
-    fileprivate var share: Double {
-        switch self {
-        case .forehead: return 8
-        case .nose: return 5
-        case .cheeks: return 11
-        case .chin: return 6
-        default: return 0
+        case .neck: return "Hals"
         }
     }
 }
 
 /// Wie sich die Finger bei einem Schritt bewegen
-enum CareMotion: String { case circle, spread, pat }
+enum CareMotion: String {
+    case circle, spread, pat
+    /// Ein Waschlappen legt sich auf Augen und Wangen
+    case cloth
+    /// Die Finger gleiten von der Nase zu den Ohren und den Hals hinunter
+    case glide
+}
 
 /// Ein Schritt der Anleitung
 struct CareStep: Identifiable, Equatable {
     var item: CareItem
     var title: String
+    /// Wie dein Produkt heißt, steht unter der Überschrift
+    var product: String? = nil
     /// Ein bis drei kurze Sätze
     var lines: [String]
     /// So lange dauert es, mit Zähler zum Mitlaufen
@@ -99,15 +131,39 @@ struct CareStep: Identifiable, Equatable {
     var motion: CareMotion
     var id: String { item.rawValue }
 
+    /// Alles auf einmal: Der Waschlappen liegt still, und mit geschlossenen Augen siehst du eh nicht hin
+    private var still: Bool { motion == .cloth }
+
     /// Welche Stelle gerade dran ist, wenn der Zähler so viele Sekunden läuft
     func zone(after elapsed: Double) -> CareZone? {
-        guard seconds != nil else { return nil }
+        guard seconds != nil, !still else { return nil }
         return zones.first { elapsed < span($0).upperBound } ?? zones.last
+    }
+
+    /// Steht groß über dem Zähler
+    func name(after elapsed: Double) -> String {
+        guard let z = zone(after: elapsed) else { return title }
+        guard motion == .glide else { return z.label }
+        return z == .neck ? "Den Hals hinunter" : "Zu den Ohren"
+    }
+
+    /// Anteil an der Zeit
+    private func share(_ z: CareZone) -> Double {
+        switch (z, motion) {
+        case (.cheeks, .glide): return 5
+        case (.neck, .glide): return 4
+        case (.forehead, _): return 8
+        case (.nose, _): return 5
+        case (.cheeks, _): return 11
+        case (.chin, _): return 6
+        default: return 0
+        }
     }
 
     /// 0…1, wie hell eine Stelle beim Zählen leuchtet. Das Licht wandert weich weiter.
     func light(_ z: CareZone, after elapsed: Double) -> Double {
         guard seconds != nil, zones.contains(z) else { return 0 }
+        if still { return 1 }
         let s = span(z), soft = 0.7
         let up = z == zones.first ? 1 : (elapsed - s.lowerBound) / soft + 0.5
         let down = z == zones.last ? 1 : (s.upperBound - elapsed) / soft + 0.5
@@ -117,9 +173,9 @@ struct CareStep: Identifiable, Equatable {
 
     /// Von wann bis wann eine Stelle dran ist
     private func span(_ z: CareZone) -> ClosedRange<Double> {
-        let all = zones.reduce(0) { $0 + $1.share }, scale = Double(seconds ?? 0) / max(1, all)
-        let before = zones.prefix { $0 != z }.reduce(0) { $0 + $1.share }
-        return before * scale...(before + z.share) * scale
+        let all = zones.reduce(0) { $0 + share($1) }, scale = Double(seconds ?? 0) / max(1, all)
+        let before = zones.prefix { $0 != z }.reduce(0) { $0 + share($1) }
+        return before * scale...(before + share(z)) * scale
     }
 }
 
@@ -165,9 +221,10 @@ enum CarePlan {
         guard let c = data.care else { return .none }
         if let from = c.serumFrom {
             guard day >= from else { return .soon(from) }
-            // Der erste Tag ist der, an dem du es wirklich zum ersten Mal nimmst
-            var used = false
-            for i in from.index..<max(from.index, day.index) where data.checks[Day(index: i).iso]?.care?.contains(.morning) == true { used = true }
+            // Der erste Tag ist der, an dem du es wirklich zum ersten Mal nimmst. War die Haut da zu rot, blieb es weg.
+            let used = (from.index..<max(from.index, day.index)).lazy.map(Day.init(index:)).contains { d in
+                data.checks[d.iso]?.care?.contains(.morning) == true && !SkinTips.redder(data, d)
+            }
             return .active(first: !used)
         }
         guard let due = c.serumDue else { return .none }
@@ -194,12 +251,36 @@ enum CarePlan {
         // Wer morgens trainiert, nimmt danach gleich alles vom Morgen mit
         let whole = m == .morning || (covers(m, now: now, calendar: calendar).contains(.morning) && !done(data, .morning, now: now, calendar: calendar))
         let again = m == .evening && washed(c, now: now)
+        // Deutlich röter als sonst: heute so sanft wie möglich
+        let red = SkinTips.redder(data, today), puff = whole && c.puff != false
+        var drops: Bool? = nil
+        if whole, case let .active(first) = serum(data, on: today) { drops = first }
+        /// Was deshalb wegfällt, steht im letzten Schritt davor
+        var less: String?
+        if red, puff || drops != nil {
+            let what = [drops == nil ? nil : "Augenserum", puff ? "Ausstreichen" : nil].compactMap { $0 }.joined(separator: " und ")
+            less = "\(what) \(puff && drops != nil ? "fallen" : "fällt") heute weg, deine Haut ist röter als sonst."
+        }
+        let creams = c.items.contains(.cream)
         var out: [CareStep] = []
-        if !again { out.append(wash(c)) }
-        if whole, case let .active(first) = serum(data, on: today) { out.append(eyes(first)) }
-        if c.items.contains(.cream) { out.append(cream(again)) }
-        if whole, c.items.contains(.sun), sunny(today) { out.append(sun) }
+        if !again { out.append(wash(c, water(m, data, red, now: now, calendar))) }
+        if puff { out.append(cool(creams ? nil : less)) }
+        if let first = drops, !red { out.append(eyes(first, c)) }
+        if creams { out.append(cream(again, less, c)) }
+        if puff, !red { out.append(drain) }
+        if whole, c.items.contains(.sun), sunny(today) { out.append(sun(c)) }
         return out
+    }
+
+    /// Warum diesmal nur Wasser
+    private enum Water { case morning, used }
+
+    /// Solange die Haut geschont wird: morgens nur Wasser und der Reiniger höchstens einmal am Tag. nil heißt: mit Reiniger
+    private static func water(_ m: CareMoment, _ data: AppData, _ red: Bool, now: Date, _ cal: Calendar) -> Water? {
+        guard let c = data.care, c.items.contains(.wash), red || c.isMild(Day(now, calendar: cal)) else { return nil }
+        if m == .morning { return .morning }
+        let done = data.checks[day(m, now: now, calendar: cal).iso]?.care ?? []
+        return done.contains(.workout) || done.contains(.evening) ? .used : nil
     }
 
     /// Kürzlich gewaschen und seitdem nicht mehr trainiert
@@ -208,17 +289,40 @@ enum CarePlan {
         return now.timeIntervalSince(w) < clean
     }
 
-    private static func wash(_ c: Care) -> CareStep {
+    private static func wash(_ c: Care, _ water: Water?) -> CareStep {
+        let all: [CareZone] = [.forehead, .nose, .cheeks, .chin]
+        if let water {
+            return CareStep(item: .wash, title: "Mit Wasser waschen", lines: [
+                water == .morning ? "Nur lauwarmes Wasser, kein Reiniger. Den nimmst du abends." : "Nur lauwarmes Wasser. Der Reiniger war heute schon dran.",
+                "Tupf dich danach mit einem sauberen Handtuch sanft ab.",
+            ], seconds: 15, then: "Jetzt abtupfen", zones: all, motion: .circle)
+        }
         let gel = c.items.contains(.wash)
-        return CareStep(item: .wash, title: "Gesicht waschen", lines: [
+        return CareStep(item: .wash, title: "Gesicht waschen", product: gel ? c.product(.wash) : nil, lines: [
             "Wasch dir die Hände und mach dein Gesicht lauwarm nass.",
             gel ? "Verteil den Reiniger mit den Fingerspitzen in kleinen Kreisen, ohne zu schrubben." : "Kreise mit den Fingerspitzen sanft über die Haut, ohne zu schrubben.",
             gel ? "Spül alles ab und tupf dich mit einem sauberen Handtuch trocken." : "Tupf dich mit einem sauberen Handtuch trocken.",
-        ], seconds: 30, then: gel ? "Jetzt abspülen" : "Jetzt abtrocknen", zones: [.forehead, .nose, .cheeks, .chin], motion: .circle)
+        ], seconds: 30, then: gel ? "Jetzt abspülen" : "Jetzt abtrocknen", zones: all, motion: .circle)
     }
 
-    private static func eyes(_ first: Bool) -> CareStep {
-        CareStep(item: .serum, title: "Augenserum", lines: first ? [
+    // Die beiden gegen Schwellungen. Kühlen und sanftes Streichen helfen kurz, mehr ist nicht belegt.
+
+    private static func cool(_ less: String?) -> CareStep {
+        CareStep(item: .cool, title: "Kühlen", lines: [
+            "Mach einen sauberen Waschlappen mit kühlem Wasser nass und drück ihn aus.",
+            less ?? "Leg ihn auf Augen und Wangen. Eis kommt nie direkt auf die Haut.",
+            less == nil ? "Tupf dich danach nur leicht ab." : "Leg ihn auf Augen und Wangen, nie Eis. Tupf dich danach nur leicht ab.",
+        ], seconds: 30, then: "Jetzt abtupfen", zones: [.eyes, .cheeks], motion: .cloth)
+    }
+
+    private static let drain = CareStep(item: .drain, title: "Ausstreichen", lines: [
+        "Streich ganz sanft von der Nase zu den Ohren, dann den Hals hinunter.",
+        "Fast ohne Druck und nicht über Pickel.",
+        "Das wirkt ein paar Stunden. Sobald du auf bist, geht eine Schwellung auch von allein zurück.",
+    ], seconds: 45, then: "Das reicht", zones: [.cheeks, .neck], motion: .glide)
+
+    private static func eyes(_ first: Bool, _ c: Care) -> CareStep {
+        CareStep(item: .serum, title: "Augenserum", product: c.product(.serum), lines: first ? [
             "Nimm beim ersten Mal nur ganz wenig und streich es mit der Metallspitze unter beide Augen.",
             "Klopf es sanft ein. Es enthält Alkohol, also weg vom Wimpernrand und nicht ins Auge.",
             "Brennt es oder wird es rot, wasch es ab und lass es weg.",
@@ -229,23 +333,25 @@ enum CarePlan {
         ], zones: [.eyes], motion: .pat)
     }
 
-    private static func cream(_ again: Bool) -> CareStep {
-        CareStep(item: .cream, title: "Eincremen", lines: again ? [
+    private static func cream(_ again: Bool, _ less: String?, _ c: Care) -> CareStep {
+        CareStep(item: .cream, title: "Eincremen", product: c.product(.cream), lines: again ? [
             "Gewaschen hast du vorhin schon, das reicht.",
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
             "Verteil sie sanft nach außen und lass die Augen frei.",
         ] : [
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
-            "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist.",
-            "Die Augen lässt du frei.",
+            less == nil ? "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist." : "Verteil sie sanft nach außen und lass die Augen frei.",
+            less ?? "Die Augen lässt du frei.",
         ], zones: [.forehead, .nose, .cheeks, .chin], motion: .spread)
     }
 
-    private static let sun = CareStep(item: .sun, title: "Sonnencreme", lines: [
-        "Nimm reichlich, am besten mit Lichtschutzfaktor 30 oder mehr.",
-        "Verteil sie auf Gesicht, Ohren und Hals.",
-        "Bist du lange draußen, creme nach zwei Stunden nach.",
-    ], zones: [.forehead, .nose, .cheeks, .chin, .ears], motion: .spread)
+    private static func sun(_ c: Care) -> CareStep {
+        CareStep(item: .sun, title: "Sonnencreme", product: c.product(.sun), lines: [
+            "Nimm reichlich, am besten mit Lichtschutzfaktor 30 oder mehr.",
+            "Verteil sie auf Gesicht, Ohren und Hals.",
+            "Bist du lange draußen, creme nach zwei Stunden nach.",
+        ], zones: [.forehead, .nose, .cheeks, .chin, .ears], motion: .spread)
+    }
 
     // MARK: Wann
 
@@ -298,7 +404,7 @@ enum CarePlan {
 
     /// "Nach dem Training: waschen und eincremen"
     static func text(_ m: CareMoment, _ data: AppData, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let w = steps(m, data, now: now, calendar: calendar).map(\.item.word)
+        let w = steps(m, data, now: now, calendar: calendar).compactMap(\.item.word)
         let list = w.count == 2 ? w.joined(separator: " und ") : w.joined(separator: ", ")
         switch m {
         case .workout: return "Nach dem Training: " + list

@@ -96,7 +96,7 @@ struct StoryView: View {
         .font(.subheadline.weight(.semibold))
         .foregroundStyle(Ink.soft)
         .padding(.top, 4)
-        if angle == .front { changes(start, shots).padding(.top, 14) }
+        if angle == .front { changes(shots).padding(.top, 14) }
     }
 
     /// Hierhin rollt die Seite beim Heranfahren
@@ -254,14 +254,14 @@ struct StoryView: View {
         }
     }
 
-    @ViewBuilder private func changes(_ start: FaceEntry, _ shots: [FaceEntry]) -> some View {
-        // Auf dem alten Foto lassen sich die Haare nicht messen, dann zählt das erste aus der App
-        let first = start.guided ? start : Story.first(store.data, angle)
-        let list = FaceTrend.Kind.allCases.compactMap { k in (k == .hair ? first : start).flatMap { FaceTrend.change(k, from: $0, faces: shots) } }
-        if !list.isEmpty {
+    @ViewBuilder private func changes(_ shots: [FaceEntry]) -> some View {
+        let list = FaceTrend.Kind.allCases.compactMap { FaceTrend.change($0, faces: shots) }
+        if list.isEmpty {
+            if angle == .front, let t = wait(shots) { small(t) }
+        } else {
             VStack(spacing: 0) {
                 ForEach(list, id: \.kind) { c in
-                    row(c, start, shots)
+                    row(c, shots)
                     if c.kind != list.last?.kind { Hairline() }
                 }
             }
@@ -270,17 +270,23 @@ struct StoryView: View {
             if list.contains(where: { $0.sure && $0.value < 0 && $0.kind != .hair }) {
                 small("Haut und Augen schwanken, zum Beispiel nach kurzen Nächten. Entscheidend ist die Linie über Wochen.")
             }
-            if !start.guided {
-                small("Das Licht war auf dem alten Foto anders, deshalb ist dieser Vergleich nur grob. Genau wird er ab dem ersten App-Foto.")
-            }
+            small("Verglichen werden deine ersten App-Fotos mit den letzten, und nur die mit gleichmäßigem Licht.")
         }
+    }
+
+    /// Was noch fehlt, bis sich etwas vergleichen lässt
+    private func wait(_ shots: [FaceEntry]) -> String? {
+        let n = FaceTrend.missing(shots)
+        guard shots.contains(where: \.guided) else { return nil }
+        if n == 0 { return "In ein paar Tagen siehst du hier, was sich verändert hat." }
+        return "Noch \(n == 1 ? "ein Foto" : "\(n) Fotos") mit gleichmäßigem Licht, dann siehst du hier, was sich verändert. Schau dafür direkt zum Fenster."
     }
 
     private func small(_ t: String) -> some View {
         Text(t).font(.footnote).foregroundStyle(Ink.soft).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func row(_ c: FaceTrend.Change, _ start: FaceEntry, _ shots: [FaceEntry]) -> some View {
+    private func row(_ c: FaceTrend.Change, _ shots: [FaceEntry]) -> some View {
         let on = near == c.kind, tone = c.sure && c.value > 0 ? Ink.gain : Color.white, big = type.isAccessibilitySize
         return Button { look(c.kind) } label: {
             HStack(spacing: 16) {
@@ -289,7 +295,7 @@ struct StoryView: View {
                         Text(c.kind.title).font(.body.weight(.semibold))
                         Image(systemName: on ? "minus.magnifyingglass" : "plus.magnifyingglass").font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? Color.white : Ink.faint)
                     }
-                    Text(words(c, start)).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(big ? 3 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(c.words).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(big ? 3 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 8)
                 if !big { Spark(values: series(c.kind, shots), color: tone).frame(width: 64, height: 30) }
@@ -300,14 +306,9 @@ struct StoryView: View {
         .buttonStyle(RowButton())
         // Das gewählte bleibt hell, die anderen treten zurück
         .opacity(near == nil || on ? 1 : 0.45)
-        .accessibilityLabel("\(c.kind.title), \(words(c, start)), \(c.text)")
+        .accessibilityLabel("\(c.kind.title), \(c.words), \(c.text)")
         .accessibilityHint(on ? "Zeigt wieder das ganze Bild" : "Fährt beide Bilder heran")
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// Haare werden meistens seit dem ersten App-Foto gemessen. Ist das selbst der Start, heißt es auch so.
-    private func words(_ c: FaceTrend.Change, _ start: FaceEntry) -> String {
-        c.kind == .hair && c.sure && start.guided ? (c.value > 0 ? "länger als am Start" : "kürzer als am Start") : c.words
     }
 
     /// Hat das Augenserum etwas gebracht? Ehrlich, auch wenn nichts zu sehen ist.
@@ -319,7 +320,7 @@ struct StoryView: View {
 
     /// Werte so gedreht, dass nach oben immer besser heißt
     private func series(_ k: FaceTrend.Kind, _ shots: [FaceEntry]) -> [Double] {
-        let a = Array(shots.filter(\.guided).compactMap { $0.metrics[keyPath: k.key] }.suffix(45)), sign = k == .hair ? 1.0 : -1.0
+        let a = Array(shots.filter { $0.guided && $0.metrics.fair }.compactMap { $0.metrics[keyPath: k.key] }.suffix(45)), sign = k == .hair ? 1.0 : -1.0
         return a.indices.map { i in a[max(0, i - 3)...i].reduce(0, +) / Double(min(4, i + 1)) * sign }
     }
 }

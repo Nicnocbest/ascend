@@ -12,7 +12,9 @@ func gauss(_ g: inout Rng) -> Double { let u = Double.random(in: 1e-9..<1, using
 
 // ./t care prüft nur die Pflege, ohne die langen Simulationen
 let parts: [String: @MainActor () -> Void] = [
-    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "story": { testStory() }, "recap": { testRecap() }, "records": testRecords, "warmup": { testWarmup() }, "bedtime": { testBedtime() }, "hair": { testHair() }, "news": { testNews() }, "phases": { testPhases() }, "posture": testPosture, "skin": testSkin, "skinpage": { testSkinPage() }, "rear": { testRear() },
+    "workout": testWorkout, "storage": testStorage, "plan": { testPlan() }, "health": { testHealth() }, "care": { testCare() }, "food": { testFood() }, "story": { testStory() }, "recap": { testRecap() }, "records": testRecords, "warmup": { testWarmup() }, "bedtime": { testBedtime() }, "hair": { testHair() }, "news": { testNews() }, "phases": { testPhases() }, "posture": testPosture, "skin": testSkin,
+    "skintips": testSkintips,
+    "skinpage": { testSkinPage() }, "rear": { testRear() },
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {
@@ -106,7 +108,7 @@ d.swaps["pushUpClose"] = "dips"
 check(!Planner.exercises(d, .push, .dad).contains { $0.id == "dips" }, "Tausch nur, wenn es am Ort geht")
 for f in Focus.allCases { for p in Place.allCases { let m = Planner.minutes(Planner.exercises(d, f, p), d); check(m >= 25 && m <= 60, "Dauer \(f) \(p): \(m)"); print("  \(f) \(p): \(m) Minuten, \(Planner.exercises(d, f, p).map(\.id))") } }
 
-// MARK: Entzerren
+// MARK: Umgerechnete Fotos aus älteren Versionen
 do {
     let nose = Perspective.depth(0, 4.2), cheek = Perspective.depth(5.7, 3), side = Perspective.depth(7, 0), ear = Perspective.depth(9, 0), chin = Perspective.depth(0, 10), brow = Perspective.depth(0, -5)
     print("  Kopfform: Nase \(Num.de(nose, 1)), Wange \(Num.de(cheek, 1)), Schläfe \(Num.de(side, 1)), Ohr \(Num.de(ear, 1)), Kinn \(Num.de(chin, 1)), Stirn \(Num.de(brow, 1)) cm")
@@ -121,7 +123,7 @@ do {
             worst = max(worst, hypot(s.x - X * close, s.y - (v * close + Perspective.aim)))
         } }
         for y in [-6.0, 0, 5, 9] { last = -1; for i in 0...180 { let s = Perspective.source(Double(i) * 0.05, y, from: near); if s.x <= last { fold = true }; last = s.x } }
-        check(worst < 0.05, "Entzerren aus \(near) cm trifft auf \(worst) cm genau")
+        check(worst < 0.05, "Umrechnen aus \(near) cm trifft auf \(worst) cm genau")
         check(!fold, "Kein Punkt doppelt aus \(near) cm")
         let eye = Perspective.source(3.05, 0, from: near)
         check(abs(eye.x - 3.05) < 0.25 && abs(eye.y) < 0.25, "Augen bleiben stehen (\(near) cm: \(eye))")
@@ -137,11 +139,20 @@ do {
     func spot(_ d: Double) -> (Int, Int) { (Int(256 + 6.5 * d / (d + z) * Perspective.px), Int(280 + ((3 - Perspective.aim) * d / (d + z) + Perspective.aim) * Perspective.px)) }
     let a = spot(near), b = spot(150)
     for j in -3...3 { for i in -3...3 { for c in 0..<3 { px[((a.1 + j) * 512 + a.0 + i) * 4 + c] = 240 } } }
-    let r = Perspective.straighten(PixelImage(w: 512, h: 680, px: px), from: near)
+    let r = Perspective.warp(PixelImage(w: 512, h: 680, px: px)) { Perspective.source($0, $1, from: near) }
     check(r.px[(b.1 * 512 + b.0) * 4] > 200 && b.0 - a.0 > 8, "Punkt am Rand landet richtig (\(a) nach \(b))")
     check(r.px[(300 * 512 + 256) * 4] == 60, "Fläche bleibt gleichmäßig")
-    let m = Perspective.straighten(Mask(w: 512, h: 680, px: (0..<(512 * 680)).map { $0 % 512 > a.0 ? 255 : 0 }), from: near)
-    check(!m.on(b.0 - 6, b.1) && m.on(b.0 + 6, b.1), "Maske wandert mit")
+    // Und wieder zurück: So werden Fotos aus älteren Versionen wieder wie aus der Kamera
+    let back = Perspective.restore(r, from: near)
+    check(back.px[(a.1 * 512 + a.0) * 4] > 200 && back.px[(b.1 * 512 + b.0) * 4] < 90, "Zurückgerechnet sitzt der Punkt wieder am alten Platz")
+    for d in [31.0, 48, 70] {
+        var off = 0.0
+        for x in stride(from: -9.0, through: 9, by: 1.5) { for y in stride(from: -8.0, through: 12, by: 2) {
+            let t = Perspective.target(x, y, from: d), s = Perspective.source(t.x, t.y, from: d)
+            off = max(off, hypot(s.x - x, s.y - y))
+        } }
+        check(off < 0.02, "Hin und zurück aus \(d) cm trifft auf \(off) cm genau")
+    }
     check(Perspective.half(r).w == 256, "Halbe Größe")
 }
 
@@ -390,14 +401,38 @@ let e1 = BodyEntry(day: Day(2026, 12, 23), height: 172, metrics: BodyMetrics(sho
 var e2 = e1; e2.metrics.shoulders = 42.6; check(BodyMeasure.change(e1, e2, \.shoulders)!.sure == false, "0,6 cm ist noch Messrauschen")
 e2.metrics.shoulders = 44; check(BodyMeasure.change(e1, e2, \.shoulders)!.sure, "2 cm ist echt")
 
-// MARK: Gesicht: Vergleich mit dem Startfoto
-func face(_ dd: Int, _ e: Double, _ sk: Double, guided: Bool = true) -> FaceEntry { FaceEntry(day: Day(2026, 12, 23) + dd, angle: .front, guided: guided, file: "x", metrics: FaceMetrics(eyes: e, skin: sk, hair: 3 + Double(dd) * 0.04)) }
-let fs = (0..<20).map { face($0, 8 - Double($0) * 0.15, 2.0) }
-let ce = FaceTrend.change(.eyes, from: fs[0], faces: fs)!
-check(ce.value > 20 && ce.sure && ce.words == "heller als am Start", "Augen besser \(ce)")
-check(FaceTrend.change(.skin, from: fs[0], faces: fs)!.sure == false, "Haut unverändert")
-check(near(FaceTrend.change(.hair, from: fs[0], faces: fs)!.value, 0.68, 0.1), "Haare in cm")
-check(FaceTrend.change(.hair, from: face(-300, 8, 2, guided: false), faces: fs) == nil, "Haare nicht mit alten Fotos vergleichen")
+// MARK: Gesicht: Vergleich mit den ersten Fotos
+func face(_ dd: Int, _ e: Double, _ sk: Double, guided: Bool = true, light: Double? = 0.2, hair: Double? = nil) -> FaceEntry { FaceEntry(day: Day(2026, 12, 23) + dd, angle: .front, guided: guided, file: "x", metrics: FaceMetrics(eyes: e, skin: sk, hair: hair ?? 3 + Double(dd) * 0.04, light: light)) }
+do {
+    let fs = (0..<30).map { face($0, 10 - Double($0) * 0.1, 2.0) }
+    let ce = FaceTrend.change(.eyes, faces: fs)!
+    check(near(ce.value, 27.3, 0.5) && ce.sure && ce.words == "heller als am Anfang", "Augen besser \(ce)")
+    check(FaceTrend.change(.skin, faces: fs)!.sure == false, "Haut unverändert")
+    check(near(FaceTrend.change(.hair, faces: fs)!.value, 1.0, 0.01) && FaceTrend.change(.hair, faces: fs)!.sure, "Haare in cm")
+    // Genau das ging schief: zweiter Tag, Sonne von der Seite, nasse Haare
+    let bad = [face(0, 12, 2.4, hair: 4.5), face(1, 9, 2.2, light: 1.1), face(2, 6, 2, light: 4.2, hair: 3)]
+    check(FaceTrend.Kind.allCases.allSatisfy { FaceTrend.change($0, faces: bad) == nil }, "Nach drei Tagen keine Zahlen")
+    let sun = (0..<30).map { face($0, 10, 2, light: 1.4) }
+    check(FaceTrend.Kind.allCases.allSatisfy { FaceTrend.change($0, faces: sun) == nil } && FaceTrend.missing(sun) == 6, "Schiefes Licht zählt nie")
+    check(FaceTrend.change(.eyes, faces: (0..<30).map { face($0, 10, 2, light: nil) }) == nil, "Alte Fotos ohne Angabe zum Licht auch nicht")
+    check(FaceTrend.change(.eyes, faces: Array(fs.prefix(6))) == nil && FaceTrend.change(.eyes, faces: Array(fs.prefix(7))) != nil && FaceTrend.missing(Array(fs.prefix(4))) == 2 && FaceTrend.missing(fs) == 0, "Ab sechs Fotos und sechs Tagen")
+    check(FaceTrend.change(.hair, faces: Array(fs.prefix(20))) == nil, "Haare erst nach drei Wochen")
+    check(FaceTrend.change(.hair, faces: (0..<30).map { face($0, 9, 2, hair: 4 - Double($0) * 0.05) }) == nil, "Haare werden nicht kürzer")
+    // Ein Ausreißer am Anfang oder Ende ändert nichts
+    var odd = fs; odd[0].metrics.eyes = 30; odd[29].metrics.eyes = 0
+    check(abs(FaceTrend.change(.eyes, faces: odd)!.value - ce.value) < 3, "Ein schlechtes Foto kippt nichts")
+    check(FaceTrend.change(.eyes, faces: fs.shuffled()) == ce, "Reihenfolge egal")
+    check(FaceTrend.change(.eyes, faces: [face(-600, 20, 5, guided: false)] + fs) == ce, "Das Foto von 2025 zählt nicht mit")
+    // Licht: gleichmäßig, eine Seite dunkler, zwei Farben
+    func lit(_ l: (Int, Int, Int), _ r: (Int, Int, Int)) -> PixelImage {
+        var px = [UInt8](repeating: 255, count: 512 * 680 * 4)
+        for i in 0..<(512 * 680) { let c = i % 512 < 256 ? l : r; px[i * 4] = UInt8(c.0); px[i * 4 + 1] = UInt8(c.1); px[i * 4 + 2] = UInt8(c.2) }
+        return PixelImage(w: 512, h: 680, px: px)
+    }
+    let skin = (205, 160, 135)
+    check(FaceMeasure.light(lit(skin, skin))! < 0.01 && FaceMeasure.light(lit(skin, (190, 148, 125)))! < 0.7, "Gleichmäßiges Licht")
+    check(FaceMeasure.light(lit(skin, (130, 100, 85)))! > 1.2 && FaceMeasure.light(lit((225, 160, 100), (170, 150, 165)))! > 2, "Schatten und zwei Lichtfarben fallen auf")
+}
 
 // MARK: Speichern und laden
 let enc = JSONEncoder(), dec = JSONDecoder()

@@ -158,13 +158,16 @@ enum News {
     static func morning(_ d: AppData, on day: Day) -> (title: String, body: String, buttons: [Todo])? {
         let all = due(d, day), open = all.filter { !done(d, $0, day) }
         guard !open.isEmpty else { return nil }
+        // Zur Haut nur etwas, solange die Pflege noch offen ist und alles kurz bleibt
+        let skin = done(d, .care, day) ? nil : SkinTips.morning(d, day)
+        func body(_ t: String) -> String { skin.map { t.count + $0.count < 150 ? "\(t) \($0)" : t } ?? t }
         let words = open.map { word($0, day) }, buttons = [Todo.perfume, .creatine, .photo].filter(open.contains)
         if let n = night(d, on: day) {
-            return (n.title, "\(n.body) \(open == all ? "" : "Noch ")\(list(words)).", buttons)
+            return (n.title, body("\(n.body) \(open == all ? "" : "Noch ")\(list(words))."), buttons)
         }
-        guard open == all else { return ("Noch offen", list(words) + ".", buttons) }
+        guard open == all else { return ("Noch offen", body(list(words) + "."), buttons) }
         // Erst das Foto, denn Creme verändert, wie die Haut darauf aussieht
-        return ("Guten Morgen", "Erst \(day.weekday == 6 ? "die" : "das") \(words[0]), dann \(list(Array(words.dropFirst()))).", buttons)
+        return ("Guten Morgen", body("Erst \(day.weekday == 6 ? "die" : "das") \(words[0]), dann \(list(Array(words.dropFirst())))."), buttons)
     }
 
     // MARK: Was regelmäßig kommt

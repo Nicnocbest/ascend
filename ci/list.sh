@@ -48,11 +48,11 @@ shot 47-first-report 3 -fresh 1 -tab 3
 shot 48-expiry 4 -tab 0 -open settings -ends 1 -y 900
 shot 49-saved 3 -tab 0 -open face -stage saved
 shot 50-home-rows 4 -tab 0 -y 420
-shot 51-care-photo 3 -tab 0 -open care-morning
+shot 51-care-evening 3 -tab 0 -care serum -hour 21 -open care-evening -step 0
 shot 52-care-wash 3 -tab 0 -care serum -open care-morning -step 0
-shot 53-care-count 3 -tab 0 -care serum -open care-morning -step 0 -wash 16
-shot 54-care-serum 3 -tab 0 -care first -open care-morning -step 1
-shot 55-care-cream 3 -tab 0 -care serum -open care-morning -step 2
+shot 53-care-count 3 -tab 0 -care serum -open care-morning -step 0 -wash 8
+shot 54-care-serum 3 -tab 0 -care first -open care-morning -step 2
+shot 55-care-cream 3 -tab 0 -care serum -open care-morning -step 3
 shot 56-care-setup 4 -tab 0 -care none -open care-setup
 shot 57-home-ask-serum 4 -tab 0 -care ask -y 420
 shot 58-home-gym 4 -tab 0 -care gym -done 1 -hour 17 -y 420

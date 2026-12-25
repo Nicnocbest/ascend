@@ -27,6 +27,25 @@ enum FaceMeasure {
         return Double(mid.reduce(0, +)) / Double(mid.count)
     }
 
+    /// Wie verschieden die beiden Wangen beleuchtet sind, in Helligkeit und Farbe. Ab 1 fällt es deutlich auf.
+    static func light(_ img: PixelImage) -> Double? {
+        let mid = (eyeL.x + eyeR.x) / 2
+        func cheek(_ side: Double) -> (l: Double, a: Double, b: Double)? {
+            let e = Ellipse(c: Pt(x: mid + side * 0.62 * ipd, y: eyeL.y + 0.64 * ipd), rx: 0.18 * ipd, ry: 0.18 * ipd)
+            var l: [Float] = [], a: [Float] = [], b: [Float] = []
+            for y in max(0, Int(e.c.y - e.ry))...min(img.h - 1, Int(e.c.y + e.ry)) {
+                for x in max(0, Int(e.c.x - e.rx))...min(img.w - 1, Int(e.c.x + e.rx)) where e.contains(Double(x), Double(y)) {
+                    let i = (y * img.w + x) * 4, c = Lab.from(img.px[i], img.px[i + 1], img.px[i + 2])
+                    l.append(c.l); a.append(c.a); b.append(c.b)
+                }
+            }
+            guard let L = trimmedMean(l), let A = trimmedMean(a), let B = trimmedMean(b) else { return nil }
+            return (L, A, B)
+        }
+        guard let l = cheek(-1), let r = cheek(1) else { return nil }
+        return max(abs(l.l - r.l) / 14, hypot(l.a - r.a, l.b - r.b) / 8)
+    }
+
     private static func lightness(_ img: PixelImage, _ e: Ellipse) -> Double? {
         var v: [Float] = []
         for y in max(0, Int(e.c.y - e.ry))...min(img.h - 1, Int(e.c.y + e.ry)) {
@@ -141,7 +160,8 @@ enum FaceMeasure {
     }
 }
 
-/// Was sich seit dem Startfoto getan hat.
+/// Was sich seit deinen ersten App-Fotos getan hat.
+/// Verglichen werden immer mehrere Fotos am Anfang mit mehreren vom Ende, und nur solche mit gleichmäßigem Licht. Ein einzelnes Bild sagt nichts.
 enum FaceTrend {
     enum Kind: String, CaseIterable, Identifiable {
         case eyes, skin, hair
@@ -161,7 +181,11 @@ enum FaceTrend {
             }
         }
         /// Ab hier ist es mehr als der normale Unterschied zwischen zwei Fotos
-        var noise: Double { self == .hair ? 0.3 : 8 }
+        var noise: Double { self == .hair ? 0.4 : 10 }
+        /// So viele Fotos zählen am Anfang und am Ende
+        fileprivate var some: Int { self == .hair ? 5 : 3 }
+        /// So viele Tage müssen dazwischenliegen. Haare wachsen gut einen Zentimeter im Monat, vorher sieht man nur, wie sie gerade fallen.
+        fileprivate var apart: Int { self == .hair ? 21 : 6 }
     }
 
     struct Change: Equatable {
@@ -175,37 +199,45 @@ enum FaceTrend {
         var words: String {
             if !sure { return "kein klarer Unterschied" }
             switch kind {
-            case .eyes: return value > 0 ? "heller als am Start" : "gerade dunkler als am Start"
-            case .skin: return value > 0 ? "ruhiger als am Start" : "gerade unruhiger als am Start"
-            case .hair: return value > 0 ? "länger seit App-Start" : "kürzer seit App-Start"
+            case .eyes: return value > 0 ? "heller als am Anfang" : "gerade dunkler als am Anfang"
+            case .skin: return value > 0 ? "ruhiger als am Anfang" : "gerade unruhiger als am Anfang"
+            case .hair: return "länger als am Anfang"
             }
         }
     }
 
-    /// Mittlerer Wert der letzten Fotos, damit ein schlecht belichtetes Bild nichts verfälscht
-    static func now(_ f: [FaceEntry], _ key: KeyPath<FaceMetrics, Double?>, count: Int = 5) -> Double? {
-        HealthBaseline.median(Array(f.filter(\.guided).compactMap { $0.metrics[keyPath: key] }.suffix(count)))
+    /// Fotos aus der App, die sich vergleichen lassen, das älteste zuerst
+    private static func fair(_ f: [FaceEntry], _ k: Kind) -> [FaceEntry] {
+        f.filter { $0.guided && $0.metrics.fair && $0.metrics[keyPath: k.key] != nil }.sorted { $0.day < $1.day }
     }
 
-    /// from: das Foto, mit dem verglichen wird
-    static func change(_ kind: Kind, from start: FaceEntry, faces: [FaceEntry]) -> Change? {
-        let later = faces.filter { $0.id != start.id && $0.day >= start.day }
-        guard let a = start.metrics[keyPath: kind.key], let b = now(later, kind.key) else { return nil }
-        if kind == .hair {
-            // Haare nur mit App-Fotos vergleichen: dort kommt die Haarmaske von der Kamera
-            return start.guided ? Change(kind: kind, value: b - a, sure: abs(b - a) >= kind.noise) : nil
-        }
+    /// Mittlerer Wert, damit ein schlechtes Bild nichts verfälscht
+    private static func middle(_ f: some Sequence<FaceEntry>, _ k: Kind) -> Double? { HealthBaseline.median(f.compactMap { $0.metrics[keyPath: k.key] }) }
+
+    private static func change(_ k: Kind, _ a: Double, _ b: Double) -> Change {
+        if k == .hair { return Change(kind: k, value: b - a, sure: b - a >= k.noise) }
         // Ein Mindestwert unten verhindert riesige Prozentzahlen bei winzigen Unterschieden
-        let base = max(a, kind == .eyes ? 8 : 1)
-        let v = max(-100, min(100, (a - b) / base * 100))
-        return Change(kind: kind, value: v, sure: abs(v) >= kind.noise)
+        let v = max(-100, min(100, (a - b) / max(a, k == .eyes ? 8 : 1) * 100))
+        return Change(kind: k, value: v, sure: abs(v) >= k.noise)
     }
+
+    /// Die ersten App-Fotos gegen die letzten. nil, solange es zu wenige sind.
+    static func change(_ k: Kind, faces: [FaceEntry]) -> Change? {
+        let l = fair(faces, k)
+        guard l.count >= 2 * k.some, let first = l.first, let last = l.last, last.day - first.day >= k.apart,
+              let a = middle(l.prefix(k.some), k), let b = middle(l.suffix(k.some), k) else { return nil }
+        // Ohne Friseur werden Haare nicht kürzer. Dann lagen sie nur anders.
+        if k == .hair, b < a { return nil }
+        return change(k, a, b)
+    }
+
+    /// Wie viele Fotos mit gutem Licht noch fehlen, bis die ersten Werte da sind. 0 heißt: genug.
+    static func missing(_ faces: [FaceEntry]) -> Int { max(0, 2 * Kind.eyes.some - fair(faces, .eyes).count) }
 
     /// Vorher und nachher um einen Tag herum, zum Beispiel seit dem Augenserum. Zählt erst eine Woche danach und ab drei Fotos auf jeder Seite.
-    static func around(_ day: Day, _ kind: Kind, faces: [FaceEntry]) -> Change? {
-        let before = faces.filter { $0.guided && $0.day <= day && $0.metrics[keyPath: kind.key] != nil }, after = faces.filter { $0.guided && $0.day >= day + 7 && $0.metrics[keyPath: kind.key] != nil }
-        guard kind != .hair, before.count > 2, after.count > 2, let a = now(before, kind.key), let b = now(after, kind.key) else { return nil }
-        let v = max(-100, min(100, (a - b) / max(a, kind == .eyes ? 8 : 1) * 100))
-        return Change(kind: kind, value: v, sure: abs(v) >= kind.noise)
+    static func around(_ day: Day, _ k: Kind, faces: [FaceEntry]) -> Change? {
+        let l = fair(faces, k), before = l.filter { $0.day <= day }, after = l.filter { $0.day >= day + 7 }
+        guard k != .hair, before.count > 2, after.count > 2, let a = middle(before.suffix(5), k), let b = middle(after.suffix(5), k) else { return nil }
+        return change(k, a, b)
     }
 }

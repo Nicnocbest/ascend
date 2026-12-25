@@ -195,7 +195,7 @@ struct SkinView: View {
     // MARK: Heute
 
     @ViewBuilder private var tips: some View {
-        let real = SkinTips.today(store.data, today), list = real.isEmpty ? Demo.tips : real
+        let list = SkinTips.today(store.data, today)
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Section_(title: "Heute").padding(.bottom, 8)
