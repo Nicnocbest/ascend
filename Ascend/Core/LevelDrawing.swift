@@ -191,12 +191,14 @@ struct Panorama {
 
     /// number: Level ab 1. top: so weit von oben liegt der Gipfel
     init(level number: Int, width: Double, height: Double, top: Double, alone: Bool = false) {
+        // Beim ersten Aufbau meldet SwiftUI manchmal noch keine Breite
+        let width = max(200, width)
         let base = height - 34, tall = base - top, high = width * (alone ? 0.5 : 0.745), start = width * (alone ? 0.02 : 0.165)
         let n = max(1, number) - 1, count = Outline.all.count, i = n % count, stretch = (high - start) / -Outline.foot
         let hill = Hill(Outline.all[i], seed: i + 1) { p in Pt(x: high + p.x * (p.x < 0 ? stretch : tall), y: base - p.y * tall) }
         (self.width, self.height, self.base, main, summit) = (width, height, base, hill, hill.top)
         roof = hill.sign.joined().filter { abs($0.x - hill.top.x) < 48 }.map(\.y).reduce(hill.top.y - 6, min)
-        let first = hill.line.lastIndex { $0.x <= 0 } ?? 0
+        let first = min(Outline.start, hill.line.lastIndex { $0.x <= 0 } ?? 0)
         path = Array(hill.line[first...hill.peak])
         begin = Outline.start - first
         let way = hill.line[Outline.start...hill.peak]

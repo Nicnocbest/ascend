@@ -316,6 +316,11 @@ func testLevel() {
         let one = Panorama(level: n, width: width, height: 330, top: 110, alone: true)
         check(abs(one.summit.x - width / 2) < 0.01 && (one.dot(1) - one.summit).length < 0.01, "Level \(n): allein in der Mitte")
     } }
+    for width in [0.0, 1, 199, 1024, 3000] { for n in 1...15 { for alone in [false, true] {
+        let p = Panorama(level: n, width: width, height: 392, top: 168, alone: alone)
+        check([-1, 0, 0.37, 1, 2].allSatisfy { p.dot($0).x.isFinite && !p.drawing($0).steps.isEmpty }, "Level \(n) hält auch \(width) Punkte Breite aus")
+    } } }
+    check(Outline.all.indices.allSatisfy { i in let l = Outline.small(i, width: 64, height: 35); return l.count > 20 && l.allSatisfy { $0.y > 0.5 && $0.y < 40 } } && Outline.small(0, width: 0, height: 0).count < 200, "Klein für die Liste")
     check(Panorama(level: 1, width: 393, height: 392, top: 168).drawing(0.3).steps.count < Panorama(level: 3, width: 393, height: 392, top: 168).drawing(0.3).steps.count, "Geschaffte Berge stehen dahinter")
     let frame = Panorama(level: 8, width: 393, height: 392, top: 168), since = Date()
     for i in 0..<60 { _ = frame.drawing(Double(i) / 60) }
