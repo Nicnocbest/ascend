@@ -2,8 +2,8 @@ import Foundation
 
 /// Prüft ein Kamerabild für das Foto von ganz nah: Abstand, Mitte, Kopfhaltung und Licht.
 enum CloseUp {
-    /// Erlaubter Abstand in cm
-    static let reach = 20.0...30.0
+    /// Erlaubter Abstand in cm. Noch näher würde die Nase zu groß, und für Pickel und Mitesser reicht es so.
+    static let reach = 28.0...38.0
 
     struct Look {
         /// cm bis zum Gesicht
@@ -26,7 +26,7 @@ enum CloseUp {
 
     /// Manche Kameras stellen erst ab einem bestimmten Abstand scharf. nearest: Millimeter, −1 heißt unbekannt.
     static func reach(nearest: Int) -> ClosedRange<Double> {
-        let low = min(26, max(reach.lowerBound, Double(nearest) / 10))
+        let low = min(34, max(reach.lowerBound, Double(nearest) / 10))
         return low...(low + reach.upperBound - reach.lowerBound)
     }
 
@@ -40,7 +40,7 @@ enum CloseUp {
     }
 
     /// Unter so viel Licht rauscht die Haut auf dem Foto
-    static let dim = 60.0
+    static let dim = 45.0
     /// So lange wird auf mehr Licht bestanden, danach reicht der Bildschirm als Lampe
     static let patience = 5.0
 

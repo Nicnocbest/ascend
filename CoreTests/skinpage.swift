@@ -15,16 +15,16 @@ func testSkinPage() {
 
     // MARK: Kamera
     typealias L = CloseUp.Look
-    check(CloseUp.check(L(distance: 25, light: 130)) == .good, "25 cm, mittig, hell: passt")
-    check(CloseUp.check(L(distance: 50)) == .closer && CloseUp.check(L(distance: 17)) == .farther, "Zu weit und zu nah")
-    check(CloseUp.check(L(distance: 31)) == .closer && CloseUp.check(L(distance: 31), held: true) == .good && CloseUp.check(L(distance: 32), held: true) == .closer, "An der Grenze springt nichts hin und her")
-    check(CloseUp.check(L(distance: 25, x: 0.6)) == .center && CloseUp.check(L(distance: 25, y: 0.35)) == .center, "Gesicht in die Mitte")
-    check(CloseUp.check(L(distance: 25, yaw: -12)) == .straight && CloseUp.check(L(distance: 25, roll: 9)) == .level, "Gerade schauen")
-    check(CloseUp.check(L(distance: 25, light: 70)) == .dark && CloseUp.check(L(distance: 25, light: 230)) == .bright && CloseUp.check(L(distance: 25, light: 130, tilt: 0.4)) == .uneven, "Licht")
-    check(CloseUp.check(L(distance: 25, light: 130, lux: 20)) == .dark && CloseUp.check(L(distance: 25, light: 130, lux: 20), waited: 6) == .good, "Auf mehr Licht wird nur kurz bestanden")
-    check(CloseUp.check(L(distance: 25, light: 60, lux: 20), waited: 60) == .dark, "Wirklich dunkel bleibt dunkel")
+    check(CloseUp.check(L(distance: 33, light: 130)) == .good, "33 cm, mittig, hell: passt")
+    check(CloseUp.check(L(distance: 55)) == .closer && CloseUp.check(L(distance: 24)) == .farther, "Zu weit und zu nah")
+    check(CloseUp.check(L(distance: 39)) == .closer && CloseUp.check(L(distance: 39), held: true) == .good && CloseUp.check(L(distance: 40), held: true) == .closer, "An der Grenze springt nichts hin und her")
+    check(CloseUp.check(L(distance: 33, x: 0.6)) == .center && CloseUp.check(L(distance: 33, y: 0.35)) == .center, "Gesicht in die Mitte")
+    check(CloseUp.check(L(distance: 33, yaw: -12)) == .straight && CloseUp.check(L(distance: 33, roll: 9)) == .level, "Gerade schauen")
+    check(CloseUp.check(L(distance: 33, light: 70)) == .dark && CloseUp.check(L(distance: 33, light: 230)) == .bright && CloseUp.check(L(distance: 33, light: 130, tilt: 0.4)) == .uneven, "Licht")
+    check(CloseUp.check(L(distance: 33, light: 130, lux: 20)) == .dark && CloseUp.check(L(distance: 33, light: 130, lux: 20), waited: 6) == .good, "Auf mehr Licht wird nur kurz bestanden")
+    check(CloseUp.check(L(distance: 33, light: 60, lux: 20), waited: 60) == .dark, "Wirklich dunkel bleibt dunkel")
     check(CloseUp.check(L(distance: 60, x: 0.9, light: 20)) == .closer, "Erst der Abstand, dann der Rest")
-    check(CloseUp.reach(nearest: -1) == 20...30 && CloseUp.reach(nearest: 120) == 20...30 && CloseUp.reach(nearest: 230) == 23...33 && CloseUp.reach(nearest: 900) == 26...36, "Kamera, die erst später scharf stellt")
+    check(CloseUp.reach(nearest: -1) == 28...38 && CloseUp.reach(nearest: 200) == 28...38 && CloseUp.reach(nearest: 310) == 31...41 && CloseUp.reach(nearest: 900) == 34...44, "Kamera, die erst später scharf stellt")
     // iPhone 15: 23 mm bei Kleinbild, Bild 3024 × 4032, aus 25 cm liegen die Augen gut 650 Bildpunkte auseinander
     let f = Perspective.focal(width: 3024, height: 4032, equivalent: 23)
     check(near(CloseUp.distance(eyes: f * FaceMeasure.ipdCm / 25, focal: f), 25, 0.001) && CloseUp.distance(eyes: f * FaceMeasure.ipdCm / 21, focal: f) < 22, "Abstand unter 28 cm wird nicht abgeschnitten")
