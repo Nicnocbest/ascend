@@ -89,7 +89,8 @@ struct FeastView: View {
         .presentationDragIndicator(.visible)
         .sensoryFeedback(.success, trigger: arrived)
         .task { await climb() }
-        .onChange(of: wanted) { if wanted { dismiss() } }
+        // Home setzt den Wunsch nach der Kamera sofort zurück, deshalb zählt hier der gemeldete Wert
+        .onChange(of: wanted) { _, now in if now { dismiss() } }
     }
 
     /// Etwas anderes soll aufgehen, zum Beispiel aus einer Mitteilung. Zwei Blätter auf einmal gehen nicht.

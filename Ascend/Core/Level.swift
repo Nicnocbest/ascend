@@ -109,7 +109,7 @@ struct Climb: Equatable {
                 next = Leg(next.number + 1)
             }
         }
-        (meters, summits, leg) = (sum, done, next)
+        (meters, summits, leg) = (sum, done, Leg(at: sum))
     }
 
     /// Bis zum nächsten Gipfel
