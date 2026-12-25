@@ -478,21 +478,40 @@ final class FlowTests: XCTestCase {
         shot("wecker-schlaf")
     }
 
-    /// Klingelt er wirklich? iOS zeigt ihn selbst an, ohne eine Erweiterung in Ascend.
+    /// Klingelt er wirklich? iOS zeigt ihn selbst an, ohne eine Erweiterung in Ascend. Erst zur Probe, dann richtig, mit „Noch 9 Minuten“.
     func testAlarm() {
-        launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1"])
+        launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "100"])
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func find(_ text: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        func snap(_ name: String) {
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            a.name = name
+            a.lifetime = .keepAlways
+            add(a)
+        }
         tap("In 10 Sekunden testen")
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
-        if ask.waitForExistence(timeout: 20) { shot("wecker-frage"); ask.tap() }
+        if ask.waitForExistence(timeout: 20) { snap("wecker-frage"); ask.tap() }
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sperr jetzt'")).firstMatch.waitForExistence(timeout: 20), "iOS hat ihn angenommen: \(app.alerts.firstMatch.label)")
         XCUIDevice.shared.press(.home)
-        let ring = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'So klingelt es'")).firstMatch
-        let rang = ring.waitForExistence(timeout: 40)
-        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        a.name = "wecker-klingelt"
-        a.lifetime = .keepAlways
-        add(a)
-        XCTAssert(rang, "Klingelt: \(home.debugDescription.prefix(6000))")
+        let rang = find("So klingelt es").waitForExistence(timeout: 40)
+        snap("wecker-probe")
+        XCTAssert(rang, "Klingelt zur Probe: \(home.debugDescription.prefix(6000))")
+        let stop = home.buttons.matching(NSPredicate(format: "label IN {'Stopp', 'Stop', 'Aus', 'Beenden'}")).firstMatch
+        if stop.waitForExistence(timeout: 5) { stop.tap() }
+
+        // Der richtige, spätestens nach knapp drei Minuten
+        let real = find("Guten Morgen").waitForExistence(timeout: 180)
+        snap("wecker-klingelt")
+        XCTAssert(real, "Klingelt: \(home.debugDescription.prefix(6000))")
+        let nap = find("Noch 9 Minuten")
+        XCTAssert(nap.waitForExistence(timeout: 5), "Mit Nachschlafen: \(home.debugDescription.prefix(6000))")
+        nap.tap()
+        sleep(5)
+        app.activate()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
+        snap("wecker-nochmal")
+        tap("Ich bin wach")
+        XCTAssert(app.staticTexts["Kein Wecker"].waitForExistence(timeout: 20), "Und ist dann aus")
     }
 }

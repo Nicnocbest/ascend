@@ -38,6 +38,8 @@ final class AlarmService {
     func allow() async -> Bool {
         if Self.real { _ = try? await AlarmManager.shared.requestAuthorization() }
         look()
+        // Was schon eingestellt war, kommt jetzt gleich dazu
+        if access == .allowed { sync() }
         return access == .allowed
     }
 

@@ -57,6 +57,11 @@ enum Demo {
         if value("-ask") == nil { d.dadWeek = today.weekStart }
         if value("-both") != nil { d.week[today.weekday] = .both }
         if value("-remind") != nil { d.settings.morningReminder = true }
+        // -ring 100: Der Wecker klingelt heute zur vollen Minute, frühestens in 100 Sekunden
+        if let s = value("-ring").flatMap(Double.init) {
+            let at = Date().addingTimeInterval(s + 59), c = Calendar.current.dateComponents([.hour, .minute], from: at)
+            d.settings.wake = Wake(work: false, once: .init(day: Day(at), hour: Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60))
+        }
         if value("-coach") != nil { d.settings.coach = true }
         // -wake on: Wecker an, school: nur an Schultagen, once: morgen anders
         if let v = value("-wake") {
