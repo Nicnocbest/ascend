@@ -129,7 +129,7 @@ struct FaceCaptureView: View {
         return ZStack {
             GeometryReader { g in
                 CameraPreview(session: cam.session).frame(width: g.size.width, height: g.size.height)
-                    .scaleEffect(near ? cam.closeZoom : cam.zoom, anchor: UnitPoint(x: 0.5, y: 0.44))
+                    .scaleEffect(near ? cam.closeZoom : rear ? 1 : cam.zoom, anchor: UnitPoint(x: 0.5, y: 0.44))
                 // Nur für Screenshots: ein gezeichnetes Gesicht statt der Kamera
                 if Demo.isOn, near, let i = Demo.portrait("skin-0") {
                     let oval = place(in: g.size)
@@ -175,6 +175,7 @@ struct FaceCaptureView: View {
         }
     }
 
+    /// Andere Kamera nehmen. Vorgelesen wird, welche dann kommt.
     private var flip: some View {
         Button(action: turnAround) { GlassIcon(name: "arrow.triangle.2.circlepath.camera", size: 16) }
             .buttonStyle(.plain)
@@ -354,7 +355,7 @@ struct FaceCaptureView: View {
         cam.pause(false)
     }
 
-    /// Kurz weiß, damit du merkst, dass ausgelöst wurde
+    /// Kurz weiß, auf Weiß kurz schwarz, damit du merkst, dass ausgelöst wurde
     private func blink() {
         flash = true
         Task {

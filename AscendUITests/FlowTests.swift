@@ -322,9 +322,8 @@ final class FlowTests: XCTestCase {
         XCTAssert(bar.waitForExistence(timeout: 4), "Säule vom 20. Dezember")
         bar.tap()
         XCTAssert(bar.isSelected, "Säule ist gewählt")
+        XCTAssert(photo.label.contains("20. Dezember"), "Oben steht das Foto von dem Tag: \(photo.label)")
         shot("haut-verlauf")
-        app.swipeDown()
-        XCTAssert(photo.waitForExistence(timeout: 3) && photo.label.contains("20. Dezember"), "Oben steht das Foto von dem Tag: \(photo.label)")
         app.swipeUp()
         app.swipeUp()
         let sweet = app.buttons["Viel Süßes"].firstMatch, salty = app.buttons["Spät und salzig"].firstMatch
