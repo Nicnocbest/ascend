@@ -279,7 +279,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         /// near: Von ganz nah gelten andere Abstände. back: Rückkamera, dann siehst du den Bildschirm nur am Anfang.
         func text(_ a: Angle, near: Bool = false, back: Bool = false) -> String {
             switch self {
-            case .noFace where back: return "Dreh das iPhone um und halt es mit gestrecktem Arm. Eine Stimme sagt dir, wohin."
+            case .noFace where back: return "Dreh das iPhone um und halt es mit gestrecktem Arm.\nEine Stimme sagt dir, wohin."
             case let .call(c): return c.text
             case .closer where near: return "Jetzt nah ran"
             case .farther where near: return "Etwas weiter weg"
