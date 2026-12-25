@@ -92,7 +92,7 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   let safe = await center.list().pending["posture-lost"]?.at?.timeIntervalSince(Date()) ?? 0
   check(safe > 290 && safe < 301, "Falls iOS Ascend beendet, steht eine Mitteilung bereit: \(safe)")
   check(center.seen.last?.title == "Du sitzt krumm" && center.seen.last?.loud == false, "Mitteilung kam: \(center.seen.map(\.title))")
-  check(center.seen.last?.body.contains("29°") == true && buzzed == vib + 2, "Mit dem Winkel, und das iPhone vibriert nicht doppelt: \(center.seen.last?.body ?? "")")
+  check(center.seen.last?.body.contains("29°") == true && buzzed == vib + 3, "Mit dem Winkel, und das iPhone vibriert auch bei „Nicht stören“: \(center.seen.last?.body ?? "")")
   AVAudioSession.sharedInstance().active = false; try? AVAudioSession.sharedInstance().setActive(false)
   check(!AVAudioPlayer.silence, "Spur angehalten")
   await wait(1.3)

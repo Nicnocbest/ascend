@@ -428,8 +428,9 @@ final class PostureService {
             // Auch in der offenen App, wenn gerade eine andere Seite zu sehen ist
             let card = r.notice && (hidden || onPose == nil)
             tidy = nil
-            // Die Mitteilung vibriert selbst, beides wäre doppelt
-            if card { Notifier.slouch(watch.angle, buzz: r.buzz) } else if r.buzz { tone.buzz() }
+            if card { Notifier.slouch(watch.angle, buzz: r.buzz) }
+            // Bei „Nicht stören“ kommt die Mitteilung vielleicht nicht durch, dann vibriert Ascend selbst. Kommt sie doch, fällt beides zusammen.
+            if r.buzz, !card || hidden { tone.buzz() }
             log.add("Warnung bei \(Int(watch.angle.rounded()))°\(card ? ", mit Mitteilung" : "")\(r.sound && !tone.inEar ? ", ohne Ton, keine Kopfhörer" : "")")
         case .back:
             if r.praise { tone.good() }
