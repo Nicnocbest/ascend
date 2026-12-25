@@ -127,10 +127,16 @@ enum SkinTips {
         return SkinTip(id: "new", title: "Lass das Neue weg", text: "Deine Haut ist deutlich röter als sonst, und \(ago(day, f.today)) kam etwas Neues dazu. Das zuerst weglassen.", finding: "skin-few")
     }
 
+    /// Röter als sonst oder überhaupt sichtbar rot: Der Reiniger trocknet aus, also nur einmal am Tag
     private static func red(_ f: Facts) -> SkinTip? {
-        guard f.redder, let p = f.photo else { return nil }
-        let spot = p.scan.reddest.map { ", vor allem \(the($0))" } ?? ""
-        return SkinTip(id: "red", title: "Nur lauwarmes Wasser und Creme", text: "Deine Haut \(p.day == f.today ? "ist heute" : "war \(f.when)") röter als sonst\(spot). Nichts Neues, und nicht heiß duschen.", finding: "skin-few")
+        guard let p = f.photo, f.redder || p.scan.red >= visible else { return nil }
+        let day = f.when.prefix(1).uppercased() + f.when.dropFirst(), spot = p.scan.reddest.map { ", vor allem \(the($0))" } ?? ""
+        return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "sichtbar rot")\(spot). Morgens nur Wasser, dann Lotion auf die leicht feuchte Haut.", finding: "skin-few")
+    }
+
+    private static func warm(_ f: Facts) -> SkinTip? {
+        guard let p = f.photo, f.redder || p.scan.red >= visible else { return nil }
+        return SkinTip(id: "warm", title: "Lauwarm statt heiß", text: "\(f.redder && f.fresh == nil ? "Heute nichts Neues auf die Haut. " : "")Heißes Wasser macht rote Haut noch röter, auch unter der Dusche.", finding: "skin-wash")
     }
 
     /// Mit Artikel: „die linke Wange“
@@ -204,14 +210,7 @@ enum SkinTips {
 
     private static func pores(_ f: Facts) -> SkinTip? {
         guard let s = f.photo?.scan, s.sharp, s.count(.pore) >= pores else { return nil }
-        return SkinTip(id: "pores", title: "Mitesser nicht ausdrücken", text: "Etwa \(s.count(.pore)) dunkle Poren auf der Nase. Morgens und abends sanft waschen hilft eher.", finding: "skin-wash")
-    }
-
-    /// Sichtbar rot, aber so wie immer
-    private static func warm(_ f: Facts) -> SkinTip? {
-        guard let s = f.photo?.scan, s.red >= visible, !f.redder else { return nil }
-        let spot = s.reddest.map { "Am rötesten ist gerade \(the($0))." } ?? "Deine Haut ist auf dem Foto sichtbar rot."
-        return SkinTip(id: "warm", title: "Lauwarm statt heiß", text: "\(spot) Heißes Wasser macht das stärker, lauwarm reicht.", finding: "skin-wash")
+        return SkinTip(id: "pores", title: "Mitesser nicht ausdrücken", text: "Etwa \(s.count(.pore)) dunkle Poren auf der Nase. Abends mit dem Reiniger waschen hilft eher als Drücken.", finding: "skin-wash")
     }
 
     private static func fresh(_ f: Facts) -> SkinTip? {
@@ -230,7 +229,7 @@ enum SkinTips {
     /// Ein kurzer Satz für die Mitteilung am Morgen. Sie steht auf dem Sperrbildschirm, deshalb nie „Pickel“ und nur, was von gestern oder heute ist.
     static func morning(_ d: AppData, _ today: Day) -> String? {
         let f = Facts(d, today, within: 1)
-        if f.redder { return f.fresh == nil ? "Haut: heute nur lauwarm und Creme." : "Haut: heute nur lauwarm und Creme, ohne das Neue." }
+        if f.redder { return f.fresh == nil ? "Haut: heute früh nur Wasser und Lotion." : "Haut: heute früh nur Wasser und Lotion, ohne das Neue." }
         if f.habits.contains(.picked) { return "Haut: heute in Ruhe lassen." }
         if f.more { return f.habits.contains(.sweet) ? "Haut: heute lieber Wasser statt Cola." : "Haut: nur sanft waschen, Hände weg." }
         if f.habits.contains(.salty), let c = d.care, c.puff != false { return "Haut: heute kurz kühlen, gestern war es salzig." }
