@@ -150,17 +150,36 @@ struct SettingsView: View {
             SettingsTitle("Erinnerungen")
             if allowed == .denied || allowed == .notDetermined { silent }
             Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", News.words(store.data, store.today)) }
-            if store.data.settings.morningReminder {
-                DatePicker("An Schultagen", selection: time(free: false), displayedComponents: .hourAndMinute)
-                DatePicker("Wochenende und Ferien", selection: time(free: true), displayedComponents: .hourAndMinute)
-                Toggle(isOn: remind(\.settings.perfume)) { two("Parfüm", "\(News.later) Minuten später nochmal, falls offen") }
-            }
+            if store.data.settings.morningReminder { mornings }
             Toggle(isOn: ask({ $0.settings.bedtime == true }) { $0.settings.bedtime = $1 ? true : nil }) { two("Abends", "45 Minuten bevor du ins Bett solltest") }
             Toggle(isOn: remind(\.settings.nightNews)) { two("Wie die Nacht war", "Sobald sie morgens da ist") }
             Toggle(isOn: remind(\.settings.sickNews)) { two("Wenn ich krank werden könnte", "Sobald dein Ruhepuls auffällig ist") }
             Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
         }
         .quietRows()
+    }
+
+    /// Mit der Fitbit kommt sie, sobald du wach bist. Die Uhrzeit ist dann nur noch das Spätestens vor der Schule.
+    @ViewBuilder private var mornings: some View {
+        let waits = News.waits(store.data)
+        Toggle(isOn: remind(\.settings.whenAwake)) { two("Erst wenn ich wach bin", "Das merkt Ascend an deiner Fitbit") }
+        DatePicker(waits ? "An Schultagen spätestens" : "An Schultagen", selection: time(free: false), displayedComponents: .hourAndMinute)
+        if !waits { DatePicker("Wochenende und Ferien", selection: time(free: true), displayedComponents: .hourAndMinute) }
+        Toggle(isOn: remind(\.settings.perfume)) { two("Parfüm", "\(News.later) Minuten später nochmal, falls offen") }
+        DatePicker(selection: photoTime, displayedComponents: .hourAndMinute) { two("Foto an Schultagen", "Sonst eine Stunde nach dem Aufstehen") }
+        NavigationLink { QuietPage() } label: { SettingsRow(title: "Auch bei „Nicht stören“") }
+            .accessibilityLabel("Auch bei Nicht stören")
+    }
+
+    private var photoTime: Binding<Date> {
+        Binding(get: {
+            let t = News.photoTime(store.data.settings)
+            return Calendar.current.date(from: DateComponents(hour: t.hour, minute: t.minute)) ?? Date()
+        }, set: { v in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: v)
+            store.update { $0.settings.photoWork = Double(c.hour ?? 16) + Double(c.minute ?? 0) / 60 }
+            Notifier.schedule(store.data)
+        })
     }
 
     /// Ohne Erlaubnis bleibt alles hier drunter stumm, deshalb steht das ganz oben
@@ -319,6 +338,43 @@ private struct WeekPage: View {
         .background(.black)
         .navigationTitle("Deine Woche")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Damit die Mitteilungen auch bei „Nicht stören“ ankommen. Das kann nur das iPhone selbst erlauben, eine App darf es nicht umstellen.
+struct QuietPage: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Ist „Nicht stören“ an, hält dein iPhone alle Mitteilungen zurück. Einmal erlauben, dann kommt Ascend immer durch.")
+                    .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.bottom, 18)
+                step(1, "Öffne die iPhone-Einstellungen und tippe auf „Fokus“, dann auf „Nicht stören“.")
+                step(2, "Tippe auf „Apps“. Es muss „Mitteilungen erlauben von“ gewählt sein.")
+                step(3, "Tippe auf „Hinzufügen“, wähle Ascend und dann „Fertig“.")
+                step(4, "Benutzt du nachts den Fokus „Schlafen“, mach dort dasselbe.")
+                Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 24)
+                Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, dann siehst du „Fokus“. Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")
+                    .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+            }
+            .padding(24)
+        }
+        .scrollIndicators(.hidden)
+        .background(.black)
+        .navigationTitle("Nicht stören")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func step(_ n: Int, _ t: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text("\(n)").font(.tall(30)).frame(width: 16, alignment: .leading)
+            Text(t).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 13)
+        .overlay(alignment: .top) { Hairline() }
+        .accessibilityElement(children: .combine)
     }
 }
 
