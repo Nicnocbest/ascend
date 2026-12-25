@@ -55,6 +55,7 @@ struct FaceCaptureView: View {
     private var near: Bool { now == .near }
     /// Dieses Foto macht die Rückkamera. Von ganz nah muss es die vordere sein, denn da ist der Bildschirm die Lampe.
     private var rear: Bool { back && !near }
+    /// Der Bildschirm leuchtet gerade
     private var lit: Bool { near && !finished && phase == .active }
 
     var body: some View {
@@ -347,7 +348,8 @@ struct FaceCaptureView: View {
         problem = why
         if rear { voice.say("Das hat nicht geklappt, gleich nochmal") }
         cam.aim(angle, near: near)
-        try? await Task.sleep(for: .seconds(2.5))
+        // Lange genug zum Lesen
+        try? await Task.sleep(for: .seconds(max(2.5, Double(why.count) * 0.045)))
         problem = nil
         cam.pause(false)
     }

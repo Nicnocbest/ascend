@@ -43,6 +43,7 @@ struct SkinView: View {
 
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var pages: [Page] = []
     /// Unter „Verlauf“ angetippt. nil heißt: das neueste
     @State private var picked: Day?
@@ -82,30 +83,32 @@ struct SkinView: View {
     }
 
     private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let shown { full(shown) } else { SkinStart(shoot: shoot) }
-                yesterday.padding(.top, 38)
-                more.padding(.top, 34)
-                Text("Die App zählt, was sie auf dem Foto sieht, und kann sich irren. Tut etwas weh, brennt oder schuppt es, geh zum Hautarzt.")
-                    .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 18)
-                if let shown { quiet(shown) }
+        ScrollViewReader { way in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let shown { full(shown, way) } else { SkinStart(shoot: shoot) }
+                    yesterday.padding(.top, 38)
+                    more.padding(.top, 34)
+                    Text("Die App zählt, was sie auf dem Foto sieht, und kann sich irren. Tut etwas weh, brennt oder schuppt es, geh zum Hautarzt.")
+                        .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 18)
+                    if let shown { quiet(shown) }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 36)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 36)
+            .scrollIndicators(.hidden)
+            .scrollDisabled(held)
+            .modifier(DemoScroll())
+            .background(.black)
         }
-        .scrollIndicators(.hidden)
-        .scrollDisabled(held)
-        .modifier(DemoScroll())
-        .background(.black)
     }
 
-    @ViewBuilder private func full(_ s: SkinEntry) -> some View {
+    @ViewBuilder private func full(_ s: SkinEntry, _ way: ScrollViewProxy) -> some View {
         SkinPhoto(entry: s, name: Story.name(s.day, today), held: $held).padding(.top, 6)
         if !fresh { Button("Foto von heute machen", action: shoot).buttonStyle(SolidButton()).padding(.top, 14) }
         SkinNumbers(scan: s.scan).padding(.top, 18)
+        history(s, way).padding(.top, 30).id(Self.bars)
         redness(s).padding(.top, 36)
-        history(s).padding(.top, 36)
         tips
     }
 
@@ -170,14 +173,21 @@ struct SkinView: View {
 
     // MARK: Verlauf
 
-    private func history(_ s: SkinEntry) -> some View {
+    private static let bars = "bars"
+
+    private func history(_ s: SkinEntry, _ way: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Section_(title: "Pickel")
                 Text("letzte 14 Tage").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).fixedSize()
             }
             .accessibilityElement(children: .combine)
-            SkinBars(bars: SkinPage.bars(store.data, today), picked: s.day, today: today) { d in picked = d == today ? nil : d }.padding(.top, 12)
+            SkinBars(bars: SkinPage.bars(store.data, today), picked: s.day, today: today) { d in
+                picked = d == today ? nil : d
+                // So weit hoch, dass darüber das Foto zu sehen ist und die Säulen noch unter dem Finger liegen
+                withAnimation(calm ? nil : .smooth(duration: 0.4)) { way.scrollTo(Self.bars, anchor: .bottom) }
+            }
+            .padding(.top, 12)
             Text(SkinPage.usual(store.data, s.day)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
     }
@@ -310,6 +320,7 @@ private struct SkinPhoto: View {
     @State private var from = Loupe()
     @State private var rings = true
     @State private var grown = 0.0
+    @State private var opening: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { g in
@@ -318,7 +329,7 @@ private struct SkinPhoto: View {
                     .frame(width: g.size.width, height: g.size.height)
                     .scaleEffect(loupe.zoom, anchor: .topLeading)
                     .offset(x: loupe.x, y: loupe.y)
-                SkinMarks(spots: SkinPage.marks(entry.scan), grown: grown, loupe: loupe).id(entry.id).opacity(rings ? 1 : 0)
+                SkinMarks(spots: SkinPage.marks(entry.scan), grown: grown, loupe: loupe).id(entry.id)
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             .contentShape(.rect)
@@ -337,17 +348,32 @@ private struct SkinPhoto: View {
         .overlay(alignment: .top) { knobs }
         .overlay(alignment: .bottomLeading) { tag }
         .animation(.easeInOut(duration: 0.3), value: entry.id)
-        .animation(.easeOut(duration: 0.2), value: rings)
         .onAppear { reveal(0.35) }
-        .onChange(of: entry.id) { loupe = Loupe(); reveal(0.1) }
+        .onDisappear { opening?.cancel() }
+        .onChange(of: entry.id) {
+            loupe = Loupe()
+            if rings { reveal(0.2) }
+        }
         .sensoryFeedback(.selection, trigger: rings)
     }
 
-    /// Die Ringe gehen nacheinander auf
+    /// Die Ringe gehen nacheinander auf. Erst muss alles einmal zu sein, sonst gäbe es nichts zu bewegen.
     private func reveal(_ wait: Double) {
+        opening?.cancel()
         guard !calm else { grown = 1; return }
         grown = 0
-        withAnimation(.linear(duration: SkinPage.time(SkinPage.marks(entry.scan).count { $0.kind != .pore })).delay(wait)) { grown = 1 }
+        let time = SkinPage.time(SkinPage.marks(entry.scan).count { $0.kind != .pore })
+        opening = Task {
+            try? await Task.sleep(for: .seconds(max(0.03, wait)))
+            if !Task.isCancelled { withAnimation(.linear(duration: time)) { grown = 1 } }
+        }
+    }
+
+    private func toggle() {
+        rings.toggle()
+        if rings { reveal(0); return }
+        opening?.cancel()
+        withAnimation(calm ? nil : .easeOut(duration: 0.25)) { grown = 0 }
     }
 
     private var knobs: some View {
@@ -357,11 +383,8 @@ private struct SkinPhoto: View {
                     .accessibilityLabel("Ganzes Foto zeigen").transition(.opacity)
             }
             Spacer(minLength: 0)
-            Button {
-                rings.toggle()
-                if rings { reveal(0) }
-            } label: { knob(rings ? "eye" : "eye.slash") }
-            .accessibilityLabel(rings ? "Ringe ausblenden" : "Ringe zeigen")
+            Button(action: toggle) { knob(rings ? "eye" : "eye.slash") }
+                .accessibilityLabel(rings ? "Ringe ausblenden" : "Ringe zeigen")
         }
         .buttonStyle(.plain)
         .padding(10)
