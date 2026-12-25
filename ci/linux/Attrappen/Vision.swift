@@ -3,7 +3,7 @@ open class VNRequest {}
 open class VNObservation {}
 open class VNFaceObservation: VNObservation { public var boundingBox: CGRect { .zero }; public var roll: NSNumber? { nil }; public var yaw: NSNumber? { nil }; public var pitch: NSNumber? { nil }; public var landmarks: VNFaceLandmarks2D? { nil } }
 public final class VNFaceLandmarkRegion2D { public func pointsInImage(imageSize: CGSize) -> [CGPoint] { [] } }
-public final class VNFaceLandmarks2D { public var leftEye: VNFaceLandmarkRegion2D? { nil }; public var rightEye: VNFaceLandmarkRegion2D? { nil } }
+public final class VNFaceLandmarks2D { public var leftEye: VNFaceLandmarkRegion2D? { nil }; public var rightEye: VNFaceLandmarkRegion2D? { nil }; public var leftEyebrow: VNFaceLandmarkRegion2D? { nil }; public var rightEyebrow: VNFaceLandmarkRegion2D? { nil }; public var outerLips: VNFaceLandmarkRegion2D? { nil }; public var faceContour: VNFaceLandmarkRegion2D? { nil } }
 public final class VNDetectFaceRectanglesRequest: VNRequest { public override init() {}; public var results: [VNFaceObservation]? { nil } }
 public final class VNDetectFaceLandmarksRequest: VNRequest { public override init() {}; public var results: [VNFaceObservation]? { nil }; public var inputFaceObservations: [VNFaceObservation]? }
 public class VNRecognizedPoint { public var location: CGPoint { .zero }; public var confidence: Float { 0 } }
