@@ -42,6 +42,8 @@ struct Leg: Equatable, Identifiable {
     private var again: String { round > 1 ? ", zum \(round). Mal" : "" }
     /// "zum Brocken"
     var toward: String { peak.to + again }
+    /// Unter dem Namen am Gipfel: "1141 m"
+    var detail: String { Climb.text(peak.height) + again }
 
     init(_ number: Int) {
         let n = max(1, number) - 1, count = Peak.all.count
@@ -164,13 +166,13 @@ struct Climb: Equatable {
         return many(Int((Double(days) / 30.4).rounded()), "einem Monat", "Monaten")
     }
 
-    /// Nach dem Training: "+50 m, noch 120 m bis zum Brocken". nil, wenn es nichts gab, etwa beim zweiten Training am selben Tag.
+    /// Nach dem Training: "+50 m, noch 120 m bis zum Gipfel". nil, wenn es nichts gab, etwa beim zweiten Training am selben Tag.
     static func gained(_ old: AppData, _ new: AppData, today: Day) -> String? {
         let a = Climb(old, today: today), b = Climb(new, today: today)
         guard b.meters > a.meters else { return nil }
         let plus = "+" + text(b.meters - a.meters)
-        if b.summits.count > a.summits.count, let s = b.summits.last { return "\(plus), \(s.leg.name) geschafft" }
-        return "\(plus), noch \(text(b.left)) bis \(b.leg.toward)"
+        if b.summits.count > a.summits.count, let s = b.summits.last { return "\(plus), \(s.leg.peak.name) geschafft" }
+        return "\(plus), noch \(text(b.left)) bis zum Gipfel"
     }
 }
 
@@ -273,7 +275,7 @@ struct Streak: Equatable {
         if now == 0 { return "Neue Serie, heute ist Tag 1." + (best > 1 ? " Deine beste ging \(best) Tage." : "") }
         if now == 1, best > 1, full { return "Neue Serie, heute ist Tag 1." }
         if let spare { return "Ein Tag hat gefehlt, das ist okay. Ab \(spare - today == 1 ? "morgen" : spare.longName) darf wieder einer fehlen." }
-        return full ? "Heute ist alles drin. Ein Tag pro Woche darf fehlen." : "Ein Tag pro Woche darf fehlen, ohne dass sie reißt."
+        return full ? "Heute ist alles drin." : "Ein Tag pro Woche darf fehlen."
     }
 
     /// Unter den Wochen
@@ -345,11 +347,15 @@ struct Power: Equatable {
         return min(1, max(0, (gain - rank.from) / (next.from - rank.from)))
     }
 
+    /// Unter dem Maßband, links und rechts: "10 %" und "Silber ab 20 %"
+    var marks: (low: String, high: String) {
+        guard let next = rank.next else { return (Num.with(rank.from, "%"), "höchster Rang") }
+        return (Num.with(rank.from, "%"), "\(next.label) ab \(Num.with(next.from, "%"))")
+    }
+
     var text: String {
-        if gain <= 0 { return "Nach dem zweiten Training mit einer Übung steht hier, wie viel stärker du geworden bist." }
-        let mean = "So viel stärker als beim ersten Mal sind deine fünf besten Übungen im Schnitt."
-        guard let next = rank.next else { return mean + " Höher geht es nicht." }
-        return "\(mean) Ab \(Num.with(next.from, "%")) kommt \(next.label)."
+        if gain <= 0 { return "Nach dem zweiten Training mit einer Übung siehst du hier, wie viel stärker du geworden bist." }
+        return "So viel stärker sind deine fünf besten Übungen im Schnitt als beim ersten Mal."
     }
 }
 
@@ -529,13 +535,21 @@ struct Level: Equatable {
 }
 
 /// Neue Berge und Abzeichen, die du noch nicht gesehen hast
-struct Feast: Equatable {
+struct Feast: Equatable, Identifiable {
     var summits: [Climb.Summit]
     var medals: [Medal]
     /// Zum ersten Mal nachgesehen: Dann kommt alles von früher zusammen
     var early: Bool
+    /// Was als Nächstes kommt
+    var ahead: String
 
     var ids: [String] { summits.map(\.id) + medals.map(\.id) }
+    var id: String { ids.joined(separator: " ") }
+
+    /// Groß gezeigt wird der höchste neue Berg. Ist keiner dabei, das neueste Abzeichen.
+    var summit: Climb.Summit? { summits.last }
+    var medal: Medal? { summits.isEmpty ? medals.last { $0.day == medals.compactMap(\.day).max() } : nil }
+    var rest: [Medal] { medals.filter { $0.id != medal?.id } }
 
     /// nil heißt: nichts Neues
     init?(_ data: AppData, _ level: Level) {
@@ -543,7 +557,22 @@ struct Feast: Equatable {
         summits = level.climb.summits.filter { !known.contains($0.id) }
         medals = level.medals.filter { $0.done && !known.contains($0.id) }
         early = data.feats == nil
+        ahead = level.climb.goal + "."
         if summits.isEmpty && medals.isEmpty { return nil }
+        if let m = medal, let next = level.medals.first(where: { $0.kind == m.kind && m.kind != .once && !$0.done }) { ahead = "Als Nächstes: \(next.title)." }
+    }
+
+    /// Über dem Namen
+    var when: String {
+        if early, ids.count > 1 { return "Das hast du schon geschafft" }
+        return (summit?.day ?? medal?.day).map { "Geschafft am \($0.dayMonth)" } ?? ""
+    }
+
+    /// "Davor Drachenfels und Kahler Asten"
+    var below: String {
+        let names = summits.dropLast().map(\.leg.peak.name)
+        guard let last = names.last else { return "" }
+        return "Davor " + (names.count > 1 ? names.dropLast().joined(separator: ", ") + " und " + last : last) + "."
     }
 
     /// Gesehen. Danach kommt es nie wieder, auch nicht nach Löschen und neu Schaffen.

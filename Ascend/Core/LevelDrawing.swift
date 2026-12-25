@@ -11,7 +11,7 @@ struct Drawing {
         init(_ tint: Tint, _ alpha: Double, _ at: Double) { (self.tint, self.alpha, self.at) = (tint, min(1, max(0, alpha)), at) }
     }
 
-    enum Ink {
+    enum Fill {
         case flat(Tint, Double)
         /// Verlauf von einem Punkt zum anderen
         case fade([Stop], from: Pt, to: Pt)
@@ -20,10 +20,10 @@ struct Drawing {
     }
 
     enum Step {
-        case area([Pt], Ink)
-        case line([Pt], Ink, Double)
-        case ball(Pt, Double, Ink)
-        case ring(Pt, Double, Ink, Double)
+        case area([Pt], Fill)
+        case line([Pt], Fill, Double)
+        case ball(Pt, Double, Fill)
+        case ring(Pt, Double, Fill, Double)
         /// Licht, das sich addiert: Mitte, Radius, Dehnung quer und hoch. Mit einer Fläche fällt es nur darauf.
         case light(Pt, Double, Double, Double, [Stop], on: [Pt]? = nil)
     }
@@ -128,6 +128,12 @@ struct Outline {
         return out
     }
 
+    /// Klein für die Liste: der Grat in einem Feld dieser Größe, von links nach rechts
+    static func small(_ index: Int, width: Double, height: Double) -> [Pt] {
+        let o = all[index], tall = height - 2
+        return ridge(o.whole, rock: o.rock, seed: index + 1).map { Pt(x: width * 0.54 + $0.x * tall, y: height - $0.y * tall) }.filter { $0.x >= -2 && $0.x <= width + 2 }
+    }
+
     /// Aus den Ecken wird ein Grat. seed hält ihn jedes Mal gleich.
     static func ridge(_ p: [Pt], rock: Double, seed: Int) -> [Pt] {
         var dice = Dice(UInt64(seed)), out: [Pt] = []
@@ -225,7 +231,7 @@ struct Panorama {
         for (i, h) in far.enumerated() {
             // Je weiter weg, desto mehr Dunst liegt davor
             let near = Double(i + 1 + 4 - far.count) / 4, area = body(h.line)
-            let rim = Drawing.Ink.fade([.init(.white, 0.14 + 0.36 * near, 0), .init(.white, 0, 1)], from: h.top, to: Pt(x: h.top.x, y: base - 4))
+            let rim = Drawing.Fill.fade([.init(.white, 0.14 + 0.36 * near, 0), .init(.white, 0, 1)], from: h.top, to: Pt(x: h.top.x, y: base - 4))
             for s in h.sign { out += [.area(s, .flat(.black, 1)), .line(s, rim, 0.9)] }
             out.append(.area(area, .flat(.black, 1)))
             sky(0.62 - 0.36 * near, on: area)

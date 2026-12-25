@@ -98,6 +98,7 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
         }
         .background(.black)
+        .background { Cheer(free: visible && !covered && spark == nil && Way.shared.open == nil) }
         .fullScreenCover(item: $camera) { FaceCaptureView(angles: $0.angles, after: careNext) }
         .fullScreenCover(isPresented: $body_) { BodyCaptureView() }
         .sheet(isPresented: $settings) { SettingsView() }
@@ -163,6 +164,7 @@ struct HomeView: View {
             .padding(.horizontal, 24)
         }
         .frame(height: top + 312)
+        .overlay(alignment: .bottomTrailing) { LevelSpot().dynamicTypeSize(...DynamicTypeSize.xLarge).padding(.trailing, 24).padding(.bottom, 10) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Noch \(left) Tage bis zum \(store.data.goalDay.dayMonth). \(shape.ticks) Haken und \(stars.count) Sterne gesammelt.")
     }

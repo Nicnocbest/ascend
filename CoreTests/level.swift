@@ -135,7 +135,7 @@ func testLevel() {
     s = days("SSS...S")
     check(s.s.dayText(today: s.today) == "Neue Serie, heute ist Tag 1." && s.s.reached[3] == start + 2, "Und heute ist schon drin")
     s = days("SSS...S.")
-    check(s.s.now == 1 && s.s.dayText(today: s.today) == "Ein Tag pro Woche darf fehlen, ohne dass sie reißt.", "Am zweiten Tag steht nicht mehr Tag 1 da")
+    check(s.s.now == 1 && s.s.dayText(today: s.today) == "Ein Tag pro Woche darf fehlen.", "Am zweiten Tag steht nicht mehr Tag 1 da")
     s = days("SSSKK", still: true)
     check(s.s.now == 3 && s.s.sick && s.s.marks.prefix(5) == [.done, .done, .done, .spared, .spared] && s.s.dayText(today: s.today).contains("wartet"), "Noch krank: Die Serie wartet")
     s = days("S..S.S...SSSSSSSSSSS.S")
@@ -198,11 +198,11 @@ func testLevel() {
     }
     var p = power([("bench", 10, 15), ("row", 10, 12), ("curl", 10, 9)])
     check(near(p.gain, 14, 0.001) && p.rank == .bronze && p.jumps.map(\.name) == ["Bankdrücken", "Langhantelrudern"] && near(p.share, 0.4, 0.001), "Fünf zählen, fehlende als null, schwächer wird nicht abgezogen: \(p)")
-    check(p.text == "So viel stärker als beim ersten Mal sind deine fünf besten Übungen im Schnitt. Ab 20\u{00A0}% kommt Silber.", "Satz dazu: \(p.text)")
+    check(p.marks.low == "10\u{00A0}%" && p.marks.high == "Silber ab 20\u{00A0}%", "Unter dem Maßband: \(p.marks)")
     p = power([("bench", 10, 12.49)])
     check(near(p.gain, 4.98, 0.001) && p.rank == .iron, "Steht 5 % da, gilt auch der Rang")
     p = power([("bench", 10, 100)])
-    check(p.rank == .titan && p.share == 1 && p.rank.next == nil && p.text.hasSuffix("Höher geht es nicht."), "Über Titan geht nichts")
+    check(p.rank == .titan && p.share == 1 && p.rank.next == nil && p.marks.high == "höchster Rang", "Über Titan geht nichts")
     check(Power.Rank.allCases.map(\.from) == [0, 5, 10, 20, 35, 50, 75, 100] && Power.Rank.allCases.map(\.label).joined(separator: " ") == "Start Eisen Bronze Silber Gold Platin Diamant Titan", "Stufen")
     var high = 0.0, falls = 0, ranks: [Int: Int] = [:]
     _ = play(150, rate: 0.85, seed: 7) { d, day in
@@ -249,7 +249,8 @@ func testLevel() {
     check(f.feats == [], "Nachgesehen, da war nichts")
     f.sessions = [ses(start, [log("bench", 15, 8)])]
     var feast = Feast(f, Level(f, today: start))
-    check(feast?.ids == ["training-1"] && feast?.early == false, "Das erste Training: \(feast?.ids ?? [])")
+    check(feast?.ids == ["training-1"] && feast?.early == false && feast?.medal?.id == "training-1" && feast?.rest.isEmpty == true, "Das erste Training: \(feast?.ids ?? [])")
+    check(feast?.when == "Geschafft am 23. Dezember" && feast?.ahead == "Als Nächstes: 10 Trainings.", "Worte dazu: \(feast?.when ?? ""), \(feast?.ahead ?? "")")
     Feast.seen(feast, in: &f)
     check(Feast(f, Level(f, today: start)) == nil, "Nur einmal")
     let kept = f.sessions[0]
@@ -259,6 +260,12 @@ func testLevel() {
     var update = play(48, rate: 1)
     feast = Feast(update, Level(update, today: start + 47))
     check(feast?.early == true && (feast?.summits.count ?? 0) >= 4 && (feast?.medals.count ?? 0) >= 6, "Nach dem Update alles von früher zusammen: \(feast?.ids ?? [])")
+    check(feast?.summit?.leg.name == "Feldberg" && feast?.medal == nil && feast?.when == "Das hast du schon geschafft" && feast?.below == "Davor Drachenfels, Kahler Asten und Brocken." && feast?.ahead.hasSuffix("bis zum Watzmann.") == true, "Der höchste steht vorn: \(feast?.below ?? "")")
+    var last = update
+    last.feats = feast?.ids.filter { $0 != "berg-1493" }
+    feast = Feast(last, Level(last, today: start + 47))
+    check(feast?.ids == ["berg-1493"] && feast?.below == "" && feast?.when.hasPrefix("Geschafft am ") == true, "Nur der neue Berg: \(feast?.when ?? "")")
+    feast = Feast(update, Level(update, today: start + 47))
     Feast.seen(feast, in: &update)
     check(Feast(update, Level(update, today: start + 47)) == nil && Set(update.feats ?? []).count == update.feats?.count, "Und danach Ruhe")
     check((try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(update)))?.feats == update.feats, "Wird gespeichert")
@@ -278,7 +285,7 @@ func testLevel() {
     var after = talk
     Workout.add(rest, [:], to: &after)
     check(Climb.gained(talk, after, today: start + 6)?.hasSuffix("m, Drachenfels geschafft") ?? false == (six.left <= 50), "Nach dem Training: \(Climb.gained(talk, after, today: start + 6) ?? "")")
-    check(Climb.gained(before, d, today: start + 4) == "+50\u{00A0}m, noch 231\u{00A0}m bis zum Drachenfels", "Oder wie weit es noch ist: \(Climb.gained(before, d, today: start + 4) ?? "")")
+    check(Climb.gained(before, d, today: start + 4) == "+50\u{00A0}m, noch 231\u{00A0}m bis zum Gipfel", "Oder wie weit es noch ist: \(Climb.gained(before, d, today: start + 4) ?? "")")
     check(Climb.text(999) == "999\u{00A0}m" && Climb.text(8849) == "8849\u{00A0}m" && Climb.text(12345) == "12\u{202F}345\u{00A0}m" && Climb.text(0) == "0\u{00A0}m", "Zahlen")
     check(Level.rules.count == 3 && Level.rules[0] == "Training 40\u{00A0}m, mit einem neuen Rekord 50\u{00A0}m.", "Wofür es Höhenmeter gibt")
 

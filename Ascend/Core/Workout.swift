@@ -323,6 +323,14 @@ final class Workout {
     /// Was dieses Training an Rekorden bringt, verglichen mit dem Stand beim Start
     func records(pain: Set<String>) -> [Record] { RecordBook.new(in: session(pain: pain), after: known.sessions) }
 
+    /// Was es an Höhenmetern bringt: "+50 m, noch 120 m bis zum Gipfel"
+    func climbed(pain: Set<String>) -> String? {
+        guard hasSets else { return nil }
+        var d = known
+        Self.add(session(pain: pain), next(pain: pain), to: &d)
+        return Climb.gained(known, d, today: day)
+    }
+
     func session(pain: Set<String>) -> Session {
         let l = logs.indices.map { log($0, pain) }.filter { !$0.sets.isEmpty }
         return Session(day: day, focus: focus, place: place, minutes: minutes, logs: l, light: doses.contains(where: \.light) ? true : nil)
