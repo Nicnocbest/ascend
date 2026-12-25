@@ -152,6 +152,7 @@ struct SettingsView: View {
         Section {
             SettingsTitle("Erinnerungen")
             if allowed == .denied || allowed == .notDetermined { silent }
+            NavigationLink { WakeView() } label: { two("Wecker", Wake.line(store.data, now: Demo.now)) }
             Toggle(isOn: remind(\.settings.morningReminder)) { two("Morgens", News.words(store.data, store.today)) }
             if store.data.settings.morningReminder { mornings }
             Toggle(isOn: ask({ $0.settings.bedtime == true }) { $0.settings.bedtime = $1 ? true : nil }) { two("Abends", "45 Minuten bevor du ins Bett solltest") }

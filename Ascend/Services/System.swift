@@ -277,6 +277,9 @@ enum Notifier {
         add(Note(id: "rest", title: "Pause vorbei", body: next, when: .at(Date().addingTimeInterval(Double(seconds))), urgent: true))
     }
 
+    /// Nur, wenn iOS den Wecker für „Noch 9 Minuten“ nicht annimmt
+    static func getUp(_ at: Date) { add(Note(id: "nap", title: "Aufstehen", body: "Die neun Minuten sind um.", when: .at(at), urgent: true)) }
+
     static func cancelRest() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
     }
@@ -360,14 +363,15 @@ extension AppStore {
     }
 
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
-    func tell(tapped: News.Card? = nil) async {
+    /// rose: Du hast gerade den Wecker ausgemacht, also bist du wach
+    func tell(tapped: News.Card? = nil, rose: Bool = false) async {
         let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed(), stirred = await moves()
         guard loaded else { return }
         // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
         // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
         let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background
-        guard open || may else { return }
-        let awake = Rise.awake(data, now: now, unlocked: UIApplication.shared.isProtectedDataAvailable, moves: stirred)
+        guard open || may || rose else { return }
+        let awake = rose || Rise.awake(data, now: now, unlocked: UIApplication.shared.isProtectedDataAvailable, moves: stirred)
         let u = News.update(data, now: now, open: open, awake: awake, cards: cards)
         if u.warned || u.up != nil || u.told && data.told != day {
             update { d in

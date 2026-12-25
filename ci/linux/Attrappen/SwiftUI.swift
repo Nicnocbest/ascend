@@ -124,7 +124,7 @@ public struct Toggle<L: View>: Prim { public nonisolated init(isOn: Binding<Bool
 extension Toggle where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, isOn: Binding<Bool>) {} }
 public struct DatePickerComponents: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let date = Self(rawValue: 1), hourAndMinute = Self(rawValue: 2) }
 public struct DatePicker<L: View>: Prim { public nonisolated init(selection: Binding<Date>, displayedComponents: DatePickerComponents, @ViewBuilder label: () -> L) {} }
-extension DatePicker where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, displayedComponents: DatePickerComponents) {}; public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, in: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents) {} }
+extension DatePicker where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, displayedComponents: DatePickerComponents) {}; public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, in: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents) {} ; public nonisolated init(_ t: String, selection: Binding<Date>, in: ClosedRange<Date>, displayedComponents: DatePickerComponents) {} }
 public struct NavigationStack<C: View>: Prim { public nonisolated init(@ViewBuilder root: () -> C) {}; public nonisolated init<P>(path: Binding<P>, @ViewBuilder root: () -> C) {} }
 public struct NavigationLink<L: View, D: View>: Prim {}
 extension NavigationLink where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, @ViewBuilder destination: () -> D) {} }

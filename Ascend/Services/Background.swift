@@ -183,6 +183,9 @@ final class Background {
     private func fetch(_ kinds: Set<Kind>) async {
         let app = AppStore.shared
         app.refreshDay()
+        // Bei jeder Gelegenheit: So reicht der Wecker immer wieder acht Tage voraus
+        AlarmService.shared.sync()
+        await AlarmService.shared.settled()
         // Schritte sind nur ein Zeichen, dass du auf bist. Weiß Ascend das schon oder ist der Morgen vorbei, gibt es nichts zu tun.
         let curious = app.loaded && News.waits(app.data) && Rise.known(app.data, app.today) == nil && Rise.hours.contains(Calendar.current.component(.hour, from: Date()))
         let nights = kinds.contains(.sleep) || kinds.contains(.pulse) || curious

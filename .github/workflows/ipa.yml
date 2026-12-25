@@ -7,7 +7,8 @@ concurrency: { group: ipa, cancel-in-progress: true }
 jobs:
   build:
     if: ${{ !contains(github.event.head_commit.message, '[only]') && !contains(github.event.head_commit.message, '[nur]') }}
-    runs-on: macos-26
+    # „[intel]“ weicht auf die älteren Macs aus, wenn die neuen gerade alle belegt sind
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -28,28 +29,30 @@ jobs:
         env: { MSG: "${{ github.event.head_commit.message }}" }
         run: |
           xcodebuild -project Ascend.xcodeproj -scheme Ascend -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD" sim.log | sort -u | head -60; exit 1; }
+            -derivedDataPath build ARCHS=$(uname -m) CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error:|BUILD" sim.log | sort -u | head -60; exit 1; }
           ./ci/shots.sh build/Build/Products/Debug-iphonesimulator/Ascend.app shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots, if-no-files-found: ignore }
   vision:
     if: contains(github.event.head_commit.message, '[messung]')
-    runs-on: macos-26
+    # „[intel]“ weicht auf die älteren Macs aus, wenn die neuen gerade alle belegt sind
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Messung
         run: |
           mkdir -p out && curl -sfL -o ci/vision/stehend.jpg https://storage.googleapis.com/mediapipe-assets/male_full_height_hands.jpg
-          swiftc -O -swift-version 5 -target arm64-apple-macos26.0 -o vis Ascend/Core/*.swift Ascend/Services/Img.swift Ascend/Services/FaceAnalyzer.swift Ascend/Services/SkinAnalyzer.swift ci/vision/main.swift 2>&1 | grep -E "error" | head -20
+          swiftc -O -swift-version 5 -target $(uname -m)-apple-macos26.0 -o vis Ascend/Core/*.swift Ascend/Services/Img.swift Ascend/Services/FaceAnalyzer.swift Ascend/Services/SkinAnalyzer.swift ci/vision/main.swift 2>&1 | grep -E "error" | head -20
           sips -Z 2000 ci/vision/portrait.png --out big.png >/dev/null
           ./vis big.png $(ls ci/vision/*.jpg 2>/dev/null)
       - uses: actions/upload-artifact@v4
         with: { name: vision, path: "out", if-no-files-found: ignore }
   flow:
     if: contains(github.event.head_commit.message, '[test')
-    runs-on: macos-26
+    # „[intel]“ weicht auf die älteren Macs aus, wenn die neuen gerade alle belegt sind
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4

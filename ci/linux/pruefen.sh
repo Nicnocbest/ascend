@@ -3,7 +3,7 @@
 # Fehlt dort etwas, trag es mit der echten Signatur ein. Ob es schön aussieht und wirklich läuft, zeigt erst der Bau auf dem Mac.
 cd "$(dirname "$(readlink -f "$0")")"; export PATH=/opt/swift/usr/bin:$PATH; W=../../Ascend; T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-for m in CoreGraphics CoreVideo ImageIO Vision AVFoundation UIKit UniformTypeIdentifiers LocalAuthentication AudioToolbox UserNotifications SwiftUI Combine Charts PhotosUI AppIntents HealthKit SceneKit CoreMotion BackgroundTasks; do
+for m in CoreGraphics CoreVideo ImageIO Vision AVFoundation UIKit UniformTypeIdentifiers LocalAuthentication AudioToolbox UserNotifications SwiftUI Combine Charts PhotosUI AppIntents HealthKit SceneKit CoreMotion BackgroundTasks ActivityKit AlarmKit; do
   swiftc -swift-version 5 -emit-module -parse-as-library -module-name $m -I "$T" -o "$T/$m.swiftmodule" Attrappen/$m.swift 2>&1 | grep error
 done
 sed 's/@Entry var onGlass: Bool = false/var onGlass: Bool { get { false } set {} }/' $W/UI/Theme.swift > "$T/Theme.swift"

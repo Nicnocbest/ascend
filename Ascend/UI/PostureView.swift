@@ -545,20 +545,11 @@ struct PostureRulesView: View {
 
 /// Schickt in ein paar Sekunden eine Mitteilung. So siehst du gleich, ob sie auch bei gesperrtem iPhone und „Nicht stören“ ankommt.
 struct ProbeButton: View {
-    @State private var left = 0
     @State private var blocked = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button(left > 0 ? "Sperr jetzt dein iPhone, \(left)" : "Mitteilung testen", action: run)
-            .buttonStyle(SolidButton(quiet: true))
-            .contentTransition(.numericText(countsDown: true))
-            .animation(.snappy, value: left)
-            .task(id: left) {
-                guard left > 0 else { return }
-                try? await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled { left -= 1 }
-            }
+        CountButton(title: "Mitteilung testen", seconds: 8, start: run)
             .alert("Mitteilungen sind aus", isPresented: $blocked) {
                 Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(u) } }
                 Button("Abbrechen", role: .cancel) {}
@@ -567,13 +558,10 @@ struct ProbeButton: View {
             }
     }
 
-    private func run() {
-        guard left == 0 else { return }
-        Task {
-            guard await Notifier.allow() else { blocked = true; return }
-            Notifier.test(after: 8)
-            left = 8
-        }
+    private func run() async -> Bool {
+        guard await Notifier.allow() else { blocked = true; return false }
+        Notifier.test(after: 8)
+        return true
     }
 }
 

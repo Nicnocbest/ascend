@@ -131,8 +131,9 @@ enum Bedtime {
     /// Wann du an solchen Tagen zuletzt aufgewacht bist
     static func habit(_ data: AppData, on day: Day) -> Double? { usual(past(data, before: day, \.wake, 4...13)).map(five) }
 
-    /// Wann du aufstehst: selbst gewählt, sonst so wie zuletzt an solchen Tagen
+    /// Wann du aufstehst: selbst gewählt, sonst so wie zuletzt an solchen Tagen. Klingelt der Wecker an diesem Tag anders, zählt das.
     static func wake(_ data: AppData, on day: Day) -> (hour: Double, chosen: Bool) {
+        if let o = data.settings.wake?.once, o.day == day, let h = o.hour { return (h, true) }
         if let own = free(day) ? data.settings.wakeFree : data.settings.wakeWork { return (own, true) }
         return (habit(data, on: day) ?? (free(day) ? 9 : 6.5), false)
     }

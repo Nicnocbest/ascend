@@ -38,7 +38,7 @@ extension ScienceGroup {
 
 /// Die letzte Nacht, heute Abend und die Wochen davor
 struct SleepView: View {
-    private enum Page: Hashable { case fitbit, science }
+    private enum Page: Hashable { case fitbit, wake, science }
 
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -59,6 +59,7 @@ struct SleepView: View {
             .navigationDestination(for: Page.self) { p in
                 switch p {
                 case .fitbit: FitbitView()
+                case .wake: WakeView()
                 case .science: ScienceView(groups: [.sleep])
                 }
             }
@@ -70,7 +71,7 @@ struct SleepView: View {
         if let tonight = plans.first {
             VStack(alignment: .leading, spacing: 0) {
                 LastNight(last: tonight.day - 1) { pages = [.fitbit] }.padding(.horizontal, 24).padding(.top, 8)
-                Tonight(plan: tonight).padding(.horizontal, 24).padding(.top, 44)
+                Tonight(plan: tonight) { pages = [.wake] }.padding(.horizontal, 24).padding(.top, 44)
                 Weeks(plans: plans).padding(.top, 42)
                 why.padding(.horizontal, 24).padding(.top, 42)
             }
@@ -218,6 +219,7 @@ private struct LastNight: View {
 /// Wann ins Bett, wann aufstehen und ob das iPhone daran erinnert
 private struct Tonight: View {
     var plan: Bedtime.Plan
+    var wake: () -> Void
     @Environment(AppStore.self) private var store
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
@@ -225,6 +227,10 @@ private struct Tonight: View {
 
     /// Nach Mitternacht ist der Morgen schon heute
     private var late: Bool { plan.day == Day(Demo.now) }
+    /// Der Wecker klingelt an diesem Morgen
+    private var rings: Bool { Wake.hour(store.data, on: plan.day) != nil }
+    /// Und zwar nur diesmal um diese Zeit
+    private var once: Bool { store.data.settings.wake?.once.map { $0.day == plan.day && $0.hour != nil } ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -243,6 +249,21 @@ private struct Tonight: View {
             }
             .tint(Ink.gain)
             .frame(minHeight: 72)
+            Hairline()
+            Button(action: wake) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Wecker").font(.body.weight(.semibold))
+                        Text(Wake.line(store.data, now: Demo.now)).font(.subheadline).foregroundStyle(Ink.soft)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 12)
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                }
+                .frame(minHeight: 72)
+            }
+            .buttonStyle(RowButton())
             Hairline()
         }
         .animation(.snappy, value: plan)
@@ -275,11 +296,14 @@ private struct Tonight: View {
     /// Gilt je für Schultage und freie Tage
     private var own: some View {
         HStack(spacing: 12) {
-            Text(Bedtime.scope(store.data, plan))
+            Text(once ? "Nur dieses Mal, der Wecker klingelt dann." : rings ? "Dann klingelt der Wecker. \(Bedtime.scope(store.data, plan))" : Bedtime.scope(store.data, plan))
                 .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-            Button { set(nil) } label: { Text("Zurücksetzen").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(.rect) }
-                .buttonStyle(RowButton())
-                .accessibilityHint("Danach richtet sie sich wieder nach deinen Nächten")
+            // Ein Wecker, der mit deinen Nächten mitwandert, wäre keiner
+            if once || !rings {
+                Button { set(nil) } label: { Text("Zurücksetzen").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(.rect) }
+                    .buttonStyle(RowButton())
+                    .accessibilityHint(once ? "Danach klingelt es wieder wie immer" : "Danach richtet sie sich wieder nach deinen Nächten")
+            }
         }
         .padding(.top, 8)
         .transition(.opacity)
@@ -288,8 +312,9 @@ private struct Tonight: View {
     private func move(_ up: Bool) { set(Bedtime.quarter(plan.wake, up: up)) }
 
     private func set(_ h: Double?) {
-        let free = Bedtime.free(plan.day)
+        let free = Bedtime.free(plan.day), single = once, day = plan.day
         store.update { d in
+            if single { d.settings.wake?.once = h.map { .init(day: day, hour: $0) }; return }
             if free { d.settings.wakeFree = h } else { d.settings.wakeWork = h }
         }
     }

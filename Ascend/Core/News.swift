@@ -62,6 +62,14 @@ enum News {
     /// Die Fitbit entscheidet, wann es losgeht. Sonst eine feste Uhrzeit.
     static func waits(_ d: AppData) -> Bool { d.settings.whenAwake != false }
 
+    /// Wann sie an diesem Tag spätestens kommt. Nie, bevor dein Wecker geklingelt hat.
+    static func clock(_ d: AppData, on day: Day) -> (hour: Int, minute: Int) {
+        let t = time(d, free: free(day), today: day)
+        guard waits(d), let w = Wake.hour(d, on: day) else { return t }
+        let m = min(1439, max(t.hour * 60 + t.minute, Int((w * 60).rounded()) + Wake.after))
+        return (m / 60, m % 60)
+    }
+
     /// Wann an Schultagen das Foto dran ist
     static func photoTime(_ s: Settings) -> (hour: Int, minute: Int) {
         let m = Int(((s.photoWork ?? 16) * 60).rounded())
@@ -80,7 +88,7 @@ enum News {
     private static func early(_ d: AppData, _ now: Date, _ cal: Calendar) -> Bool {
         let day = Day(now, calendar: cal)
         if asleep(now, cal) { return true }
-        return Rise.known(d, day) == nil && now < date(day, time(d, free: free(day), today: day), cal)
+        return Rise.known(d, day) == nil && now < date(day, clock(d, on: day), cal)
     }
 
     // MARK: Was noch offen ist
@@ -215,7 +223,7 @@ enum News {
         }
         /// Uhrzeit an diesem Tag, so viele Minuten nach der Morgenzeit. Jeder freie Tag hat seine eigene, sonst rückt die Nacht von gestern eine Mitteilung weiter, die heute schon kam.
         func clock(_ day: Day, _ late: Int = 0) -> (hour: Int, minute: Int) {
-            let t = time(d, free: free(day), today: day), m = min(1439, t.hour * 60 + t.minute + late)
+            let t = Self.clock(d, on: day), m = min(1439, t.hour * 60 + t.minute + late)
             return (m / 60, m % 60)
         }
         for i in 0..<7 {
@@ -224,7 +232,8 @@ enum News {
             func next(_ t: (Day) -> (hour: Int, minute: Int), over: Bool = false, own: (Day) -> Bool = { _ in false }) -> (day: Day, when: Note.When) {
                 let day = date(first, t(first), cal) > now && !(over && i == 0) ? first : first + 7, c = t(day)
                 // Jede Woche heißt für iOS: beim nächsten Treffer, und der kann noch heute sein. Ferientage unter der Woche haben ihre eigene Zeit.
-                let weekly = free(day) == (day.weekday >= 5) && !own(day) && (day == first || date(first, c, cal) <= now)
+                // Klingelt der Wecker nur diesmal anders, darf sich das auch nicht wiederholen.
+                let weekly = free(day) == (day.weekday >= 5) && !own(day) && s.wake?.once?.day != day && (day == first || date(first, c, cal) <= now)
                 return (day, weekly ? .weekly(w, hour: c.hour, minute: c.minute) : .at(date(day, c, cal)))
             }
             if s.morningReminder {
@@ -316,7 +325,7 @@ enum News {
         }
         let new = morning(d, on: today), lies = cards.last { $0.day == today && $0.id.hasPrefix("morning") }
         /// Die eine Mitteilung mit Ton geht jetzt raus. An Schultagen war sie nach deiner Morgenzeit schon da, auch ohne die Fitbit.
-        let greets = waits && rose && new != nil && (free(today) || now < date(today, time(d, free: false, today: today), cal))
+        let greets = waits && rose && new != nil && (free(today) || now < date(today, clock(d, on: today), cal))
         if greets, let m = new {
             out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, urgent: true))
             // Die leise von vorhin ist damit ersetzt
@@ -339,7 +348,7 @@ enum News {
                 } else {
                     out.told = true
                     // Sie kommt gleich mit der Erinnerung, steht schon in ihr, oder die Warnung sagt es
-                    let ahead = !waits && s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
+                    let ahead = !waits && s.morningReminder && now < date(today, clock(d, on: today), cal)
                     if new == nil || !ahead && lies == nil && !greets, !out.warned {
                         // Der eine Ton am Morgen gehört der Erinnerung
                         out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder && !(rose && new == nil) || early(d, now, cal)))

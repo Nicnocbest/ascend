@@ -418,7 +418,7 @@ struct WorkoutView: View {
 }
 
 /// Hält weiße Schrift auch im hellen Streifen lesbar
-private struct Readable: ViewModifier {
+struct Readable: ViewModifier {
     func body(content: Content) -> some View {
         content
             .shadow(color: .black.opacity(0.45), radius: 2.5)

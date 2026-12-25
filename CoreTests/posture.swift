@@ -36,8 +36,11 @@ func testPosture() {
     check(r.isEmpty, "Drei Sekunden nach unten schauen warnt nicht")
     r = run(&w, 20, 40) { $0 < 25 ? 2 : $0 < 35 ? 25 : 1 }
     check(r.map(\.1) == [.warn, .back] && near(r.first?.0, 30.25, 0.3), "Warnung nach fünf Sekunden, dann wieder gerade: \(r)")
-    w.reset(); r = run(&w, 0, 70) { _ in 25 }
-    check(r.map(\.1) == [.warn, .again, .again], "Bleibst du krumm, erinnert es alle 30 Sekunden")
+    w.reset(); r = run(&w, 0, 1200) { _ in 25 }
+    let gaps = zip(r, r.dropFirst()).map { ($1.0 - $0.0).rounded() }
+    check(r.first?.1 == .warn && r.dropFirst().allSatisfy { $0.1 == .again } && gaps == [30, 60, 120, 240, 300, 300], "Bleibst du krumm, erinnert es immer seltener: \(gaps)")
+    w.reset(); r = run(&w, 0, 200) { $0 < 100 ? 25 : $0 < 110 ? 2 : 25 }
+    check(r.map(\.1) == [.warn, .again, .again, .back, .warn, .again, .again] || r.map(\.1) == [.warn, .again, .again, .back, .warn, .again], "Nach dem Aufrichten geht es von vorn los: \(r)")
     w.reset(); r = run(&w, 0, 30) { 14 + 1.5 * sin($0 * 9) }
     check(r.count <= 1, "Zittern an der Grenze bringt keine Flut")
     w.reset(); _ = run(&w, 0, 4) { _ in 25 }

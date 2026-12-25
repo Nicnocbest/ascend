@@ -80,7 +80,10 @@ struct RootView: View {
         .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
-        .task { PostureService.shared.auto() }
+        .task { PostureService.shared.auto(); AlarmService.shared.sync() }
+        .onChange(of: store.data.settings.wakeWork) { rang() }
+        .onChange(of: store.data.settings.wakeFree) { rang() }
+        .onChange(of: store.data.settings.wake) { rang() }
         .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store) } }
         .onChange(of: phase) { _, p in
             switch p {
@@ -88,6 +91,7 @@ struct RootView: View {
                 store.refreshDay()
                 Background.shared.start()
                 PostureService.shared.auto()
+                AlarmService.shared.sync()
                 lock.back()
                 Task {
                     await lock.unlock(enabled: guarded)
@@ -102,6 +106,12 @@ struct RootView: View {
             }
         }
         .alert(store.problem ?? "", isPresented: Binding(get: { store.problem != nil }, set: { if !$0 { store.problem = nil } })) { Button("OK") {} }
+    }
+
+    /// Der Wecker klingelt anders: iOS muss es wissen, und die Mitteilungen richten sich danach
+    private func rang() {
+        AlarmService.shared.sync()
+        Task { await Notifier.refresh(store) }
     }
 
     /// Geht erst auf, wenn die App entsperrt ist. Sonst läge die Anleitung über der Sperre.

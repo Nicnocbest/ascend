@@ -29,3 +29,6 @@ public struct ParameterSummaryString<I>: ExpressibleByStringInterpolation {
 public struct IntentParameterSummary<I>: ParameterSummary { public init(_ s: ParameterSummaryString<I>, @SummaryBuilder<I> _ b: () -> Int) {} }
 public protocol AppIntent { static var title: LocalizedStringResource { get }; associatedtype P: ParameterSummary; static var parameterSummary: P { get }; associatedtype R: IntentResult; func perform() async throws -> R }
 extension AppIntent { public typealias Parameter = IntentParameter; public typealias Summary = IntentParameterSummary<Self> }
+public struct NoSummary: ParameterSummary { public init() {} }
+extension AppIntent where P == NoSummary { public static var parameterSummary: NoSummary { NoSummary() } }
+public protocol LiveActivityIntent: AppIntent { init(); static var isDiscoverable: Bool { get } }
