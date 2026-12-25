@@ -70,6 +70,7 @@ struct RootView: View {
             }
         }
         .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))
+        .modifier(ContourDemo())
         .onAppear { demo() }
         // „Foto machen“ in der Mitteilung: Die Kamera gehört zu Home
         .onChange(of: way.camera) { if way.camera { tab = 0 } }
