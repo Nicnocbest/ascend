@@ -351,6 +351,7 @@ public struct VerticalEdgeSet { public static let top = VerticalEdgeSet(), botto
 extension ShareLink where L == EmptyView { public nonisolated init(item: String) { self.init(item: URL(fileURLWithPath: ""), label: { EmptyView() }) } }
 public struct Link<L: View>: Prim { public nonisolated init(destination: URL, @ViewBuilder label: () -> L) {} }
 extension View {
+  public func navigationDestination<V: View>(isPresented: Binding<Bool>, @ViewBuilder destination: () -> V) -> some View { self }
   public nonisolated func navigationDestination<D: Hashable, C: View>(for: D.Type, @ViewBuilder destination: @escaping (D) -> C) -> some View { EmptyView() }
 }
 extension Text { public func strikethrough(_ on: Bool = true, color: Color? = nil) -> Text { self } }

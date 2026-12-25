@@ -30,7 +30,7 @@ enum Contour {
     static let lead = "Das meiste machen Wachstum und Gene."
     static let rest = "Das hier ist der Teil, den du selbst in der Hand hast."
     static let legend = "Helle Striche: Da hat es gepasst."
-    static let myth = "Mewing, Kiefertrainer und hartes Kaugummi. Dafür gibt es keinen Beleg, und deinem Kiefergelenk können sie schaden."
+    static let myth = "Mewing, Kiefertrainer und hartes Kaugummi. Dass sie das Gesicht formen, ist nicht belegt, und Zähne und Kiefer können leiden."
 
     static func rows(_ d: AppData, _ today: Day) -> [Row] { [sleep(d, today), posture(d, today), training(d, today), morning(d, today), evening(d, today)] }
 
@@ -79,7 +79,7 @@ enum Contour {
     // MARK: Morgens
 
     private static func morning(_ d: AppData, _ today: Day) -> Row {
-        let title = "Morgens kühlen", why = "Kühlen und Ausstreichen nehmen Schwellungen für ein paar Stunden."
+        let title = "Morgens kühlen", why = "Kühlen und Ausstreichen helfen gegen Schwellungen, aber nur kurz."
         guard let c = d.care else { return Row(kind: .morning, title: title, text: "\(why) Richte auf Home die Pflege ein, dann ist es jeden Morgen dabei.") }
         guard c.puff != false else { return Row(kind: .morning, title: title, text: "\(why) Einschalten kannst du es in den Einstellungen unter Pflege.") }
         let marks = week(today).map { day -> Mark in

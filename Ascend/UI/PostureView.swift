@@ -146,7 +146,7 @@ struct PostureView: View {
         if Demo.value("-open") == "posture-fit" { fitting = true }
         if Demo.value("-open") == "posture-rules" { pages = [.rules] }
         if Demo.value("-open") == "posture-drill" { drilling = true }
-        if ["good", "bent", "warn", "turn"].contains(Demo.value("-posture") ?? ""), !service.active { service.start() }
+        if ["good", "bent", "warn", "turn", "denied"].contains(Demo.value("-posture") ?? ""), !service.active { service.start() }
     }
 
     private var page: some View {

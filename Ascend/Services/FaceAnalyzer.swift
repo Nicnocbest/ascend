@@ -27,7 +27,7 @@ enum FaceAnalyzer {
     static let scale = 2
 
     /// zoom: Ausschnitt, den die Kamera gezeigt hat. Zählt nur, wenn im Seitenprofil nichts zu erkennen ist.
-    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, zoom: Double = 1) async throws -> Result {
+    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, zoom: Double = 1) async throws -> Result {
         try await Task.detached(priority: .userInitiated) {
             // Große Fotos gleich wieder freigeben, nicht erst irgendwann
             try autoreleasepool {

@@ -18,6 +18,8 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var oldPhoto = false
     @State private var care = false
+    /// Nur für Bilder aus dem Simulator
+    @State private var quiet = Demo.value("-quiet") != nil
 
     private func bind<T>(_ k: WritableKeyPath<AppData, T>) -> Binding<T> {
         Binding(get: { store.data[keyPath: k] }, set: { v in store.update { $0[keyPath: k] = v } })
@@ -46,6 +48,7 @@ struct SettingsView: View {
             .navigationTitle("Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .navigationDestination(isPresented: $quiet) { QuietPage() }
             // Auch nach der Rückkehr aus den iPhone-Einstellungen
             .task(id: phase) { allowed = Demo.isOn && Demo.value("-remind") != "ask" ? .authorized : await Notifier.status() }
             // Speichern hängt innen, Laden außen. An derselben Ansicht kommen sich zwei Dateidialoge in die Quere.
@@ -355,7 +358,7 @@ struct QuietPage: View {
                 step(3, "Tippe auf „Hinzufügen“, wähle Ascend und dann „Fertig“.")
                 step(4, "Benutzt du nachts den Fokus „Schlafen“, mach dort dasselbe.")
                 Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 24)
-                Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, dann siehst du „Fokus“. Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")
+                Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, bis du „Fokus“ siehst. Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")
                     .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
             .padding(24)

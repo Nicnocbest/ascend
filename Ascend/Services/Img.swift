@@ -31,14 +31,6 @@ enum Img {
         return n.count == 3 && n[0] > 1990 ? Day(n[0], n[1], n[2]) : nil
     }
 
-    /// "Brennweite bei Kleinbild" aus den Fotodaten. Daraus ergibt sich, wie nah die Kamera war.
-    static func lens(_ data: Data) -> Double? {
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-              let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any] else { return nil }
-        return (exif[kCGImagePropertyExifFocalLenIn35mmFilm] as? NSNumber)?.doubleValue
-    }
-
     /// Links und rechts vertauschen
     static func flip(_ image: CGImage) -> CGImage? {
         draw(image, width: image.width, height: image.height, CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: CGFloat(image.width), ty: 0))

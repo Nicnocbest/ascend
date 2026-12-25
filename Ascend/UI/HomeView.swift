@@ -293,11 +293,12 @@ struct HomeView: View {
                 row("Papa-Tage", "Wann bist du diese Woche dort?", nil) { dad = true }
                 Hairline()
             }
+            // Erst die Pflege, dann das Foto: Direkt nach dem Aufstehen ist das Gesicht oft noch geschwollen
+            CareCard()
+            Hairline()
             row("Gesicht", Story.line(store.data, today), faceDone, .face) { shoot() }
             Hairline()
             SkinRow()
-            Hairline()
-            CareCard()
             Hairline()
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)

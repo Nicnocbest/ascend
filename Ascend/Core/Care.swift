@@ -318,7 +318,7 @@ enum CarePlan {
     private static let drain = CareStep(item: .drain, title: "Ausstreichen", lines: [
         "Streich ganz sanft von der Nase zu den Ohren, dann den Hals hinunter.",
         "Fast ohne Druck und nicht über Pickel.",
-        "Das wirkt ein paar Stunden. Sobald du auf bist, geht eine Schwellung auch von allein zurück.",
+        "Das wirkt nur kurz. Sobald du auf bist, geht eine Schwellung auch von allein zurück.",
     ], seconds: 45, then: "Das reicht", zones: [.cheeks, .neck], motion: .glide)
 
     private static func eyes(_ first: Bool, _ c: Care) -> CareStep {

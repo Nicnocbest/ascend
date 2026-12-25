@@ -318,7 +318,6 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     struct Shot {
         var image: CGImage
         var hair: CGImage?
-        var lens: Double?
         /// Für diesen Blickwinkel wurde ausgelöst
         var angle: Angle
         /// Stand das Gesicht direkt davor im Kamerabild aufrecht? nil heißt: Es war keins von vorne zu sehen.
@@ -688,14 +687,14 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let id = photo.resolvedSettings.uniqueID
         guard error == nil, let d = photo.fileDataRepresentation(), let image = Img.upright(d, maxSide: 4032) else { free(id); return }
-        let hair = matte(photo, like: image), lens = Img.lens(d)
+        let hair = matte(photo, like: image)
         frames.async {
             // Kommt ein Foto viel zu spät, wartet niemand mehr darauf
             guard self.waiting == id else { return }
             self.waiting = nil
             // Erst wieder schauen, wenn dieses Foto ausgewertet ist
             self.paused = true
-            let shot = Shot(image: image, hair: hair, lens: lens, angle: self.mode, upright: self.upright, near: self.close)
+            let shot = Shot(image: image, hair: hair, angle: self.mode, upright: self.upright, near: self.close)
             self.tone.done()
             DispatchQueue.main.async {
                 self.hold = 1

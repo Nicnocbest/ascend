@@ -79,7 +79,7 @@ func testCare() {
     for t in stride(from: 0.0, through: 46, by: 0.25) where names.last != drain.name(after: t) { names.append(drain.name(after: t)) }
     check(names == ["Zu den Ohren", "Den Hals hinunter"] && drain.zone(after: 24.9) == .cheeks && drain.zone(after: 25.1) == .neck, "Ausstreichen: \(names)")
     for t in stride(from: 0.0, through: 45, by: 0.1) { check(abs(CareZone.allCases.reduce(0) { $0 + drain.light($1, after: t) } - 1) < 0.01, "Auch hier wandert das Licht ohne Loch: \(t)") }
-    check(drain.lines.joined().contains("nicht über Pickel") && drain.lines[2].contains("ein paar Stunden") && drain.lines[2].contains("von allein"), "Ehrlich, wie lange es hält")
+    check(drain.lines.joined().contains("nicht über Pickel") && drain.lines[2].contains("nur kurz") && drain.lines[2].contains("von allein"), "Ehrlich, wie lange es hält")
     check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.cool, .drain] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
 
     // Die Zeichnung bleibt im Bild, ist links und rechts gleich und springt nie
@@ -277,9 +277,9 @@ func testCare() {
 
     // Quellen
     let f = Science.skin
-    check((5...6).contains(f.count) && Set(f.map(\.id)).count == f.count, "Fünf bis sechs Quellen")
+    check(f.count == 11 && Set(f.map(\.id)).count == f.count, "Elf Quellen, jede nur einmal")
     for x in f {
-        check(x.url.hasPrefix("https://") && URL(string: x.url) != nil && x.source.contains(where: \.isNumber), "Quelle \(x.id)")
+        check(x.url.hasPrefix("https://") && URL(string: x.url) != nil && x.source.contains(where: \.isNumber) && x.claim.count <= 380 && x.meaning.count <= 330, "Quelle \(x.id): \(x.claim.count) und \(x.meaning.count) Zeichen")
         check(![x.topic, x.claim, x.meaning].contains { $0.isEmpty || $0.contains("!") || $0.contains("–") || $0.contains(" - ") }, "Text \(x.id)")
     }
 }

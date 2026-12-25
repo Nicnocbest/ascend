@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.5", key = "newsSeen"
+    private static let version = "1.6", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,10 +44,11 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Haltung", "Kippt dein Kopf nach vorn, merken das deine AirPods und warnen dich im Ohr. Die Seite dazu steht auf Home. Die App „Aufrecht“ brauchst du nicht mehr."),
-        ("Rücken", "Sitzt du oft krumm, kommen am Rückentag ein oder zwei Sätze Rudern dazu. Im Training steht dann, warum."),
-        ("Drei Minuten gegen das Krummsitzen", "Vier Übungen ohne Geräte, gehen auch bei Papa."),
-        ("Morgens genau einmal", "In den Ferien konnte die Mitteilung doppelt kommen oder ausfallen. Das ist behoben."),
+        ("Dein Gesicht bleibt, wie es ist", "Nichts wird mehr verzogen, und die Rückkamera hat 2x. Prozente gibt es erst, wenn genug Fotos gutes Licht haben. Wähl dein Foto von 2025 in den Einstellungen einmal neu aus."),
+        ("Haut von ganz nah", "Ein Foto am Tag zeigt Rötung, Pickel und Mitesser. Dazu bekommst du Tipps, die zu deinen letzten Tagen passen."),
+        ("Erst wenn du wach bist", "Morgens wartet Ascend, bis deine Fitbit dich wach meldet. Wie es auch bei „Nicht stören“ klappt, steht in den Einstellungen."),
+        ("Pflege mit deinen Produkten", "Bei jedem Schritt steht, was du nimmst. Morgens gehören jetzt Kühlen und Ausstreichen dazu."),
+        ("Haltung", "Kippt dein Kopf nach vorn, warnen dich deine AirPods. Die App „Aufrecht“ brauchst du dann nicht mehr."),
     ]
 
     var body: some View {
@@ -87,7 +88,7 @@ struct WhatsNewView: View {
         VStack(spacing: 4) {
             switch allowed {
             case .notDetermined:
-                Text("Morgens deine Nacht, Foto, Kreatin und Parfüm, an Schultagen um 6:40. Abends, wann du ins Bett solltest.")
+                Text("Morgens deine Nacht und was ansteht, später das Foto. Abends, wann du ins Bett solltest.")
                     .font(.footnote).foregroundStyle(Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 Button("Mitteilungen einschalten") {
                     Task {

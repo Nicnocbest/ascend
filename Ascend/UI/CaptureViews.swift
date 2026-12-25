@@ -274,7 +274,7 @@ struct FaceCaptureView: View {
         cam.pause(true)
         blink()
         if shot.near { await close(shot.image, cam); return }
-        let r = try? await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: shot.angle, lens: shot.lens, zoom: cam.zoom)
+        let r = try? await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: shot.angle, zoom: cam.zoom)
         // Zugemacht, während das Foto noch ausgewertet wurde: Dann zählt es nicht
         guard !cam.over else { return }
         guard let r else {

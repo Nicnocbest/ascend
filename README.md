@@ -32,7 +32,9 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 **Mitteilungen**
 
-- `Core/News.swift`: Texte und Zeiten. Morgens genau eine mit Ton: die Nacht und was noch offen ist, abhaken geht direkt dort. Parfüm kommt nach 25 Minuten nochmal, falls offen. An Wochenenden und in den Ferien (NRW) später.
+- `Core/News.swift`: Texte und Zeiten. Morgens genau eine mit Ton: die Nacht und was noch offen ist, abhaken geht direkt dort. Parfüm kommt nach 25 Minuten nochmal, falls offen, das Foto eine Stunde nach dem Aufstehen, an Schultagen nachmittags.
+- `Core/Rise.swift`: ab wann du als wach giltst. Die Nacht muss in Apple Health stehen, dazu ein entsperrtes iPhone oder frische Schritte. An freien Tagen ohne beides kommt nur eine leise Mitteilung, an Schultagen spätestens die zur eingestellten Uhrzeit.
+- „Dringende Mitteilungen“ gibt es mit kostenloser Apple-ID nicht. Durch „Nicht stören“ kommt Ascend, wenn es dort einmal erlaubt ist (Einstellungen, „Auch bei Nicht stören“).
 - `Core/Bedtime.swift`: Schlafenszeit, 45 Minuten vorher eine Mitteilung. In den letzten vier Ferientagen geht es jeden Morgen etwas früher raus.
 - `Services/Background.swift`: Apple Health weckt die App, sobald eine neue Nacht oder ein Training da ist
 - `Core/HealthBaseline.swift`, `Core/Ill.swift`: „Werde ich krank?“ ab der sechsten Nacht
@@ -42,6 +44,15 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
 - `Core/Hair.swift`, `Core/ModCut.swift`: der gezeichnete Kopf, die Etappen und die Karte für den Friseur
 - `Core/Recap.swift`: der Rückblick am Monatsende
+- Fotos werden nur gedreht und zugeschnitten, nie verzogen. `Core/Perspective.swift` und `Services/PhotoRepair.swift` rechnen einmalig die Fotos zurück, die Version 1.4 schmaler oder breiter gemacht hat.
+- Prozente vergleichen die ersten mit den letzten Fotos und nur solche mit gleichmäßigem Licht (`FaceTrend`).
+
+**Haut**
+
+- `Core/Skin.swift`: rechnet mit dem Verhältnis von Rot zu Grün statt mit Farben, dadurch zählt die Haut und nicht die Lampe. Findet rote Bereiche, Pickel und dunkle Poren auf der Nase. Es ist keine Diagnose, sehr blasse Pickel übersieht es.
+- `Services/SkinAnalyzer.swift`: richtet das Foto von ganz nah aus. Die Kamera dafür leuchtet mit weißem Bildschirm.
+- `Core/SkinTips.swift`: höchstens vier Tipps am Tag aus Haut, Schlaf, Training, Pflege und dem, was du abends antippst
+- `Core/Contour.swift`: Seite „Definierteres Gesicht“. Keine Note, kein Körperfett.
 
 **Haltung** (aus der eigenen App „Aufrecht“ übernommen, die braucht es nicht mehr)
 
@@ -53,7 +64,7 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 **Pflege und Essen**
 
-- `Core/Care.swift`: welche Schritte wann dran sind, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
+- `Core/Care.swift`: welche Schritte wann dran sind und mit welchem Produkt, Kühlen und Ausstreichen, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
 - `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
 - `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 

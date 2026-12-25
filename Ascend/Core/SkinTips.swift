@@ -204,7 +204,7 @@ enum SkinTips {
 
     private static func salty(_ f: Facts) -> SkinTip? {
         guard f.habits.contains(.salty), let c = f.d.care, c.puff != false, f.d.checks[f.today.iso]?.care?.contains(.morning) != true else { return nil }
-        return SkinTip(id: "salty", title: "Heute Morgen kühlen", text: "Gestern war es spät und salzig, davon kann das Gesicht geschwollen sein. Kühlen hilft ein paar Stunden.", finding: "puff-massage")
+        return SkinTip(id: "salty", title: "Heute Morgen kühlen", text: "Gestern war es spät und salzig, davon kann das Gesicht geschwollen sein. Kühlen hilft, aber nur kurz.", finding: "puff-massage")
     }
 
     private static func pores(_ f: Facts) -> SkinTip? {
