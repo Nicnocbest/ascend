@@ -17,10 +17,13 @@ struct Note: Equatable {
     var buttons: [News.Todo] = []
     /// Ohne Ton, und der Bildschirm bleibt aus
     var quiet = false
+    /// Dringend: soll auch bei „Nicht stören“ durchkommen
+    var urgent = false
 }
 
 /// Was Ascend von selbst meldet, wann und mit welchen Worten.
-/// Morgens gibt es genau eine Mitteilung mit Ton: deine Nacht und was noch offen ist. Alles andere kommt leise dazu oder ersetzt sie.
+/// Morgens gibt es genau eine Mitteilung mit Ton: deine Nacht und was noch offen ist. Sie kommt, sobald du wach bist, siehe `Rise`.
+/// Das Foto meldet sich erst später, denn direkt nach dem Aufstehen ist das Gesicht oft noch geschwollen.
 enum News {
     /// Was morgens dran ist, in deiner Reihenfolge
     enum Todo: String, CaseIterable { case photo, care, creatine, perfume }
@@ -28,6 +31,8 @@ enum News {
     static let night = "night", sick = "sick"
     /// So viele Minuten nach der Morgen-Mitteilung kommt Parfüm nochmal allein
     static let later = 25
+    /// So viele Minuten nach dem Aufstehen kommt an freien Tagen das Foto
+    static let fresh = 60
     /// In diesen Stunden ist die letzte Nacht noch eine Nachricht
     private static let morningHours = 5..<13
 
@@ -54,6 +59,15 @@ enum News {
         return (Int(h), Int((h * 60).rounded()) % 60)
     }
 
+    /// Die Fitbit entscheidet, wann es losgeht. Sonst eine feste Uhrzeit.
+    static func waits(_ d: AppData) -> Bool { d.settings.whenAwake != false }
+
+    /// Wann an Schultagen das Foto dran ist
+    static func photoTime(_ s: Settings) -> (hour: Int, minute: Int) {
+        let m = Int(((s.photoWork ?? 16) * 60).rounded())
+        return (m / 60, m % 60)
+    }
+
     private static func date(_ day: Day, _ t: (hour: Int, minute: Int), _ cal: Calendar) -> Date {
         let c = day.ymd
         return cal.date(from: DateComponents(year: c.y, month: c.m, day: c.d, hour: t.hour, minute: t.minute)) ?? day.date
@@ -62,10 +76,11 @@ enum News {
     /// Zwischen 22 und 6 Uhr bleibt alles still
     static func asleep(_ at: Date, _ cal: Calendar = .current) -> Bool { !(6..<22).contains(cal.component(.hour, from: at)) }
 
-    /// Vor deiner Morgenzeit auch, da schläfst du vielleicht noch
+    /// Vor deiner Morgenzeit auch, da schläfst du vielleicht noch. Bist du nachweislich wach, zählt das mehr.
     private static func early(_ d: AppData, _ now: Date, _ cal: Calendar) -> Bool {
         let day = Day(now, calendar: cal)
-        return asleep(now, cal) || now < date(day, time(d, free: free(day), today: day), cal)
+        if asleep(now, cal) { return true }
+        return Rise.known(d, day) == nil && now < date(day, time(d, free: free(day), today: day), cal)
     }
 
     // MARK: Was noch offen ist
@@ -116,8 +131,11 @@ enum News {
     /// Alles, woran die Mitteilung morgens erinnert, an einem ganz normalen Tag
     static func words(_ d: AppData, _ today: Day) -> String {
         let day = today + (today.weekday == 5 ? 2 : 1)
-        return list(due(d, day).map { word($0, day) })
+        return list(soon(d, day).map { word($0, day) })
     }
+
+    /// Was gleich nach dem Aufstehen dran ist. Das Foto hat seine eigene Mitteilung.
+    private static func soon(_ d: AppData, _ day: Day) -> [Todo] { due(d, day).filter { $0 != .photo } }
 
     /// "Foto, Gesicht, Kreatin und Parfüm"
     private static func list(_ l: [String]) -> String {
@@ -156,29 +174,35 @@ enum News {
 
     /// Die eine Mitteilung am Morgen. nil heißt: Es ist nichts mehr offen.
     static func morning(_ d: AppData, on day: Day) -> (title: String, body: String, buttons: [Todo])? {
-        let all = due(d, day), open = all.filter { !done(d, $0, day) }
+        let all = soon(d, day), open = all.filter { !done(d, $0, day) }
         guard !open.isEmpty else { return nil }
         // Zur Haut nur etwas, solange die Pflege noch offen ist und alles kurz bleibt
         let skin = done(d, .care, day) ? nil : SkinTips.morning(d, day)
         func body(_ t: String) -> String { skin.map { t.count + $0.count < 150 ? "\(t) \($0)" : t } ?? t }
-        let words = open.map { word($0, day) }, buttons = [Todo.perfume, .creatine, .photo].filter(open.contains)
-        if let n = night(d, on: day) {
-            return (n.title, body("\(n.body) \(open == all ? "" : "Noch ")\(list(words))."), buttons)
-        }
-        guard open == all else { return ("Noch offen", body(list(words) + "."), buttons) }
-        // Erst das Foto, denn Creme verändert, wie die Haut darauf aussieht
-        return ("Guten Morgen", body("Erst \(day.weekday == 6 ? "die" : "das") \(words[0]), dann \(list(Array(words.dropFirst())))."), buttons)
+        let words = list(open.map { word($0, day) }), buttons = [Todo.perfume, .creatine].filter(open.contains)
+        if let n = night(d, on: day) { return (n.title, body("\(n.body) \(open == all ? "" : "Noch ")\(words)."), buttons) }
+        return (open == all ? "Guten Morgen" : "Noch offen", body("\(words)."), buttons)
+    }
+
+    /// Erinnert später ans Foto. nil heißt: Es ist schon gemacht.
+    static func photo(_ d: AppData, on day: Day) -> (title: String, body: String)? {
+        guard !done(d, .photo, day) else { return nil }
+        let sides = day.weekday == 6
+        return (sides ? "Zeit für die Fotos" : "Zeit für dein Foto", sides ? "Heute auch beide Seiten. Stell dich ans Fenster, das Licht von vorn." : "Stell dich ans Fenster, das Licht von vorn.")
     }
 
     // MARK: Was regelmäßig kommt
 
     /// Alle Kennungen, die `plan` vergibt
-    static let ids = ["morning", "perfume", "care-evening", "bedtime"].flatMap { id in (1...7).map { "\(id)-\($0)" } } + ["sunday"]
+    static let ids = ["morning", "perfume", "photo", "care-evening", "bedtime"].flatMap { id in (1...7).map { "\(id)-\($0)" } } + ["sunday"]
 
     /// Für jeden Wochentag der nächste Termin. Was an dem Tag schon erledigt ist, fehlt.
     /// Hat ein Tag seinen eigenen Text oder seine eigene Zeit, kommt er nur einmal. Sonst wiederholt er sich, auch wenn du die App länger nicht öffnest.
+    ///
+    /// Wartet Ascend darauf, dass du wach bist, steht hier nur der Ersatz, falls von der Fitbit nichts kommt: an Schultagen mit Ton zur
+    /// eingestellten Zeit, an freien Tagen ohne Ton. So liegt die Mitteilung da, wenn du das iPhone nimmst, aber geweckt wirst du nie.
     static func plan(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
-        let s = d.settings, today = Day(now, calendar: cal), school = time(d, free: false, today: today)
+        let s = d.settings, today = Day(now, calendar: cal), waits = waits(d), up = Rise.known(d, today)
         var out: [Note] = []
         /// An diesen Abenden steht das Waschen schon in der Erinnerung ans Schlafengehen
         var nights: Set<Day> = []
@@ -187,35 +211,56 @@ enum News {
             let day = Day(c.at, calendar: cal)
             // Auch wenn sie heute schon kam, sonst ginge es um 21 Uhr nochmal ums Waschen
             nights.insert(day)
-            if c.at > now { out.append(Note(id: "bedtime-\((day.weekday + 1) % 7 + 1)", title: c.title, body: c.text, when: .at(c.at))) }
+            if c.at > now { out.append(Note(id: "bedtime-\((day.weekday + 1) % 7 + 1)", title: c.title, body: c.text, when: .at(c.at), urgent: true)) }
+        }
+        /// Uhrzeit an diesem Tag, so viele Minuten nach der Morgenzeit. Jeder freie Tag hat seine eigene, sonst rückt die Nacht von gestern eine Mitteilung weiter, die heute schon kam.
+        func clock(_ day: Day, _ late: Int = 0) -> (hour: Int, minute: Int) {
+            let t = time(d, free: free(day), today: day), m = min(1439, t.hour * 60 + t.minute + late)
+            return (m / 60, m % 60)
         }
         for i in 0..<7 {
             let first = today + i, w = (first.weekday + 1) % 7 + 1
-            /// late: so viele Minuten nach der Morgenzeit. own: Dieser Tag hat seinen eigenen Text.
-            func next(late: Int = 0, _ own: (Day) -> Bool = { _ in false }) -> (day: Day, when: Note.When) {
-                // Jeder freie Tag hat seine eigene Zeit. Sonst rückt die Nacht von gestern eine Mitteilung weiter, die heute schon kam.
-                func clock(_ day: Day, _ free: Bool) -> (hour: Int, minute: Int) {
-                    let t = free ? time(d, free: true, today: day) : school, m = min(1439, t.hour * 60 + t.minute + late)
-                    return (m / 60, m % 60)
-                }
-                let day = date(first, clock(first, free(first)), cal) > now ? first : first + 7, t = clock(day, free(day))
-                // Jede Woche heißt für iOS: beim nächsten Treffer, und der kann noch heute sein
-                let weekly = t == clock(day, day.weekday >= 5) && !own(day) && (day == first || date(first, t, cal) <= now)
-                return (day, weekly ? .weekly(w, hour: t.hour, minute: t.minute) : .at(date(day, t, cal)))
+            /// Der nächste Termin für diesen Wochentag. over: Heute kommt er nicht mehr. own: Dieser Tag hat seinen eigenen Text.
+            func next(_ t: (Day) -> (hour: Int, minute: Int), over: Bool = false, own: (Day) -> Bool = { _ in false }) -> (day: Day, when: Note.When) {
+                let day = date(first, t(first), cal) > now && !(over && i == 0) ? first : first + 7, c = t(day)
+                // Jede Woche heißt für iOS: beim nächsten Treffer, und der kann noch heute sein. Ferientage unter der Woche haben ihre eigene Zeit.
+                let weekly = free(day) == (day.weekday >= 5) && !own(day) && (day == first || date(first, c, cal) <= now)
+                return (day, weekly ? .weekly(w, hour: c.hour, minute: c.minute) : .at(date(day, c, cal)))
             }
             if s.morningReminder {
-                let a = next { day in night(d, on: day) != nil || due(d, day).contains { done(d, $0, day) } }
-                if let m = morning(d, on: a.day) { out.append(Note(id: "morning-\(w)", title: m.title, body: m.body, when: a.when, buttons: m.buttons)) }
-                let b = next(late: later)
-                if s.perfume != false, !done(d, .perfume, b.day) {
-                    out.append(Note(id: "perfume-\(w)", title: "Parfüm drauf?", body: "Ein, zwei Sprüher, dann los.", when: b.when, buttons: [.perfume]))
+                let a = next({ clock($0) }, over: waits && up != nil) { day in night(d, on: day) != nil || Self.soon(d, day).contains { done(d, $0, day) } }
+                if let m = morning(d, on: a.day) { out.append(Note(id: "morning-\(w)", title: m.title, body: m.body, when: a.when, buttons: m.buttons, quiet: waits && free(a.day))) }
+
+                func perfume(_ day: Day, _ when: Note.When) {
+                    guard s.perfume != false, !done(d, .perfume, day) else { return }
+                    out.append(Note(id: "perfume-\(w)", title: "Parfüm drauf?", body: "Ein, zwei Sprüher, dann los.", when: when, buttons: [.perfume], urgent: true))
+                }
+                let soon = up.map { $0.addingTimeInterval(Double(later) * 60) }
+                if waits, i == 0, let soon, soon > now {
+                    perfume(first, .at(soon))
+                } else {
+                    // An freien Tagen weiß vorher niemand, wann du aufstehst. Dann kommt sie erst dazu, wenn du wach bist.
+                    let b = next({ clock($0, later) }, over: waits && up != nil)
+                    if !waits || !free(b.day) { perfume(b.day, b.when) }
+                }
+
+                func shoot(_ day: Day, _ when: Note.When, quiet: Bool = false) {
+                    if let p = photo(d, on: day) { out.append(Note(id: "photo-\(w)", title: p.title, body: p.body, when: when, buttons: [.photo], quiet: quiet)) }
+                }
+                let fit = up.map { $0.addingTimeInterval(Double(fresh) * 60) }
+                if waits, i == 0, free(first), let fit, fit > now {
+                    shoot(first, .at(fit))
+                } else {
+                    let p = next({ free($0) ? clock($0, fresh) : photoTime(s) }, over: free(first) && waits && up != nil)
+                    shoot(p.day, p.when, quiet: waits && free(p.day))
                 }
             }
             if d.care?.evening == true, !nights.contains(first), date(first, (21, 0), cal) <= now || d.checks[first.iso]?.care?.contains(.evening) != true {
-                out.append(Note(id: "care-evening-\(w)", title: "Noch kurz ans Waschbecken", body: "Gesicht waschen und eincremen, dann schlafen.", when: .weekly(w, hour: 21, minute: 0)))
+                out.append(Note(id: "care-evening-\(w)", title: "Noch kurz ans Waschbecken", body: "Gesicht waschen und eincremen, dann schlafen.", when: .weekly(w, hour: 21, minute: 0), urgent: true))
             }
         }
-        if s.sundayReminder { out.append(Note(id: "sunday", title: "Dein Wochenreport", body: "Heute auch beide Seiten fotografieren.", when: .weekly(1, hour: 11, minute: 0))) }
+        // Mittags bist du auch sonntags auf
+        if s.sundayReminder { out.append(Note(id: "sunday", title: "Dein Wochenreport", body: "So war deine Woche, und das steht als Nächstes an.", when: .weekly(1, hour: 12, minute: 0))) }
         return out
     }
 
@@ -240,16 +285,25 @@ enum News {
         var told = false
         /// Vor dem Krankwerden ist gewarnt
         var warned = false
+        /// Ab jetzt giltst du heute als wach
+        var up: Date? = nil
     }
 
-    /// open: Die App ist offen, du siehst also alles selbst. cards: was von Ascend in der Mitteilungszentrale liegt.
-    static func update(_ d: AppData, now: Date, open: Bool, cards: [Card] = [], _ cal: Calendar = .current) -> Update {
-        let today = Day(now, calendar: cal), s = d.settings, perfumed = s.perfume == false || done(d, .perfume, today)
+    /// open: Die App ist offen, du siehst also alles selbst. awake: Fitbit und iPhone sagen, dass du wach bist. cards: was von Ascend in der Mitteilungszentrale liegt.
+    static func update(_ data: AppData, now: Date, open: Bool, awake: Bool = false, cards: [Card] = [], _ cal: Calendar = .current) -> Update {
+        var d = data, out = Update()
+        let today = Day(now, calendar: cal), s = d.settings, waits = waits(d) && s.morningReminder
+        // Gerade aufgewacht. Das passiert einmal am Tag.
+        if Rise.known(d, today) == nil, open ? Rise.opened(d, now: now, cal) : awake {
+            d.up = Up(day: today, at: now)
+            out.up = now
+        }
+        let rose = out.up != nil, perfumed = s.perfume == false || done(d, .perfume, today)
         let alarm = HealthBaseline.level(d, on: today) == .alert && unwarned(d, on: today)
-        var out = Update()
-        // Parfüm bleibt liegen, bis es abgehakt ist, alles andere, bis du die App öffnest. Vom Tag davor gilt nur noch die Warnung.
+        // Parfüm und Foto bleiben liegen, bis sie abgehakt sind, alles andere, bis du die App öffnest. Vom Tag davor gilt nur noch die Warnung.
         out.drop = cards.filter { c in
             if c.id.hasPrefix("perfume") { return c.day < today || perfumed }
+            if c.id.hasPrefix("photo") { return c.day < today || done(d, .photo, today) }
             if c.id.hasPrefix("morning") || c.id == night || c.id.hasPrefix("bedtime") { return c.day < today || open }
             return c.id == sick && open
         }
@@ -259,25 +313,36 @@ enum News {
             out.warned = alarm
             return out
         }
-        // Die Mitteilung vom Morgen liegt noch da: Sie sagt immer, was jetzt stimmt
         let new = morning(d, on: today), lies = cards.last { $0.day == today && $0.id.hasPrefix("morning") }
-        if let c = lies {
+        /// Die eine Mitteilung mit Ton geht jetzt raus
+        let greets = waits && rose && new != nil
+        if greets, let m = new {
+            out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, urgent: true))
+            // Die leise von vorhin ist damit ersetzt
+            if let c = lies, c.id != "morning" { out.drop.append(c.id) }
+        } else if let c = lies {
+            // Die Mitteilung vom Morgen liegt noch da: Sie sagt immer, was jetzt stimmt
             if let m = new, !same(c, m.title, m.body) { out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, quiet: true)) }
             if new == nil || c.id != "morning" && !out.post.isEmpty { out.drop.append(c.id) }
         }
         if alarm, s.sickNews != false {
             let r = HealthBaseline.reading(d, today: today)
-            out.post.append(Note(id: sick, title: r.title, body: r.detail, quiet: early(d, now, cal)))
+            // Ein Ton reicht, auch wenn beides im selben Moment kommt
+            out.post.append(Note(id: sick, title: r.title, body: r.detail, quiet: greets || early(d, now, cal)))
             out.warned = true
         }
         if let n = night(d, on: today), morningHours.contains(cal.component(.hour, from: now)) {
             if d.told != today {
-                out.told = true
-                // Sie kommt gleich mit der Erinnerung, steht schon in ihr, oder die Warnung sagt es
-                let soon = s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
-                if new == nil || !soon && lies == nil, !out.warned {
-                    // Der eine Ton am Morgen gehört der Erinnerung
-                    out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder || early(d, now, cal)))
+                if waits, Rise.known(d, today) == nil {
+                    // Die Nacht ist da, aber du schläfst vielleicht noch. Sie kommt mit der Mitteilung, wenn du wach bist.
+                } else {
+                    out.told = true
+                    // Sie kommt gleich mit der Erinnerung, steht schon in ihr, oder die Warnung sagt es
+                    let soon = !waits && s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
+                    if new == nil || !soon && lies == nil && !greets, !out.warned {
+                        // Der eine Ton am Morgen gehört der Erinnerung
+                        out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder && !(rose && new == nil) || early(d, now, cal)))
+                    }
                 }
             } else if let c = cards.last(where: { $0.day == today && $0.id == night }), !same(c, n.title, n.body) {
                 out.post.append(Note(id: night, title: n.title, body: n.body, quiet: true))
