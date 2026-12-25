@@ -529,5 +529,19 @@ final class FlowTests: XCTestCase {
         shot("wecker-nochmal")
         tap("Ich bin wach")
         XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
+
+        // Und einmal ganz ausmachen: Ascend muss es im Hintergrund mitbekommen
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "30"])
+        sleep(5)
+        XCUIDevice.shared.press(.home)
+        XCTAssert(find("Guten Morgen").waitForExistence(timeout: 130), "Klingelt wieder")
+        stop()
+        sleep(6)
+        keep("wecker-ausgemacht")
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-open", "posture-log", "-share", "0.64"])
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wecker ausgemacht'")).firstMatch.waitForExistence(timeout: 20), "Steht im Protokoll")
+        shot("wecker-protokoll")
     }
 }

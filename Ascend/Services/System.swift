@@ -277,9 +277,6 @@ enum Notifier {
         add(Note(id: "rest", title: "Pause vorbei", body: next, when: .at(Date().addingTimeInterval(Double(seconds))), urgent: true))
     }
 
-    /// Nur, wenn iOS den Wecker für „Noch 9 Minuten“ nicht annimmt
-    static func getUp(_ at: Date) { add(Note(id: "nap", title: "Aufstehen", body: "Die neun Minuten sind um.", when: .at(at), urgent: true)) }
-
     static func cancelRest() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
     }

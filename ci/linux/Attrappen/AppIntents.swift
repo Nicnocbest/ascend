@@ -32,3 +32,5 @@ extension AppIntent { public typealias Parameter = IntentParameter; public typea
 public struct NoSummary: ParameterSummary { public init() {} }
 extension AppIntent where P == NoSummary { public static var parameterSummary: NoSummary { NoSummary() } }
 public protocol LiveActivityIntent: AppIntent { init(); static var isDiscoverable: Bool { get } }
+public struct IntentModes: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let background = IntentModes(rawValue: 1) }
+public enum IntentAuthenticationPolicy: Sendable { case alwaysAllowed, requiresAuthentication, requiresLocalDeviceAuthentication }

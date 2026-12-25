@@ -101,6 +101,7 @@ final class AlarmService {
             _ = try await AlarmManager.shared.schedule(id: r.id, configuration: Self.setup(r))
             return true
         } catch {
+            PostureLog.shared.add("Wecker nicht angenommen: \(error)")
             return false
         }
     }
@@ -129,8 +130,17 @@ final class AlarmService {
 
     /// Ausgemacht heißt: Du bist wach. Die Mitteilung vom Morgen kommt sofort, ohne auf die Fitbit zu warten.
     func stopped(_ id: UUID) async {
+        PostureLog.shared.add("Wecker ausgemacht")
         try? AlarmManager.shared.stop(id: id)
         await up()
+    }
+
+    /// Der Wecker von heute ist aus, aber iOS hat nichts gesagt. Das passiert, wenn du ihn wegwischst, statt auf den Knopf zu tippen.
+    func over() -> Bool {
+        let now = Date()
+        guard Self.real, access == .allowed, let h = Wake.hour(AppStore.shared.data, on: Day(now)), let all = try? AlarmManager.shared.alarms else { return false }
+        let since = now.timeIntervalSince(Bedtime.date(h, Day(now)))
+        return since > 0 && since < 3 * 3600 && !all.contains { a in Wake.Ring(a.id).map { $0.kind == .nap || $0.kind == .wake && $0.at <= now } ?? false }
     }
 
     /// Auch von Hand, wenn nach „Noch 9 Minuten“ schon alles wach ist
@@ -142,14 +152,11 @@ final class AlarmService {
         await settled()
     }
 
-    /// Nochmal neun Minuten. Nimmt iOS den neuen Wecker nicht an, kommt wenigstens eine Mitteilung mit Ton.
+    /// Nochmal neun Minuten. Erst wenn der neue Wecker steht, geht der alte aus. Klappt das nicht, klingelt es lieber weiter, als dass du verschläfst.
     func napped(_ id: UUID) async {
+        guard await plan(Wake.Ring(.nap, Date().addingTimeInterval(Wake.nap * 60))) else { return }
+        PostureLog.shared.add("Wecker: noch 9 Minuten")
         try? AlarmManager.shared.stop(id: id)
-        let r = Wake.Ring(.nap, Date().addingTimeInterval(Wake.nap * 60))
-        if !(await plan(r)) {
-            Notifier.getUp(r.at)
-            await Notifier.settled()
-        }
         read()
     }
 }
@@ -160,6 +167,9 @@ struct WakeInfo: AlarmMetadata {}
 struct StopWake: LiveActivityIntent {
     static let title: LocalizedStringResource = "Wecker aus"
     static let isDiscoverable = false
+    /// Läuft im Hintergrund, auch bei gesperrtem iPhone, ohne dass Ascend aufgeht
+    static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     @Parameter(title: "Kennung") var ring: String
 
@@ -175,6 +185,9 @@ struct StopWake: LiveActivityIntent {
 struct NapWake: LiveActivityIntent {
     static let title: LocalizedStringResource = "Noch 9 Minuten"
     static let isDiscoverable = false
+    /// Läuft im Hintergrund, auch bei gesperrtem iPhone, ohne dass Ascend aufgeht
+    static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     @Parameter(title: "Kennung") var ring: String
 
