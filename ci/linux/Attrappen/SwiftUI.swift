@@ -161,6 +161,14 @@ extension TimelineSchedule where Self == PeriodicSchedule { public static func p
 public struct TimelineContext { public var date: Date { Date() } }
 public struct TimelineView<S: TimelineSchedule, C: View>: Prim { public nonisolated init(_ s: S, @ViewBuilder content: @escaping (TimelineContext) -> C) {} }
 
+// Level-Seite und Feier
+extension Shape { public nonisolated func trim(from startFraction: CGFloat = 0, to endFraction: CGFloat = 1) -> some Shape { Path() } }
+extension View { public nonisolated func dynamicTypeSize(_ size: DynamicTypeSize) -> some View { EmptyView() } }
+extension PresentationDetent { public static func height(_ height: CGFloat) -> PresentationDetent { PresentationDetent() } }
+extension Alignment { public static let bottomTrailing = Alignment() }
+public struct GridItem { public enum Size { case fixed(CGFloat), flexible(minimum: CGFloat = 10, maximum: CGFloat = .infinity), adaptive(minimum: CGFloat, maximum: CGFloat = .infinity) }; public init(_ size: Size = .flexible(), spacing: CGFloat? = nil, alignment: Alignment? = nil) {} }
+public struct LazyVGrid<C: View>: Prim { public nonisolated init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {} }
+
 // Bewegung
 public struct Animation: Sendable, Equatable { public static let snappy = Animation(), easeOut = Animation(); public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() }; public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func linear(duration: Double) -> Animation { Animation() }; public static func spring(duration: Double = 0.5, bounce: Double = 0) -> Animation { Animation() }; public func delay(_ d: Double) -> Animation { self } }
 public func withAnimation<R>(_ a: Animation? = nil, _ b: () throws -> R) rethrows -> R { try b() }

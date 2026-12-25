@@ -518,7 +518,7 @@ private struct PeaksPage: View {
     }
 }
 
-/// Der Umriss eines Bergs, bis zu deiner Höhe weiß gefüllt
+/// Der Umriss eines Bergs, bis zu deiner Höhe weiß gefüllt. An den Seiten läuft er aus, sonst sähe er abgeschnitten aus.
 private struct PeakIcon: View {
     var index: Int
     var share: Double
@@ -528,14 +528,20 @@ private struct PeakIcon: View {
         Canvas { c, size in
             let ridge = Outline.small(index, width: size.width, height: size.height - 1)
             guard let a = ridge.first, let b = ridge.last else { return }
+            func white(_ alpha: Double) -> GraphicsContext.Shading {
+                let stops: [Gradient.Stop] = [
+                    .init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(alpha), location: 0.3), .init(color: .white.opacity(alpha), location: 0.74), .init(color: .white.opacity(0), location: 1),
+                ]
+                return .linearGradient(Gradient(stops: stops), startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
+            }
             if share > 0 {
                 var f = c
                 f.clip(to: Path(CGRect(x: 0, y: size.height * (1 - share), width: size.width, height: size.height * share)))
-                f.fill(GraphicsContext.line(ridge + [Pt(x: b.x, y: size.height), Pt(x: a.x, y: size.height)], closed: true), with: .color(.white))
+                f.fill(GraphicsContext.line(ridge + [Pt(x: b.x, y: size.height), Pt(x: a.x, y: size.height)], closed: true), with: white(1))
             }
-            c.stroke(GraphicsContext.line(ridge), with: .color(.white.opacity(share >= 1 ? 1 : near ? 0.7 : 0.3)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+            c.stroke(GraphicsContext.line(ridge), with: white(share >= 1 ? 1 : near ? 0.75 : 0.36), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
         }
-        .frame(width: 60, height: 36)
+        .frame(width: 64, height: 36)
         .accessibilityHidden(true)
     }
 }
