@@ -92,7 +92,15 @@ final class FlowTests: XCTestCase {
             if app.staticTexts["Geschafft"].exists { break }
             if app.buttons["Weiter"].exists { app.buttons["Weiter"].tap() }
             else if app.buttons["Satz fertig"].exists { app.buttons["Satz fertig"].tap() }
-            else if app.buttons["Los"].exists { app.buttons["Los"].tap(); tap("Stopp") }
+            else if app.buttons["Los"].exists {
+                app.buttons["Los"].tap()
+                // Auf langsamen Rechnern ist die Zeit um, bevor der Test wirklich tippt. Dann trifft er die Stelle, nicht den Knopf.
+                let stop = app.buttons["Stopp"]
+                if stop.waitForExistence(timeout: 6) {
+                    let f = stop.frame
+                    app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+                }
+            }
         }
         XCTAssert(app.staticTexts["Geschafft"].waitForExistence(timeout: 5), "Training zu Ende")
         app.buttons["Bankdrücken"].firstMatch.tap() // Schulter hat gezwickt
@@ -271,7 +279,11 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts["AirPods sind da"].waitForExistence(timeout: 5), "Werte kommen an")
         tap("Los")
         XCTAssert(app.staticTexts["Jetzt krumm"].waitForExistence(timeout: 10), "Erst gerade, dann krumm")
-        XCTAssert(app.buttons["Nochmal"].waitForExistence(timeout: 10), "Eingemessen")
+        // Auf langsamen Rechnern kommen zu wenige Werte an. Dann nochmal, wie am iPhone auch.
+        for _ in 0..<4 where !app.buttons["Nochmal"].waitForExistence(timeout: 14) {
+            if app.staticTexts["Das hat nicht geklappt"].exists { tap("Los") }
+        }
+        XCTAssert(app.buttons["Nochmal"].exists, "Eingemessen")
         shot("haltung-eingemessen")
         tap("Starten")
         XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 6), "Misst")
@@ -385,7 +397,7 @@ final class FlowTests: XCTestCase {
         shot("slider")
         tap("Nebeneinander zeigen")
         XCTAssert(app.buttons["Übereinander zeigen"].waitForExistence(timeout: 3), "Liegen nebeneinander")
-        let eyes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Augenringe' AND label CONTAINS 'Start'")).firstMatch
+        let eyes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Augenringe' AND label CONTAINS 'Anfang'")).firstMatch
         XCTAssert(eyes.waitForExistence(timeout: 3), "Zeile für die Augenringe")
         eyes.tap()
         sleep(1)

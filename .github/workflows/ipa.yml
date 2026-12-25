@@ -48,16 +48,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: vision, path: "out", if-no-files-found: ignore }
   flow:
-    if: contains(github.event.head_commit.message, '[test]')
+    if: contains(github.event.head_commit.message, '[test')
     runs-on: macos-26
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Durchtippen
+        env: { MSG: "${{ github.event.head_commit.message }}" }
         run: |
           R=0
+          # „[test testCare testSkin]“ in der Commit-Nachricht tippt nur diese durch
+          ONLY=$(printf '%s' "$MSG" | sed -nE 's/.*\[test ([A-Za-z0-9 ]+)\].*/\1/p' | head -1 | tr ' ' '\n' | sed '/^$/d;s#^#-only-testing:AscendUITests/FlowTests/#')
           DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
-          xcodebuild test -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || R=$?
+          xcodebuild test -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult $ONLY CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || R=$?
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" flow.log | sort -u | head -40 || true
           mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1 || true
           exit $R

@@ -68,6 +68,6 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
 - `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 
-**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[messung]` prüft die Bilderkennung, `[bilder 01 65]` macht nur diese Screenshots, `[only]` baut nichts.
+**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[test testCare]` nur diesen Ablauf, `[messung]` prüft die Bilderkennung, `[bilder 01 65]` macht nur diese Screenshots, `[only]` baut nichts.
 
 Fotos und Werte liegen nur auf dem iPhone. In dieses Repo gehören keine.
