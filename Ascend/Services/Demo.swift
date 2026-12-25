@@ -84,7 +84,7 @@ enum Demo {
             let day = start + i
             if i % 9 != 5, i < span || value("-done") != nil {
                 d.faces.append(FaceEntry(day: day, angle: .front, guided: true, file: "demo-\(i + 1)",
-                                         metrics: FaceMetrics(eyes: 9 - 2.2 * t + n(0.5), skin: 2.7 - 0.55 * t + n(0.12), hair: 2.2 + 2.1 * t + n(0.1))))
+                                         metrics: FaceMetrics(eyes: 9 - 2.2 * t + n(0.5), skin: 2.7 - 0.55 * t + n(0.12), hair: 2.2 + 2.1 * t + n(0.1), light: 0.25)))
                 d.checks[day.iso] = DayChecks(creatine: i % 11 != 3)
                 if Ascent.cares(d, day), i % 7 != 2 { d.checks[day.iso]?.care = [.morning] }
             }

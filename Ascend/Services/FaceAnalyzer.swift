@@ -19,8 +19,6 @@ enum FaceAnalyzer {
     struct Result {
         var aligned: CGImage
         var metrics: FaceMetrics
-        /// Geschätzter Abstand der Kamera in cm
-        var distance: Double? = nil
         /// Das Gesicht lag im Foto auf der Seite und wurde erst aufgerichtet
         var turned = false
     }
@@ -28,13 +26,12 @@ enum FaceAnalyzer {
     /// Ausgabe doppelt so groß wie die Messfläche
     static let scale = 2
 
-    /// lens: Brennweite bei Kleinbild, falls bekannt. straighten: Verzerrung durch den kurzen Abstand herausrechnen.
     /// zoom: Ausschnitt, den die Kamera gezeigt hat. Zählt nur, wenn im Seitenprofil nichts zu erkennen ist.
-    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, straighten: Bool = true, zoom: Double = 1) async throws -> Result {
+    static func process(_ image: CGImage, hair: CGImage? = nil, angle: Angle, lens: Double? = nil, zoom: Double = 1) async throws -> Result {
         try await Task.detached(priority: .userInitiated) {
             // Große Fotos gleich wieder freigeben, nicht erst irgendwann
             try autoreleasepool {
-                angle == .front ? try front(image, hair: hair, lens: lens, straighten: straighten) : try profile(image, zoom: zoom)
+                angle == .front ? try front(image, hair: hair) : try profile(image, zoom: zoom)
             }
         }.value
     }
@@ -78,7 +75,7 @@ enum FaceAnalyzer {
         return CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
     }
 
-    private static func front(_ original: CGImage, hair matte: CGImage?, lens: Double?, straighten: Bool) throws -> Result {
+    private static func front(_ original: CGImage, hair matte: CGImage?) throws -> Result {
         let way = upright(original, faceStands)
         let image = way == .up ? original : Img.turn(original, way) ?? original
         let hair = way == .up ? matte : matte.flatMap { Img.turn($0, way) }
@@ -96,29 +93,29 @@ enum FaceAnalyzer {
         let W = FaceMeasure.width, H = FaceMeasure.height
         let big = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x * k, y: FaceMeasure.eyeL.y * k), CGPoint(x: FaceMeasure.eyeR.x * k, y: FaceMeasure.eyeR.y * k))
         let small = fit(l, r, to: CGPoint(x: FaceMeasure.eyeL.x, y: FaceMeasure.eyeL.y), CGPoint(x: FaceMeasure.eyeR.x, y: FaceMeasure.eyeR.y))
-        let near = Perspective.distance(eyes: hypot(r.x - l.x, r.y - l.y), focal: Perspective.focal(width: size.width, height: size.height, equivalent: lens))
-        guard let raw = Img.draw(image, width: W * scale, height: H * scale, big),
-              var full = Img.pixels(raw, width: W * scale, height: H * scale) else { throw Failure.broken }
-        if straighten { full = Perspective.straighten(full, from: near) }
+        // Nur gedreht, verschoben und in der Größe angepasst. Das Gesicht selbst bleibt, wie die Kamera es sieht.
+        guard let aligned = Img.draw(image, width: W * scale, height: H * scale, big),
+              let full = Img.pixels(aligned, width: W * scale, height: H * scale) else { throw Failure.broken }
         let px = Perspective.half(full)
-        guard let aligned = Img.cg(full), let flat = Img.cg(px) else { throw Failure.broken }
+        guard let flat = Img.cg(px) else { throw Failure.broken }
 
         let lids = eyes.map { e in Double(e.map { $0.applying(small).y }.max() ?? 0) }
         var m = FaceMetrics()
         m.eyes = FaceMeasure.eyes(px, lids: (lids[0], lids[1]))
         m.skin = FaceMeasure.skin(px)
+        m.light = FaceMeasure.light(px)
         if let hair {
             // Die Haarmaske der Kamera ist kleiner als das Foto
             let f = CGAffineTransform(scaleX: CGFloat(image.width) / CGFloat(max(1, hair.width)), y: CGFloat(image.height) / CGFloat(max(1, hair.height)))
             if let h = Img.draw(hair, width: W, height: H, f.concatenating(small)), let mask = Img.mask(h, width: W, height: H), onTop(mask) {
-                m.hair = FaceMeasure.hair(straighten ? Perspective.straighten(mask, from: near) : mask)
+                m.hair = FaceMeasure.hair(mask)
             }
         }
         // Keine oder eine unbrauchbare Haarmaske: aus dem Foto schätzen
         if m.hair == nil, let person = personMask(flat), let mask = FaceMeasure.guessHair(px, person: person) {
             m.hair = FaceMeasure.hair(mask)
         }
-        return Result(aligned: aligned, metrics: m, distance: near, turned: way != .up)
+        return Result(aligned: aligned, metrics: m, turned: way != .up)
     }
 
     /// Sitzen die Haare oben auf dem Kopf? Sonst ist die Maske verdreht.

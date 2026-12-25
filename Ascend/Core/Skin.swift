@@ -103,7 +103,7 @@ enum SkinTrend {
 
     /// Rötung jetzt gegen den Start. Je drei Fotos, damit ein Bild in anderem Licht nichts verfälscht. nil, solange es zu wenige sind.
     static func red(_ d: AppData) -> Change? {
-        let all = entries(d).map(\.scan.red)
+        let all = entries(d).map(\.scan).filter(\.even).map(\.red)
         guard all.count >= 4, let a = HealthBaseline.median(Array(all.prefix(3))), let b = HealthBaseline.median(Array(all.dropFirst(min(3, all.count - 3)).suffix(3))) else { return nil }
         let v = max(-100, min(100, (b - a) / max(4, abs(a)) * 100))
         return Change(value: v, sure: abs(v) >= 10)

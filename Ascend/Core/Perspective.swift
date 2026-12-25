@@ -1,11 +1,12 @@
 import Foundation
 
-/// Ein Handy in der Hand ist so nah am Gesicht, dass die Nase zu groß und der Rand zu schmal wird.
-/// Das hier rechnet jedes Foto so um, als käme es aus 1,5 m Entfernung. Dadurch passen alte und neue Fotos zusammen.
+/// Abstand und Verzerrung bei Fotos aus der Hand.
+/// Bis 1.5 hat Ascend jedes Selfie so umgerechnet, als käme es aus 1,5 m Entfernung. Damit wurde das Gesicht breiter, als man sich kennt.
+/// Neue Fotos bleiben, wie die Kamera sie macht. Bei den alten nimmt `restore` das Umrechnen zurück.
 enum Perspective {
-    /// Entfernung, auf die umgerechnet wird, in cm
+    /// Entfernung, auf die umgerechnet wurde, in cm
     static let target = 150.0
-    /// Näher rechnet die App nicht, sonst fehlen am Rand Bildteile
+    /// Näher hat die App nicht gerechnet, sonst hätten am Rand Bildteile gefehlt
     static let nearest = 28.0
     /// Pixel pro cm auf Höhe der Augen, auf der Messfläche
     static let px = FaceMeasure.ipd / FaceMeasure.ipdCm
@@ -93,18 +94,26 @@ enum Perspective {
         return (u * k, v * k + aim)
     }
 
+    /// Umgekehrt: Wo ein Punkt des Originals im umgerechneten Bild gelandet ist
+    static func target(_ x: Double, _ y: Double, from near: Double) -> (x: Double, y: Double) {
+        var p = (x: x, y: y)
+        for _ in 0..<14 { let s = source(p.x, p.y, from: near); p = (p.x + x - s.x, p.y + y - s.y) }
+        return p
+    }
+
     /// Zuordnung der Bildpunkte, grob gerastert und dazwischen gleichmäßig verteilt
     private struct Grid {
         let step = 8, cols: Int, rows: Int
         var x: [Float], y: [Float]
 
-        init(width: Int, height: Int, near: Double) {
+        /// map: Woher ein Punkt kommt, in cm auf Höhe der Augen
+        init(width: Int, height: Int, _ map: (Double, Double) -> (x: Double, y: Double)) {
             cols = width / step + 2; rows = height / step + 2
             x = []; y = []
             let k = Double(width) / Double(FaceMeasure.width) * Perspective.px
             let cx = Double(width) / 2, cy = FaceMeasure.eyeL.y * Double(width) / Double(FaceMeasure.width)
             for j in 0..<rows { for i in 0..<cols {
-                let p = Perspective.source((Double(i * step) - cx) / k, (Double(j * step) - cy) / k, from: near)
+                let p = map((Double(i * step) - cx) / k, (Double(j * step) - cy) / k)
                 x.append(Float(p.x * k + cx)); y.append(Float(p.y * k + cy))
             } }
         }
@@ -131,10 +140,12 @@ enum Perspective {
         return (a, b, c, d)
     }
 
-    /// Entzerrt ein ausgerichtetes Gesicht. Die Augen bleiben, wo sie sind.
-    static func straighten(_ img: PixelImage, from near: Double) -> PixelImage {
-        guard near < target * 0.95 else { return img }
-        let w = img.w, h = img.h, g = Grid(width: w, height: h, near: near)
+    /// Macht ein umgerechnetes Foto wieder so, wie es aus der Kamera kam. Die Augen bleiben, wo sie sind.
+    static func restore(_ img: PixelImage, from near: Double) -> PixelImage { warp(img) { target($0, $1, from: near) } }
+
+    /// Verschiebt ein ausgerichtetes Gesicht nach einer Karte
+    static func warp(_ img: PixelImage, _ map: (Double, Double) -> (x: Double, y: Double)) -> PixelImage {
+        let w = img.w, h = img.h, g = Grid(width: w, height: h, map)
         var out = [UInt8](repeating: 255, count: img.px.count)
         img.px.withUnsafeBufferPointer { s in
             out.withUnsafeMutableBufferPointer { o in
@@ -159,19 +170,6 @@ enum Perspective {
             }
         }
         return PixelImage(w: w, h: h, px: out)
-    }
-
-    static func straighten(_ m: Mask, from near: Double) -> Mask {
-        guard near < target * 0.95 else { return m }
-        let g = Grid(width: m.w, height: m.h, near: near)
-        var out = m
-        for y in 0..<m.h { for x in 0..<m.w {
-            let (sx, sy) = g.at(x, y)
-            let row: Int = min(m.h - 1, max(0, Int(sy.rounded())))
-            let col: Int = min(m.w - 1, max(0, Int(sx.rounded())))
-            out.px[y * m.w + x] = m.px[row * m.w + col]
-        } }
-        return out
     }
 
     /// Halbe Größe, jeweils vier Punkte gemittelt

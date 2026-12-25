@@ -27,7 +27,7 @@ func testCare() {
     // Was das Serum gebracht hat
     let start = Day(2026, 12, 29)
     func shots(_ before: Double, _ after: Double, _ days: Int) -> [FaceEntry] {
-        (-6..<days).map { i in FaceEntry(day: start + i, angle: .front, guided: true, file: "f", metrics: FaceMetrics(eyes: i <= 0 ? before : after, skin: 2)) }
+        (-6..<days).map { i in FaceEntry(day: start + i, angle: .front, guided: true, file: "f", metrics: FaceMetrics(eyes: i <= 0 ? before : after, skin: 2, light: 0.2)) }
     }
     check(FaceTrend.around(start, .eyes, faces: shots(10, 8, 7)) == nil, "In der ersten Woche noch kein Urteil")
     check(FaceTrend.around(start, .eyes, faces: shots(10, 8, 12)).map { $0.sure && abs($0.value - 20) < 0.01 } == true, "Augenringe heller")

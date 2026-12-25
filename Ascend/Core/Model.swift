@@ -108,6 +108,11 @@ struct FaceMetrics: Codable, Equatable {
     var skin: Double? = nil
     /// Wie weit die Haare seitlich unter die Augenbraue reichen, in cm
     var hair: Double? = nil
+    /// Wie verschieden das Licht auf beiden Wangen war. 0 heißt gleich, ab 1 deutlich verschieden. nil: Foto von vor Version 1.6
+    var light: Double? = nil
+
+    /// Nur Fotos mit gleichmäßigem Licht lassen sich vergleichen. Sonst misst man den Schatten statt der Haut.
+    var fair: Bool { light.map { $0 < 0.7 } ?? false }
 }
 
 struct FaceEntry: Codable, Identifiable, Equatable {
@@ -118,6 +123,8 @@ struct FaceEntry: Codable, Identifiable, Equatable {
     var guided: Bool
     var file: String
     var metrics = FaceMetrics()
+    /// So, wie die Kamera es gemacht hat. nil: Bis 1.5 hat die App Fotos von vorne umgerechnet.
+    var plain: Bool? = nil
 }
 
 struct BodyMetrics: Codable, Equatable {

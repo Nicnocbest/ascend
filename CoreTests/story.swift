@@ -121,12 +121,11 @@ func testStory() {
     check(Story.name(Day(2025, 3, 9), day) == "9. März 2025" && Story.name(day, Day(2027, 1, 3)) == "24. Dezember 2026" && Story.name(Day(2026, 12, 31), Day(2027, 1, 1)) == "Gestern", "Mit Jahr nur, wenn es ein anderes ist")
 
     // Report und Journey reden über dasselbe erste App-Foto
-    d = AppData(startDay: day - 2)
-    d.faces = [old, one, two]
-    for i in d.faces.indices { d.faces[i].metrics = FaceMetrics(eyes: 12 - 4 * Double(i), skin: 3, hair: d.faces[i].guided ? 2 + Double(i) : nil) }
-    let hair = Story.first(d, .front).flatMap { FaceTrend.change(.hair, from: $0, faces: Story.shots(d, .front)) }
-    let line = Report.week(d, monday: day.weekStart, today: day).changed.first { $0.title == "Seit deinem ersten App-Foto" }?.lines.first { $0.text == "Haare" }
-    check(hair?.text == line?.value && hair?.value == 1, "Haare: gleiche Zahl im Report")
+    d = AppData(startDay: day - 40)
+    d.faces = [old] + (0..<30).map { i in FaceEntry(day: day - 30 + i, angle: .front, guided: true, file: "h\(i)", metrics: FaceMetrics(eyes: 9, skin: 3, hair: 2 + Double(i) * 0.04, light: 0.2)) }
+    let hair = FaceTrend.change(.hair, faces: Story.shots(d, .front))
+    let line = Report.week(d, monday: day.weekStart, today: day).changed.first { $0.title == "Seit deinen ersten App-Fotos" }?.lines.first { $0.text == "Haare" }
+    check(hair != nil && hair?.text == line?.value && abs((hair?.value ?? 0) - 1) < 0.01, "Haare: gleiche Zahl im Report")
 
     // 200 Fotos
     d.faces = (0..<200).map { shot(day + $0) }
