@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.6", key = "newsSeen"
+    private static let version = "1.7", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,11 +44,10 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Dein Gesicht bleibt, wie es ist", "Nichts wird mehr verzogen, und die Rückkamera hat 2x. Prozente gibt es erst mit genug gutem Licht. Wähl dein Foto von 2025 einmal neu aus."),
-        ("Haut von ganz nah", "Ein Foto am Tag zeigt Rötung, Pickel und Mitesser. Dazu bekommst du Tipps, die zu deinen letzten Tagen passen."),
-        ("Erst wenn du wach bist", "Morgens wartet Ascend, bis deine Fitbit dich wach meldet. Auch bei „Nicht stören“ geht das, siehe Einstellungen."),
-        ("Pflege mit deinen Produkten", "Bei jedem Schritt steht, was du nimmst. Morgens gehören jetzt Kühlen und Ausstreichen dazu."),
-        ("Haltung", "Kippt dein Kopf nach vorn, warnen dich deine AirPods. „Aufrecht“ brauchst du dann nicht mehr."),
+        ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt. Die Warnung bleibt kurz liegen, und dein iPhone vibriert."),
+        ("Ein echter Wecker", "Er klingelt auch bei Stumm und „Nicht stören“. Machst du ihn aus, weiß Ascend, dass du wach bist. Du findest ihn unter Schlaf."),
+        ("Stimme im Training", "Mit Kopfhörern hörst du Übung, Gewicht und wann die Pause vorbei ist. Oben im Training schaltest du sie an und aus."),
+        ("Level und Serien", "Jeder Haken bringt Höhenmeter, vom Drachenfels bis zum Mount Everest. Ein Tag pro Woche darf fehlen."),
     ]
 
     var body: some View {

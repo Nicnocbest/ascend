@@ -123,6 +123,12 @@ final class AlarmService {
     /// Ausgemacht heißt: Du bist wach. Die Mitteilung vom Morgen kommt sofort, ohne auf die Fitbit zu warten.
     func stopped(_ id: UUID) async {
         try? AlarmManager.shared.stop(id: id)
+        await up()
+    }
+
+    /// Auch von Hand, wenn nach „Noch 9 Minuten“ schon alles wach ist
+    func up() async {
+        read()
         for r in rings where r.kind == .nap { try? AlarmManager.shared.cancel(id: r.id) }
         await AppStore.shared.tell(rose: true)
         sync()

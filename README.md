@@ -39,6 +39,15 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Services/Background.swift`: Apple Health weckt die App, sobald eine neue Nacht oder ein Training da ist
 - `Core/HealthBaseline.swift`, `Core/Ill.swift`: „Werde ich krank?“ ab der sechsten Nacht
 
+**Wecker** (iOS 26, AlarmKit)
+
+- `Core/Wake.swift`: wann er klingelt und was bei iOS stehen soll. Die Uhrzeiten sind dieselben wie auf der Schlafseite. Art und Zeitpunkt stecken in der Kennung, so braucht es keine zweite Liste.
+- `Services/AlarmService.swift`: gleicht das mit iOS ab, immer acht Tage voraus, bei jedem Öffnen und jedes Mal, wenn iOS die App im Hintergrund weckt. Klingeln tut das iPhone selbst, auch bei Stumm und „Nicht stören“. Ausmachen heißt „wach“, dann kommt die Morgen-Mitteilung sofort. „Noch 9 Minuten“ ist ein neuer Wecker, denn ein Countdown bräuchte eine Erweiterung, und die geht mit kostenloser Apple-ID nicht.
+
+**Stimme im Training**
+
+- `Core/Coach.swift`: was sie wann sagt. `Services/CoachService.swift`: die Uhr dazu, läuft auch bei gesperrtem iPhone weiter. Von allein nur mit Kopfhörern.
+
 **Journey**
 
 - `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
@@ -58,7 +67,9 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 - `Core/Posture.swift`: Neigung aus der Messung, wann gewarnt wird, Werte pro Tag, Rudern extra. Gemessen wird nur, wie weit der Kopf nach vorn kippt, nicht der Rücken.
 - Grundlage sind die letzten 7 Tage, ab einer Stunde an zwei Tagen: ab 75 % gerade bleibt der Plan, darunter kommt am Rückentag ein Satz Rudern dazu, unter 60 % zwei. Nie mehr als 5 Sätze pro Übung, bei 5 Trainings pro Woche höchstens einer, gar keiner in leichten Trainings, bei Krankheit oder gereizter Schulter.
-- `Services/PostureService.swift`: Ablauf, `HeadSensor.swift`: AirPods, `EarTone.swift`: Töne, Stimme und die lautlose Spur, mit der es im Hintergrund weiterläuft. Während eines Trainings und im Liegen wird nicht gemessen. Hört es von allein auf, kommt eine Mitteilung.
+- `Services/PostureService.swift`: Ablauf, `HeadSensor.swift`: AirPods, `EarTone.swift`: Töne, Stimme und die unhörbar leise Spur, mit der es im Hintergrund weiterläuft. Während eines Trainings und im Liegen wird nicht gemessen. Hört es von allein auf, kommt eine Mitteilung.
+- „Immer messen“ startet beim Öffnen und wartet dann auf die AirPods, beliebig lange. Den Ton darf iOS nur aus der offenen App starten, deshalb muss Ascend nach einem Neustart vom iPhone einmal auf.
+- `Services/PostureLog.swift`: Protokoll der letzten 150 Ereignisse (Warnung einstellen, ganz unten). Dort steht, ob im Hintergrund gemessen wurde und ob der Ton lief.
 - `UI/BustView.swift` zeichnet `Bust.bin` (Büste mit sieben Knochen, aus dem Grundmodell von MakeHuman, CC0). `UI/PostureView.swift` und `PostureFitView.swift` sind die Seite und das Einmessen.
 - Studien: `Core/SciencePosture.swift`
 
@@ -68,6 +79,6 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
 - `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 
-**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[test testCare]` nur diesen Ablauf, `[messung]` prüft die Bilderkennung, `[bilder 01 65]` macht nur diese Screenshots, `[only]` baut nichts.
+**Prüfen auf dem Server:** `[test]` in der Commit-Nachricht tippt die App im Simulator einmal durch, `[test testCare]` nur diesen Ablauf, `[messung]` prüft die Bilderkennung, `[bilder 01 65]` macht nur diese Screenshots, `[nur]` lässt den Bau weg und tippt nur durch, `[only]` macht gar nichts. `[intel]` weicht auf die älteren Macs aus, wenn die neuen belegt sind: zum Bauen gut, zum Durchtippen zu langsam.
 
 Fotos und Werte liegen nur auf dem iPhone. In dieses Repo gehören keine.

@@ -37,6 +37,9 @@ struct WakeView: View {
             head(next, now)
             VStack(alignment: .leading, spacing: 0) {
                 if service.access == .denied, store.data.settings.wake != nil { shut.padding(.bottom, 18) }
+                if service.rings.contains(where: { $0.kind == .nap && $0.at > now }) {
+                    Button("Ich bin wach") { Task { await service.up() } }.buttonStyle(SolidButton()).padding(.bottom, 26)
+                }
                 Hairline()
                 row("Schultage", "Mo bis Fr, ohne Ferien", false)
                 Hairline()
