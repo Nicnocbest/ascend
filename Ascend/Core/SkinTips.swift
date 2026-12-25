@@ -131,7 +131,7 @@ enum SkinTips {
     private static func red(_ f: Facts) -> SkinTip? {
         guard let p = f.photo, f.redder || p.scan.red >= visible else { return nil }
         let day = f.when.prefix(1).uppercased() + f.when.dropFirst(), spot = p.scan.reddest.map { ", vor allem \(the($0))" } ?? ""
-        return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "sichtbar rot")\(spot). Morgens nur Wasser, dann Lotion auf die leicht feuchte Haut.", finding: "skin-few")
+        return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "sichtbar rot")\(spot). Morgens nur Wasser, dann Lotion auf leicht feuchte Haut.", finding: "skin-few")
     }
 
     private static func warm(_ f: Facts) -> SkinTip? {

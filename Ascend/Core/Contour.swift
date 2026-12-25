@@ -81,7 +81,7 @@ enum Contour {
     private static func morning(_ d: AppData, _ today: Day) -> Row {
         let title = "Morgens kühlen", why = "Kühlen und Ausstreichen nehmen Schwellungen für ein paar Stunden."
         guard let c = d.care else { return Row(kind: .morning, title: title, text: "\(why) Richte auf Home die Pflege ein, dann ist es jeden Morgen dabei.") }
-        guard c.puff != false else { return Row(kind: .morning, title: title, text: "\(why) Bei dir ist es aus. An geht es in den Einstellungen unter Pflege.") }
+        guard c.puff != false else { return Row(kind: .morning, title: title, text: "\(why) Einschalten kannst du es in den Einstellungen unter Pflege.") }
         let marks = week(today).map { day -> Mark in
             if d.checks[day.iso]?.care?.contains(.morning) == true { return .good }
             // Heute kann noch kommen, und vor dem Einrichten zählt nichts
@@ -95,7 +95,7 @@ enum Contour {
 
     /// Nur was du angetippt hast. Kein Verbot, und getrunken wird nie weniger.
     private static func evening(_ d: AppData, _ today: Day) -> Row {
-        let title = "Abends leichter", why = "Spät und salzig macht das Gesicht morgens oft dicker. Weniger trinken hilft dagegen nicht."
+        let title = "Abends leichter", why = "Spät und salzig macht das Gesicht morgens oft dicker. Weniger trinken hilft nicht."
         let first = d.checks.compactMap { k, v in v.habits == nil ? nil : Day(iso: k) }.min()
         // Gestern ist der letzte Abend, zu dem du etwas sagen konntest
         let marks = week(today - 1).map { day -> Mark in
@@ -103,7 +103,7 @@ enum Contour {
             return d.checks[day.iso]?.habits?.contains(.salty) == true ? .less : .good
         }
         guard marks.contains(where: { $0 != .none }) else {
-            return Row(kind: .evening, title: title, text: "\(why) Tipp bei deiner Haut an, was gestern war, dann zählt es hier mit.")
+            return Row(kind: .evening, title: title, text: "\(why) Tipp bei deiner Haut an, wenn es so war.")
         }
         let n = marks.filter { $0 == .less }.count, all = marks.filter { $0 != .none }.count
         return Row(kind: .evening, title: title, value: "\(n)", unit: "von \(all) \(all == 1 ? "Abend" : "Abenden") spät und salzig", text: why, marks: marks, spoken: "\(n) von \(all) Abenden spät und salzig")
