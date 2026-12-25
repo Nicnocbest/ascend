@@ -295,6 +295,8 @@ struct HomeView: View {
             }
             row("Gesicht", Story.line(store.data, today), faceDone, .face) { shoot() }
             Hairline()
+            SkinRow()
+            Hairline()
             CareCard()
             Hairline()
             if let f = p.focus {

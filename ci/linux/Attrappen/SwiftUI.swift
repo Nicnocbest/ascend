@@ -123,7 +123,7 @@ public struct ProgressView: Prim { public nonisolated init() {} }
 public struct Toggle<L: View>: Prim { public nonisolated init(isOn: Binding<Bool>, @ViewBuilder label: () -> L) {} }
 extension Toggle where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, isOn: Binding<Bool>) {} }
 public struct DatePickerComponents: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let date = Self(rawValue: 1), hourAndMinute = Self(rawValue: 2) }
-public struct DatePicker<L: View>: Prim {}
+public struct DatePicker<L: View>: Prim { public nonisolated init(selection: Binding<Date>, displayedComponents: DatePickerComponents, @ViewBuilder label: () -> L) {} }
 extension DatePicker where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, displayedComponents: DatePickerComponents) {}; public nonisolated init<S: StringProtocol>(_ s: S, selection: Binding<Date>, in: PartialRangeThrough<Date>, displayedComponents: DatePickerComponents) {} }
 public struct NavigationStack<C: View>: Prim { public nonisolated init(@ViewBuilder root: () -> C) {}; public nonisolated init<P>(path: Binding<P>, @ViewBuilder root: () -> C) {} }
 public struct NavigationLink<L: View, D: View>: Prim {}
@@ -427,6 +427,12 @@ extension Picker where L == Text { public nonisolated init<T: StringProtocol>(_ 
 extension View { public nonisolated func tag<V: Hashable>(_ v: V, includeOptional: Bool = true) -> some View { EmptyView() } }
 extension View { public nonisolated func labelsHidden() -> some View { EmptyView() }; public nonisolated func zIndex(_ v: Double) -> some View { EmptyView() } }
 
+extension View {
+  public nonisolated func scrollDisabled(_ disabled: Bool) -> some View { EmptyView() }
+  public nonisolated func onTapGesture(count: Int, perform: @escaping @MainActor (CGPoint) -> Void) -> some View { EmptyView() }
+}
+extension Text { public func fontWeight(_ w: Font.Weight?) -> Text { self } }
+// Textfeld in der Pflege
 public struct TextField<L: View>: Prim {}
 extension TextField where L == Text { public nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>) {} }
 public struct SubmitLabel: Sendable { public static let done = SubmitLabel(), next = SubmitLabel() }

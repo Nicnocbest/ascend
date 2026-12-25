@@ -5,12 +5,14 @@ import SwiftUI
 import UIKit
 import Vision
 
-/// Gemeinsamer Unterbau: Frontkamera, die laufend Bilder zur Prüfung liefert.
+/// Gemeinsamer Unterbau: eine Kamera, die laufend Bilder zur Prüfung liefert.
 /// Alles, was die Kamera umstellt, läuft nacheinander auf work. Geprüft wird auf frames, angezeigt auf dem Hauptthread.
 class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// Warum gerade kein Bild kommt
     enum Trouble { case denied, broken, taken, hot }
 
+    /// Rückkamera mit zweifacher Vergrößerung statt der Selfie-Kamera
+    let back: Bool
     let session = AVCaptureSession()
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
@@ -37,6 +39,11 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     private var lastFrame = 0.0
     private var seen = false
 
+    init(back: Bool = false) {
+        self.back = back
+        super.init()
+    }
+
     deinit { watchers.forEach { NotificationCenter.default.removeObserver($0) } }
 
     /// Gibt zurück, was nicht geklappt hat. nil heißt: Die Kamera läuft.
@@ -47,7 +54,10 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
             work.async {
                 // Schon wieder zugemacht, bevor die Kamera an war: Dann bleibt sie aus
                 guard !self.over else { done.resume(returning: nil); return }
-                if !self.ready { self.ready = self.configure(wantsPhoto) }
+                if !self.ready {
+                    self.ready = self.configure(wantsPhoto)
+                    if self.ready, self.back { self.magnify() }
+                }
                 guard self.ready else { done.resume(returning: Trouble.broken); return }
                 self.watch()
                 self.run()
@@ -70,10 +80,18 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
         work.async { self.session.stopRunning() }
     }
 
+    /// Zweimal heran wie in der Kamera-App. Beim iPhone 15 ist das der scharfe Ausschnitt aus der Mitte des großen Sensors.
+    /// Erst nach dem Einrichten, denn mit einem neuen Bildformat springt die Vergrößerung wieder auf 1.
+    private func magnify() {
+        guard let d = device, d.maxAvailableVideoZoomFactor >= 2, (try? d.lockForConfiguration()) != nil else { return }
+        d.videoZoomFactor = 2
+        d.unlockForConfiguration()
+    }
+
     private func configure(_ wantsPhoto: Bool) -> Bool {
-        let front = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front)
-            ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
-        guard let d = front, let input = try? AVCaptureDeviceInput(device: d) else { return false }
+        let selfie = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front) ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        let lens = back ? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) : selfie
+        guard let d = lens, let input = try? AVCaptureDeviceInput(device: d) else { return false }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         // Reste von einem missglückten Versuch
@@ -94,8 +112,8 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
             plain(c)
             // Bis zum iPhone 16 steht hier 0, und mit 90 Grad steht das Bild aufrecht.
             // Beim iPhone 17 ist der Sensor anders eingebaut, und iOS dreht die Bilder schon vor.
-            // Deshalb zählt die Vierteldrehung ab dem, was eingestellt ist, und nicht ab null.
-            turn(c, to: c.videoRotationAngle + CGFloat(Self.quarter))
+            // Deshalb zählt die Vierteldrehung ab dem, was eingestellt ist, und nicht ab null. Hinten sind es auf jedem iPhone 90 Grad.
+            turn(c, to: back ? 90 : c.videoRotationAngle + CGFloat(Self.quarter))
         }
 
         if wantsPhoto {
@@ -127,7 +145,7 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     /// Liegt das Gesicht im Bild auf der Seite, eine Vierteldrehung weiter
     func rotate() {
         work.async {
-            guard !self.over, let c = self.video.connection(with: .video) else { return }
+            guard !self.over, !self.back, let c = self.video.connection(with: .video) else { return }
             self.turned += 1
             self.turn(c, to: c.videoRotationAngle + 90)
         }
@@ -137,6 +155,7 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     /// right: Auch im Foto stand das Gesicht aufrecht. Dann ist der Sensor anders eingebaut als gedacht, und die Drehung gilt ab jetzt
     /// auch für Seitenprofil und Körper-Scan. Sonst war nur das iPhone gekippt, und es geht zurück auf Anfang.
     func settle(_ right: Bool) {
+        guard !back else { return }
         work.async {
             let n = self.turned % 4
             self.turned = 0
@@ -156,11 +175,12 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
 
     /// Brennweite in Bildpunkten, aus dem Blickwinkel der Kamera. Breite und Höhe vom aufrechten Bild.
     func focal(_ width: Double, _ height: Double) -> Double {
-        guard let f = device?.activeFormat, f.videoFieldOfView > 20 else { return 0.68 * max(width, height) }
+        let near = Double(device?.videoZoomFactor ?? 1)
+        guard let f = device?.activeFormat, f.videoFieldOfView > 20 else { return (back ? 0.75 : 0.68) * max(width, height) * near }
         let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
         // Der Blickwinkel gilt für die Breite des Sensors, und das ist meistens die lange Seite
         let side = d.width >= d.height ? max(width, height) : min(width, height)
-        return side / 2 / tan(Double(f.videoFieldOfView) * .pi / 360)
+        return side / 2 / tan(Double(f.videoFieldOfView) * .pi / 360) * near
     }
 
     // MARK: Störungen
@@ -250,12 +270,20 @@ struct CameraPreview: UIViewRepresentable {
 final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
     enum Hint: Equatable {
         case starting, denied, broken, taken, hot, noFace, closer, farther, center, straight, level, dark, bright, uneven, turn, hold, saving
+        /// Mit der Rückkamera kommt dasselbe auch als Stimme
+        case call(Rear.Call)
 
         /// Bei diesen kommt gerade kein Bild von der Kamera
         var stuck: Bool { [.starting, .denied, .broken, .taken, .hot].contains(self) }
 
-        func text(_ a: Angle) -> String {
+        /// near: Von ganz nah gelten andere Abstände. back: Rückkamera, dann siehst du den Bildschirm nur am Anfang.
+        func text(_ a: Angle, near: Bool = false, back: Bool = false) -> String {
             switch self {
+            case .noFace where back: return "Dreh das iPhone um und halt es mit gestrecktem Arm.\nEine Stimme sagt dir, wohin."
+            case let .call(c): return c.text
+            case .closer where near: return "Jetzt nah ran"
+            case .farther where near: return "Etwas weiter weg"
+            case .dark where near: return "Mehr Licht, dreh dich zum Fenster"
             case .starting: return "Kamera startet"
             case .denied: return "Ohne Kamera geht es nicht. Erlaub sie in den Einstellungen."
             case .broken: return "Von der Kamera kommt kein Bild. Schließ das hier und öffne es nochmal."
@@ -284,6 +312,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     private(set) var nudge = false
     /// So stark ist die Vorschau vergrößert. Dadurch füllst du das Oval erst mit ausgestrecktem Arm, und die Nase wirkt nicht zu groß.
     private(set) var zoom = 1.6
+    /// Dasselbe für das Foto von ganz nah: So füllt dein Gesicht das Oval aus gut 30 cm
+    private(set) var closeZoom = 1.17
 
     struct Shot {
         var image: CGImage
@@ -293,6 +323,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         var angle: Angle
         /// Stand das Gesicht direkt davor im Kamerabild aufrecht? nil heißt: Es war keins von vorne zu sehen.
         var upright: Bool?
+        /// Von ganz nah, für die Haut
+        var near = false
     }
 
     /// Erlaubter Abstand in cm
@@ -300,9 +332,16 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
 
     /// Hauptthread
     @ObservationIgnored var onPhoto: ((Shot) -> Void)?
+    /// Sagt mit der Rückkamera, wohin das iPhone soll
+    @ObservationIgnored var voice: Voice?
     @ObservationIgnored private let tone = ToneGuide()
     // Ab hier nur auf frames
     @ObservationIgnored private var mode: Angle = .front
+    /// Gerade ist das Foto von ganz nah dran
+    @ObservationIgnored private var close = false
+    /// Seit wann dafür das Licht fehlt
+    @ObservationIgnored private var dimSince: Double?
+    @ObservationIgnored private var speaker = Rear.Speaker()
     @ObservationIgnored private var steadySince: Double?
     @ObservationIgnored private var lastCenter: CGPoint?
     /// Nummer des Fotos, das gerade unterwegs ist. Es ist immer nur eins.
@@ -315,33 +354,55 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     @ObservationIgnored private var sideways = 0
 
     func begin() async {
-        if Demo.isOn { await MainActor.run { hint = .hold; hold = 0.62 }; return }
+        if Demo.isOn { await MainActor.run { hint = back ? .noFace : .hold; hold = back ? 0 : 0.62 }; return }
         let t = await start(photo: true)
         await MainActor.run {
             if let t { trouble(t); return }
             // Kameras mit breiterem Blick zeigen dein Gesicht kleiner, das gleicht die Vorschau aus
-            zoom = min(2.4, max(1.15, 1.6 * 0.676 / focal(0.75, 1)))
+            let wide = 0.676 / focal(0.75, 1)
+            // Hinten holt schon die Kamera heran
+            zoom = back ? 1 : min(2.4, max(1.15, 1.6 * wide))
+            closeZoom = min(1.8, max(0.95, 1.17 * wide))
             if hint == .starting { hint = .noFace }
         }
+        // Vor dem Start gab es noch keine Kamera zum Einstellen
+        frames.async { self.focus(self.close) }
     }
 
     func end() {
         onPhoto = nil
-        tone.stop()
+        // Hinten spricht vielleicht noch die Stimme, dann bleibt der Ton an
+        tone.stop(release: !back)
         stop()
     }
 
-    /// Diesen Blickwinkel als Nächstes, oder denselben nochmal von vorn
-    func aim(_ a: Angle) {
+    /// Diesen Blickwinkel als Nächstes, oder denselben nochmal von vorn. near: von ganz nah, für die Haut
+    func aim(_ a: Angle, near: Bool = false) {
         hold = 0
         nudge = false
         if !hint.stuck { hint = .noFace }
         frames.async {
             self.mode = a
+            self.close = near
             self.steadySince = nil; self.lastCenter = nil; self.upright = nil
-            self.openedAt = nil; self.farSince = nil; self.sideways = 0
+            self.openedAt = nil; self.farSince = nil; self.dimSince = nil; self.sideways = 0
         }
+        focus(near)
         tone.quiet()
+    }
+
+    /// Fortlaufend auf die Mitte scharfstellen und belichten, denn da ist dein Gesicht. Die Frontkamera kann das ab dem iPhone 14, und dort zählt es nur von ganz nah.
+    private func focus(_ near: Bool) {
+        guard near || back else { return }
+        work.async {
+            guard !self.over, let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            let mid = CGPoint(x: 0.5, y: 0.5)
+            if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = mid }
+            if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
+            if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = mid }
+            if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+        }
     }
 
     func pause(_ on: Bool) {
@@ -379,16 +440,38 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         if time - opened > 14 { DispatchQueue.main.async { if !self.nudge { self.nudge = true } } }
 
         let verdict = mode == .front ? checkFront(buffer, time) : checkSide(buffer)
+        if back {
+            speak(verdict, time)
+            // Solange du das iPhone noch umdrehst, läuft keine Zeit
+            if verdict == .noFace { openedAt = nil }
+        }
         guard verdict == .hold else {
             steadySince = nil
             show(verdict)
             return
         }
+        // Solange die Kamera noch scharfstellt, zählt es nicht. Hört sie damit nicht auf, geht es trotzdem weiter.
+        if close || back, device?.isAdjustingFocus == true, time - opened < 10 { steadySince = nil; show(.hold); return }
         let since = steadySince ?? time
         steadySince = since
-        let p = min(1, (time - since) / (mode == .front ? 0.9 : 0.7))
+        let p = min(1, (time - since) / (close ? 1.0 : mode == .front ? 0.9 : 0.7))
         show(.hold, p)
         if p >= 1 { fire() }
+    }
+
+    /// Rückkamera: dasselbe wie auf dem Bildschirm, nur gesprochen
+    private func speak(_ h: Hint, _ time: Double) {
+        let c: Rear.Call
+        switch h {
+        case let .call(x): c = x
+        case .noFace: c = .seek
+        case .turn: c = .turn(mode)
+        case .level: c = .level
+        case .hold: c = .hold
+        default: return
+        }
+        guard speaker.hear(c, at: time) else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.voice?.say(c.text) } }
     }
 
     private func checkFront(_ buffer: CVPixelBuffer, _ time: Double) -> Hint {
@@ -399,6 +482,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         let roll = (f.roll?.doubleValue ?? 0) * deg
         upright = abs(roll) < 45
         if abs(roll) > 55 {
+            // Hinten sitzt der Sensor überall gleich, da hältst du nur das iPhone quer
+            guard !back else { return .level }
             // Liegt das Gesicht im Bild auf der Seite, ist der Sensor anders eingebaut als gedacht
             sideways += 1
             if sideways >= 5 { sideways = 0; rotate() }
@@ -410,6 +495,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         marks.inputFaceObservations = [f]
         try? look.perform([marks])
         let far = distance(marks.results?.first?.landmarks, b, buffer)
+        if close { return checkNear(buffer, f, far, time) }
+        if back { return checkRear(buffer, f, far, time) }
         if far > Self.reach.upperBound { return .closer }
         // Kommst du mit gestrecktem Arm nicht weiter weg, reicht nach ein paar Sekunden auch etwas weniger
         if far < Self.reach.lowerBound {
@@ -433,6 +520,53 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         return .hold
     }
 
+    private func read(_ buffer: CVPixelBuffer, _ f: VNFaceObservation, _ far: Double) -> CloseUp.Look {
+        let b = f.boundingBox, deg = 180 / Double.pi, l = light(buffer, b)
+        var look = CloseUp.Look(distance: far, x: Double(b.midX), y: Double(b.midY))
+        look.yaw = (f.yaw?.doubleValue ?? 0) * deg
+        look.pitch = (f.pitch?.doubleValue ?? 0) * deg
+        look.roll = (f.roll?.doubleValue ?? 0) * deg
+        look.light = l?.mean
+        look.tilt = l?.tilt ?? 0
+        return look
+    }
+
+    /// Mit der Rückkamera aus Armlänge
+    private func checkRear(_ buffer: CVPixelBuffer, _ f: VNFaceObservation, _ far: Double, _ time: Double) -> Hint {
+        let w = Double(CVPixelBufferGetWidth(buffer)), h = Double(CVPixelBufferGetHeight(buffer)), lens = focal(w, h)
+        let c = CGPoint(x: f.boundingBox.midX, y: f.boundingBox.midY), last = lastCenter
+        lastCenter = c
+        let call = Rear.check(read(buffer, f, far), wide: w / lens * far, high: h / lens * far, held: steadySince != nil, waited: time - (openedAt ?? time))
+        guard call == .hold else { return .call(call) }
+        if let o = last, hypot(o.x - c.x, o.y - c.y) > 0.018 { steadySince = nil }
+        return .hold
+    }
+
+    /// Von ganz nah: näher dran, mehr Licht und noch ruhiger halten
+    private func checkNear(_ buffer: CVPixelBuffer, _ f: VNFaceObservation, _ far: Double, _ time: Double) -> Hint {
+        let b = f.boundingBox
+        var look = read(buffer, f, far)
+        if let d = device { look.lux = CloseUp.lux(iso: Double(d.iso), seconds: d.exposureDuration.seconds, aperture: Double(d.lensAperture)) }
+        let reach = CloseUp.reach(nearest: device?.minimumFocusDistance ?? -1)
+        let c = CGPoint(x: b.midX, y: b.midY), last = lastCenter
+        lastCenter = c
+        switch CloseUp.check(look, in: reach, held: steadySince != nil, waited: dimSince.map { time - $0 } ?? 0) {
+        case .closer: return .closer
+        case .farther: return .farther
+        case .center: return .center
+        case .straight: return .straight
+        case .level: return .level
+        case .dark:
+            dimSince = dimSince ?? time
+            return .dark
+        case .bright: return .bright
+        case .uneven: return .uneven
+        case .good:
+            if let o = last, hypot(o.x - c.x, o.y - c.y) > 0.014 { steadySince = nil }
+            return .hold
+        }
+    }
+
     /// Abstand in cm, aus dem Augenabstand im Bild und dem Blickwinkel der Kamera
     private func distance(_ m: VNFaceLandmarks2D?, _ box: CGRect, _ buffer: CVPixelBuffer) -> Double {
         let w = Double(CVPixelBufferGetWidth(buffer)), h = Double(CVPixelBufferGetHeight(buffer))
@@ -444,10 +578,10 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
             return CGPoint(x: x / Double(p.count), y: y / Double(p.count))
         }
         if let a = mid(m?.leftEye), let b = mid(m?.rightEye), hypot(a.x - b.x, a.y - b.y) > 10 {
-            return Perspective.distance(eyes: Double(hypot(a.x - b.x, a.y - b.y)), focal: f)
+            return CloseUp.distance(eyes: Double(hypot(a.x - b.x, a.y - b.y)), focal: f)
         }
         // Der Gesichtsrahmen ist ungefähr 2,6 Augenabstände hoch
-        return Perspective.distance(eyes: Double(box.height) * h / 2.6, focal: f)
+        return CloseUp.distance(eyes: Double(box.height) * h / 2.6, focal: f)
     }
 
     private func checkSide(_ buffer: CVPixelBuffer) -> Hint {
@@ -469,6 +603,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         let farEye = mode == .left ? at(.rightEye) : at(.leftEye)
         let nearEye = mode == .left ? at(.leftEye) : at(.rightEye)
         guard let nose = at(.nose), let ear = near else { tone.far(yaw / 85); return yaw >= 70 ? .hold : .turn }
+        // Rückkamera: Erst muss dein Kopf überhaupt richtig im Bild sein
+        if back, let c = Rear.shift(x: Double(nose.location.x + ear.location.x) / 2, y: Double(nose.location.y + ear.location.y) / 2, slack: (0.12, 0.12)) { tone.quiet(); return .call(c) }
         let w = abs(nose.location.x - ear.location.x)
         // Je weiter gedreht, desto weiter liegen Nase und Ohr auseinander und desto näher rückt das hintere Auge an die Nase
         var turned = 1.0
@@ -477,6 +613,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
             turned = max(0, 1 - 2 * gap / full)
         }
         if turned < 0.82 || w < 0.05 { tone.far(turned); return .turn }
+        if back, let c = Rear.profile(gap: Double(w)) { tone.quiet(); return .call(c) }
         if let e = nearEye, abs(e.location.y - ear.location.y) > w * 0.55 { tone.far(0.8); return .level }
         let c = CGPoint(x: nose.location.x, y: nose.location.y)
         defer { lastCenter = c }
@@ -520,20 +657,22 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         shotAt = CACurrentMediaTime()
         // Bis das Foto da ist, vergeht ein Moment
         show(.hold, 1)
-        work.async { self.capture(s) }
+        let extras = !close
+        work.async { self.capture(s, extras) }
     }
 
     /// Läuft auf work, damit die Kamera nicht mittendrin ausgeht. Ohne aktive Verbindung würde die App sonst abstürzen.
-    private func capture(_ s: AVCapturePhotoSettings) {
+    /// extras: Tiefe und Haarmaske dazu. Für die Haut braucht es beides nicht, dann ist das Foto schneller da.
+    private func capture(_ s: AVCapturePhotoSettings, _ extras: Bool) {
         guard session.isRunning, !session.isInterrupted, let c = photo.connection(with: .video), c.isEnabled, c.isActive else { free(s.uniqueID); return }
         s.photoQualityPrioritization = .quality
         s.flashMode = .off
-        s.isDepthDataDeliveryEnabled = photo.isDepthDataDeliveryEnabled
-        s.isPortraitEffectsMatteDeliveryEnabled = photo.isPortraitEffectsMatteDeliveryEnabled
+        s.isDepthDataDeliveryEnabled = extras && photo.isDepthDataDeliveryEnabled
+        s.isPortraitEffectsMatteDeliveryEnabled = extras && photo.isPortraitEffectsMatteDeliveryEnabled
         s.embedsDepthDataInPhoto = false
         s.embedsPortraitEffectsMatteInPhoto = false
         s.embedsSemanticSegmentationMattesInPhoto = false
-        s.enabledSemanticSegmentationMatteTypes = photo.enabledSemanticSegmentationMatteTypes
+        s.enabledSemanticSegmentationMatteTypes = extras ? photo.enabledSemanticSegmentationMatteTypes : []
         photo.capturePhoto(with: s, delegate: self)
     }
 
@@ -556,7 +695,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
             self.waiting = nil
             // Erst wieder schauen, wenn dieses Foto ausgewertet ist
             self.paused = true
-            let shot = Shot(image: image, hair: hair, lens: lens, angle: self.mode, upright: self.upright)
+            let shot = Shot(image: image, hair: hair, lens: lens, angle: self.mode, upright: self.upright, near: self.close)
             self.tone.done()
             DispatchQueue.main.async {
                 self.hold = 1
@@ -578,6 +717,69 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
         // Kommt immer als Letztes, bei einem Abbruch manchmal auch als Einziges
         if error != nil { free(resolvedSettings.uniqueID) }
+    }
+}
+
+/// Spricht kurze Ansagen, wenn du den Bildschirm nicht siehst
+@MainActor
+final class Voice {
+    private var mouth: AVSpeechSynthesizer?
+
+    func say(_ t: String) {
+        if mouth == nil {
+            // Auch bei stummgeschaltetem iPhone, sonst hörst du nichts. Deine Musik wird dabei nur leiser.
+            try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.duckOthers])
+            mouth = AVSpeechSynthesizer()
+        }
+        guard let v = mouth else { return }
+        let u = AVSpeechUtterance(string: t)
+        u.voice = AVSpeechSynthesisVoice(language: "de-DE")
+        if v.isSpeaking { v.stopSpeaking(at: .immediate) }
+        v.speak(u)
+    }
+
+    /// Der letzte Satz klingt noch aus, danach wird deine Musik wieder laut. now: sofort still
+    func close(now: Bool = false) {
+        guard let v = mouth else { return }
+        mouth = nil
+        Task {
+            for _ in 0..<30 where v.isSpeaking && !now { try? await Task.sleep(for: .milliseconds(100)) }
+            if v.isSpeaking { v.stopSpeaking(at: .immediate) }
+            // Das kann kurz dauern, deshalb nicht auf dem Hauptthread
+            DispatchQueue.global(qos: .utility).async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        }
+    }
+}
+
+/// Der Bildschirm als Lampe fürs Foto von ganz nah: ganz hell, danach genau wie vorher.
+@MainActor
+final class Lamp {
+    private var screen: UIScreen?
+    private var before: CGFloat = 0.5
+    private var rise: Task<Void, Never>?
+
+    func on() {
+        guard screen == nil, !Demo.isOn else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let s = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen else { return }
+        screen = s
+        before = s.brightness
+        // Nicht schlagartig, morgens ist es noch dunkel
+        let from = before
+        rise = Task {
+            for i in 1...14 {
+                s.brightness = from + (1 - from) * CGFloat(i) / 14
+                try? await Task.sleep(for: .milliseconds(35))
+                if Task.isCancelled { return }
+            }
+        }
+    }
+
+    func off() {
+        rise?.cancel()
+        rise = nil
+        screen?.brightness = before
+        screen = nil
     }
 }
 
@@ -790,12 +992,14 @@ final class ToneGuide: @unchecked Sendable {
         queue.async { for (hz, p) in self.players where hz != Self.finish { p.pause() } }
     }
 
-    func stop() {
+    /// release: Danach darf andere Musik wieder normal weiterspielen
+    func stop(release: Bool = true) {
         queue.async { self.closed = true }
         queue.asyncAfter(deadline: .now() + 0.4) {
             guard self.awake else { return }
             self.players.values.forEach { $0.stop() }
             self.players = [:]
+            guard release else { return }
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }

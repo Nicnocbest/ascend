@@ -1,19 +1,30 @@
 import SwiftUI
 
-/// Geführtes Gesichtsfoto. Nimmt die Blickwinkel nacheinander auf.
+/// Geführtes Gesichtsfoto. Nimmt die Blickwinkel nacheinander auf und nach dem von vorne eins von ganz nah für die Haut.
+/// Vorne und Seiten macht die Rückkamera, denn mit Abstand und zweifacher Vergrößerung siehst du aus wie im echten Leben. Wer mag, nimmt die Selfie-Kamera.
 struct FaceCaptureView: View {
     /// Steht ab dem Öffnen fest. Die Startseite zählt nur, was heute noch fehlt, und würde mittendrin eine Seite überspringen.
-    @State private var angles: [Angle]
+    @State private var takes: [Take]
+    /// Von der Seite „Haut“ aus geöffnet. Dann geht es am Ende dorthin zurück.
+    private let skinBelow: Bool
     /// Was nach dem Foto von vorne kommt. Läuft erst, wenn die Kamera ganz zu ist.
     var after: (() -> Void)?
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var cam = FaceCamera()
+    @Environment(\.scenePhase) private var phase
+    @State private var cam: FaceCamera
+    /// Rückkamera gewählt
+    @State private var back: Bool
+    @State private var voice = Voice()
+    @State private var lamp = Lamp()
     @State private var step = 0
     @State private var flash = false
     @State private var problem: String?
     @State private var saved: [FaceEntry] = []
+    /// Das Foto von ganz nah ist im Kasten
+    @State private var skinned = false
+    @State private var skin = false
     @State private var finished = false
     /// Zählt mit „Nochmal“ hoch, dann geht die Kamera neu an
     @State private var round = 0
@@ -21,11 +32,31 @@ struct FaceCaptureView: View {
     @State private var onward = false
 
     init(angles: [Angle], after: (() -> Void)? = nil) {
-        _angles = State(initialValue: angles)
+        self.init(SkinPage.takes(angles.isEmpty ? [.front] : angles, AppStore.shared.data, AppStore.shared.today), below: false, after)
+    }
+
+    /// Von der Seite „Haut“ aus: nur das Foto von ganz nah, oder erst die, die heute noch fehlen
+    init(skin first: [Angle]) { self.init(first.map(Take.face) + [.near], below: true, nil) }
+
+    private init(_ list: [Take], below: Bool, _ after: (() -> Void)?) {
+        // Beim ersten Mal die Rückkamera, danach die zuletzt gewählte
+        let back = Demo.isOn ? Demo.value("-back") != nil : UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        _takes = State(initialValue: list)
+        _back = State(initialValue: back)
+        _cam = State(initialValue: FaceCamera(back: back && list.first != .near))
+        skinBelow = below
         self.after = after
     }
 
-    private var angle: Angle { angles.isEmpty ? .front : angles[min(step, angles.count - 1)] }
+    private static let key = "camera.back"
+
+    private var now: Take { takes[min(step, takes.count - 1)] }
+    private var angle: Angle { if case let .face(a) = now { return a }; return .front }
+    private var near: Bool { now == .near }
+    /// Dieses Foto macht die Rückkamera. Von ganz nah muss es die vordere sein, denn da ist der Bildschirm die Lampe.
+    private var rear: Bool { back && !near }
+    /// Der Bildschirm leuchtet gerade
+    private var lit: Bool { near && !finished && phase == .active }
 
     var body: some View {
         ZStack {
@@ -36,7 +67,10 @@ struct FaceCaptureView: View {
         .task(id: round) { await open() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { closed() }
-        .sensoryFeedback(.impact(weight: .heavy), trigger: saved.count) { a, b in b > a }
+        // Auch beim Weggehen aus der App wird der Bildschirm wieder so hell wie vorher
+        .onChange(of: lit, initial: true) { _, on in if on { lamp.on() } else { lamp.off() } }
+        .sensoryFeedback(.impact(weight: .heavy), trigger: saved.count + (skinned ? 1 : 0)) { a, b in b > a }
+        .sheet(isPresented: $skin) { SkinView() }
         .statusBarHidden()
     }
 
@@ -44,17 +78,22 @@ struct FaceCaptureView: View {
         // Schon wieder zu, bevor es losging
         guard !cam.over else { return }
         if Demo.value("-stage") == "saved" {
-            saved = angles.compactMap { Story.now(store.data, $0) }
+            saved = takes.compactMap { t in if case let .face(a) = t { return Story.now(store.data, a) }; return nil }
+            skinned = SkinTrend.on(store.data, store.today) != nil
             finished = true
             return
         }
-        cam.aim(angle)
+        if Demo.value("-stage") == "near" { step = takes.count - 1 }
+        cam.voice = voice
+        cam.aim(angle, near: near)
         cam.onPhoto = { s in Task { await take(s) } }
         await cam.begin()
     }
 
     private func closed() {
         cam.end()
+        lamp.off()
+        voice.close(now: !finished)
         UIApplication.shared.isIdleTimerDisabled = false
         guard onward, let after else { return }
         onward = false
@@ -64,12 +103,25 @@ struct FaceCaptureView: View {
 
     /// Neue Aufnahme, das Foto von eben wird dabei ersetzt
     private func again() {
-        cam.end()
-        cam = FaceCamera()
         step = 0
         saved = []
-        round += 1
+        skinned = false
+        restart()
         withAnimation(.snappy) { finished = false }
+    }
+
+    /// Alte Kamera ganz aus, dann die an, die dieses Foto braucht
+    private func restart() {
+        cam.end()
+        cam = FaceCamera(back: rear)
+        round += 1
+    }
+
+    /// Rückkamera oder Selfie. Gilt ab jetzt immer, bis du wieder umschaltest.
+    private func turnAround() {
+        back.toggle()
+        if !Demo.isOn { UserDefaults.standard.set(back, forKey: Self.key) }
+        restart()
     }
 
     private var live: some View {
@@ -77,32 +129,81 @@ struct FaceCaptureView: View {
         return ZStack {
             GeometryReader { g in
                 CameraPreview(session: cam.session).frame(width: g.size.width, height: g.size.height)
-                    .scaleEffect(cam.zoom, anchor: UnitPoint(x: 0.5, y: 0.44))
+                    .scaleEffect(near ? cam.closeZoom : rear ? 1 : cam.zoom, anchor: UnitPoint(x: 0.5, y: 0.44))
+                // Nur für Screenshots: ein gezeichnetes Gesicht statt der Kamera
+                if Demo.isOn, near, let i = Demo.portrait("skin-0") {
+                    let oval = place(in: g.size)
+                    Image(uiImage: i).resizable().scaledToFit().frame(width: oval.width * 1.08).position(x: oval.midX, y: oval.midY - 6)
+                }
             }
             .clipped()
             .ignoresSafeArea()
-            if Demo.isOn, let i = Demo.portrait(angle == .front ? "demo-40" : "demo-\(angle.rawValue)-20") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
-            guide(good)
+            if Demo.isOn, !near, let i = Demo.portrait(angle == .front ? "demo-40" : "demo-\(angle.rawValue)-20") { Image(uiImage: i).resizable().scaledToFit().offset(y: -40) }
+            guide(good).id(near).transition(.opacity)
             VStack(spacing: 0) {
                 HStack {
-                    Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.buttonStyle(.plain).accessibilityLabel("Abbrechen")
+                    Button { dismiss() } label: { cross }.buttonStyle(.plain).accessibilityLabel("Abbrechen")
                     Spacer()
-                    if angles.count > 1 {
-                        Text("\(angle.label), \(step + 1) von \(angles.count)").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).glassEffect(.regular, in: .capsule)
-                    }
+                    if takes.count > 1 { place }
+                    if !near { flip }
                 }
                 Spacer()
                 words(good)
                 if cam.hint == .denied {
-                    Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton())
+                    settings
                 } else {
                     shutter
                 }
+                if near, takes.count > 1 { skip }
             }
+            .foregroundStyle(ink)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            Color.white.ignoresSafeArea().opacity(flash ? 1 : 0).allowsHitTesting(false)
+            (near ? Color.black : Color.white).ignoresSafeArea().opacity(flash ? 1 : 0).allowsHitTesting(false)
         }
+        .animation(.easeInOut(duration: 0.45), value: near)
+    }
+
+    /// Von ganz nah ist der Hintergrund weiß, dann ist alles andere schwarz
+    private var ink: Color { near ? .black : .white }
+
+    @ViewBuilder private var cross: some View {
+        if near {
+            Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44).background(.black.opacity(0.07), in: .circle).contentShape(.circle)
+        } else {
+            GlassIcon(name: "xmark", size: 15)
+        }
+    }
+
+    /// Andere Kamera nehmen. Vorgelesen wird, welche dann kommt.
+    private var flip: some View {
+        Button(action: turnAround) { GlassIcon(name: "arrow.triangle.2.circlepath.camera", size: 16) }
+            .buttonStyle(.plain)
+            .disabled(cam.hint == .saving || problem != nil)
+            .accessibilityLabel(back ? "Selfie" : "Rückkamera")
+    }
+
+    /// Auf Weiß schwarz, sonst sähe man ihn nicht
+    private var settings: some View {
+        Button { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } } label: {
+            Text("Einstellungen öffnen").font(.body.weight(.semibold)).foregroundStyle(near ? Color.white : Color.black).frame(maxWidth: .infinity, minHeight: 56).background(ink, in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(RowButton())
+    }
+
+    /// „Nah, 2 von 2“
+    @ViewBuilder private var place: some View {
+        let t = Text("\(now.label), \(step + 1) von \(takes.count)").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44)
+        if near { t.background(.black.opacity(0.07), in: .capsule) } else { t.glassEffect(.regular, in: .capsule) }
+    }
+
+    /// Wer es auslässt, verliert nichts
+    private var skip: some View {
+        Button { done() } label: { Text("Ohne Nahaufnahme fertig").font(.subheadline.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 16).contentShape(.rect) }
+            .buttonStyle(RowButton())
+            .opacity(cam.hint == .saving ? 0.35 : 0.7)
+            .disabled(cam.hint == .saving)
+            .padding(.top, 4)
     }
 
     private func guide(_ good: Bool) -> some View {
@@ -110,11 +211,11 @@ struct FaceCaptureView: View {
         let dash: [CGFloat] = good ? [] : [7, 8]
         return GeometryReader { g in
             let oval = place(in: g.size)
-            // Außen abdunkeln, damit klar ist, wo das Gesicht hingehört
-            Self.outside(oval, g.size).fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
-            Ellipse().path(in: oval).stroke(Color.white.opacity(clear), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dash))
-            Ring(rect: oval, amount: cam.hold).stroke(Ink.gain, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .shadow(color: Ink.glow.opacity(0.9), radius: 10)
+            // Außen abdunkeln, damit klar ist, wo das Gesicht hingehört. Von ganz nah leuchtet dieselbe Fläche weiß und macht das Licht.
+            Self.outside(oval, g.size).fill(near ? Color.white : Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+            Ellipse().path(in: oval).stroke(ink.opacity(near ? clear * 0.5 : clear), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: dash))
+            Ring(rect: oval, amount: cam.hold).stroke(near ? Color.black : Ink.gain, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                .shadow(color: near ? .clear : Ink.glow.opacity(0.9), radius: 10)
                 .animation(.linear(duration: 0.1), value: cam.hold)
         }
         .ignoresSafeArea()
@@ -124,9 +225,10 @@ struct FaceCaptureView: View {
 
     /// Wo das Oval steht. Im Profil etwas breiter, damit Nase und Hinterkopf hineinpassen.
     private func place(in s: CGSize) -> CGRect {
-        let share: CGFloat = angle == .front ? 0.66 : 0.74
+        // Hinten ist die Vorschau nicht extra vergrößert, dafür dein Kopf aus Armlänge größer im Bild
+        let share: CGFloat = near ? 0.72 : angle == .front ? (back ? 0.78 : 0.66) : (back ? 0.84 : 0.74)
         let w: CGFloat = s.width * share
-        let h: CGFloat = w * 1.36
+        let h: CGFloat = w * (near ? 1.3 : 1.36)
         let y: CGFloat = s.height * 0.44 - h / 2
         return CGRect(x: (s.width - w) / 2, y: y, width: w, height: h)
     }
@@ -138,16 +240,16 @@ struct FaceCaptureView: View {
     }
 
     private func words(_ good: Bool) -> some View {
-        let note = problem ?? cam.hint.text(angle)
+        let note = problem ?? cam.hint.text(angle, near: near, back: rear)
         return VStack(spacing: 4) {
             Text(note).font(.title3.weight(.semibold)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .id(note).transition(.opacity)
             if cam.nudge, !good, problem == nil, !cam.hint.stuck {
-                Text("Klappt es nicht? Tipp selbst auf den Auslöser.").font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                Text(rear ? "Klappt es nicht? Oben rechts geht es mit der Selfie-Kamera." : "Klappt es nicht? Tipp selbst auf den Auslöser.").font(.subheadline).foregroundStyle(ink.opacity(0.75))
             }
         }
         .frame(maxWidth: .infinity, minHeight: 66)
-        .shadow(color: .black.opacity(0.6), radius: 6)
+        .shadow(color: .black.opacity(near ? 0 : 0.6), radius: 6)
         .animation(.easeOut(duration: 0.15), value: note)
     }
 
@@ -155,8 +257,8 @@ struct FaceCaptureView: View {
         let off = cam.hint.stuck || cam.hint == .saving || problem != nil
         return Button { cam.shoot() } label: {
             ZStack {
-                Circle().strokeBorder(.white, lineWidth: 4).frame(width: 76, height: 76)
-                Circle().fill(.white).frame(width: 60, height: 60)
+                Circle().strokeBorder(ink, lineWidth: 4).frame(width: 76, height: 76)
+                Circle().fill(ink).frame(width: 60, height: 60)
             }
             .contentShape(.circle)
         }
@@ -171,6 +273,7 @@ struct FaceCaptureView: View {
         let cam = self.cam
         cam.pause(true)
         blink()
+        if shot.near { await close(shot.image, cam); return }
         let r = try? await FaceAnalyzer.process(shot.image, hair: shot.hair, angle: shot.angle, lens: shot.lens, zoom: cam.zoom)
         // Zugemacht, während das Foto noch ausgewertet wurde: Dann zählt es nicht
         guard !cam.over else { return }
@@ -186,28 +289,73 @@ struct FaceCaptureView: View {
         let entry = FaceEntry(day: store.today, angle: shot.angle, guided: true, file: file, metrics: r.metrics, plain: true)
         store.add(entry)
         saved.append(entry)
-        if step + 1 < angles.count {
-            step += 1
-            cam.aim(angle)
-            try? await Task.sleep(for: .milliseconds(900))
-            cam.pause(false)
-        } else {
-            cam.end()
-            withAnimation(.snappy) { finished = true }
+        await next(cam)
+    }
+
+    /// Das Foto von ganz nah: ausrichten, zählen, speichern
+    private func close(_ image: CGImage, _ cam: FaceCamera) async {
+        do {
+            let r = try await SkinAnalyzer.process(image)
+            guard !cam.over else { return }
+            guard let file = try? PhotoVault.save(r.aligned) else {
+                await retry("Das Foto ließ sich nicht speichern. Ist auf dem iPhone noch Platz?")
+                return
+            }
+            store.add(SkinEntry(day: store.today, file: file, scan: r.scan))
+            // Die Mitteilung morgen früh richtet sich danach
+            Notifier.schedule(store.data)
+            skinned = true
+            await next(cam)
+        } catch {
+            guard !cam.over else { return }
+            await retry(Self.why(error))
         }
+    }
+
+    /// Der Text für alte Fotos aus der Mediathek passt hier nicht
+    private static func why(_ e: Error) -> String {
+        if let f = e as? FaceAnalyzer.Failure, case .noFace = f { return "Dein Gesicht war nicht ganz zu erkennen. Halt das iPhone gerade vor dich und bleib ruhig." }
+        return (e as? LocalizedError)?.errorDescription ?? "Das hat nicht geklappt. Gleich nochmal."
+    }
+
+    /// Das Nächste, oder fertig
+    private func next(_ cam: FaceCamera) async {
+        guard step + 1 < takes.count else {
+            if cam.back { voice.say("Fertig") }
+            done()
+            return
+        }
+        step += 1
+        guard cam.back == rear else {
+            // Ab hier siehst du den Bildschirm wieder, dafür muss das iPhone erst rumgedreht werden
+            voice.say("Passt. Jetzt dreh das iPhone wieder um.")
+            restart()
+            return
+        }
+        cam.aim(angle, near: near)
+        try? await Task.sleep(for: .milliseconds(900))
+        cam.pause(false)
+    }
+
+    /// Nur für die Haut aufgenommen: gleich zurück, dort steht schon das neue Foto
+    private func done() {
+        cam.end()
+        if saved.isEmpty { dismiss() } else { withAnimation(.snappy) { finished = true } }
     }
 
     /// Sagen, woran es lag, und dann denselben Blickwinkel nochmal
     private func retry(_ why: String) async {
         let cam = self.cam
         problem = why
-        cam.aim(angle)
-        try? await Task.sleep(for: .seconds(2.5))
+        if rear { voice.say("Das hat nicht geklappt, gleich nochmal") }
+        cam.aim(angle, near: near)
+        // Lange genug zum Lesen
+        try? await Task.sleep(for: .seconds(max(2.5, Double(why.count) * 0.045)))
         problem = nil
         cam.pause(false)
     }
 
-    /// Kurz weiß, damit du merkst, dass ausgelöst wurde
+    /// Kurz weiß, auf Weiß kurz schwarz, damit du merkst, dass ausgelöst wurde
     private func blink() {
         flash = true
         Task {
@@ -232,6 +380,7 @@ struct FaceCaptureView: View {
                 }
                 .padding(.top, 16)
             }
+            found
             Spacer(minLength: 20)
             HStack(spacing: 12) {
                 Button("Nochmal", action: again).buttonStyle(SolidButton(quiet: true)).frame(maxWidth: care ? 116 : .infinity)
@@ -241,6 +390,30 @@ struct FaceCaptureView: View {
             .minimumScaleFactor(0.8)
         }
         .padding(24)
+    }
+
+    /// Was auf der Haut auffällt, und von da auf die Seite dahinter
+    @ViewBuilder private var found: some View {
+        if skinned, let s = SkinTrend.on(store.data, store.today) {
+            VStack(spacing: 0) {
+                Hairline()
+                Button { if skinBelow { dismiss() } else { skin = true } } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Haut von ganz nah").font(.body.weight(.semibold))
+                            Text(SkinPage.summary(s.scan)).font(.subheadline).foregroundStyle(Ink.soft).minimumScaleFactor(0.85)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 12)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                    }
+                    .frame(minHeight: 72)
+                }
+                .buttonStyle(RowButton())
+                Hairline()
+            }
+            .padding(.top, 18)
+        }
     }
 
     /// Ein Foto groß, mehrere nebeneinander

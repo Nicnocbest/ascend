@@ -5,7 +5,8 @@ open class UIView: NSObject { public override init() {}; open class var layerCla
 public final class UIImage: @unchecked Sendable { public init?(contentsOfFile: String) {}; public init(cgImage: CGImage) {}; public var cgImage: CGImage? { nil }; public func preparingForDisplay() -> UIImage? { self } }
 @MainActor public final class UIApplication { public static let shared = UIApplication(); public var isIdleTimerDisabled = false; public static let openSettingsURLString = ""; public static let openNotificationSettingsURLString = "" }
 @MainActor open class UIGestureRecognizer: NSObject { public enum State { case possible, began, changed, ended, cancelled, failed }; public nonisolated override init() {}; public var state: State { .possible }; public weak var delegate: UIGestureRecognizerDelegate?; public var view: UIView? { nil } }
-@MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol { func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool }
+@MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol { func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool; func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool }
+extension UIGestureRecognizerDelegate { public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { true }; public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false } }
 @MainActor open class UIPanGestureRecognizer: UIGestureRecognizer { public var maximumNumberOfTouches = 1; public func velocity(in: UIView?) -> CGPoint { .zero } }
 // Fenster und Szenen (für den Vorhang)
 @MainActor open class UIScene: NSObject { public enum ActivationState: Int { case unattached = -1, foregroundActive, foregroundInactive, background }; public var activationState: ActivationState { .background }
@@ -45,3 +46,15 @@ extension UIScene { @MainActor public final class ConnectionOptions: NSObject { 
 @MainActor public final class UISceneConfiguration: NSObject { public init(name: String?, sessionRole: UISceneSession.Role) {}; public var delegateClass: AnyClass? }
 @MainActor public protocol UISceneDelegate: NSObjectProtocol {}
 @MainActor public protocol UIWindowSceneDelegate: UISceneDelegate { func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) }
+
+// Helligkeit und zwei Finger
+@MainActor public final class UIScreen: NSObject { public var brightness: CGFloat = 0.5 }
+extension UIWindowScene { public var screen: UIScreen { UIScreen() } }
+@MainActor open class UIPinchGestureRecognizer: UIGestureRecognizer { public var scale: CGFloat = 1; public var velocity: CGFloat { 0 } }
+extension UIGestureRecognizer { public func location(in view: UIView?) -> CGPoint { .zero }; public var numberOfTouches: Int { 0 } }
+
+public final class CGGradient { public init?(colorsSpace space: CGColorSpace?, colors: CFArray, locations: UnsafePointer<CGFloat>?) {} }
+public typealias CFArray = NSArray
+public struct CGGradientDrawingOptions: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue } }
+public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { CGColorSpace() }
+extension CGContext { public func clip() {}; public func drawRadialGradient(_ gradient: CGGradient, startCenter: CGPoint, startRadius: CGFloat, endCenter: CGPoint, endRadius: CGFloat, options: CGGradientDrawingOptions) {} }

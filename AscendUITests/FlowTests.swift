@@ -300,6 +300,55 @@ final class FlowTests: XCTestCase {
         shot("haltung-rudern")
     }
 
+    /// Haut: Seite öffnen, Ringe aus und an, ein anderer Tag, was gestern war, löschen abbrechen, zurück. Danach die Kamera umschalten
+    func testSkin() {
+        func starts(_ t: String) -> NSPredicate { NSPredicate(format: "label BEGINSWITH %@", t) }
+        launch(["-demo", "-tab", "0", "-skin", "20", "-today", "2026-12-23"])
+        let row = app.buttons.matching(starts("Haut, ")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 8), "Haut steht auf Home")
+        XCTAssert(row.label.contains("3 Pickel"), "Zeile sagt, was zu sehen war: \(row.label)")
+        if !row.isHittable { app.swipeUp() }
+        row.tap()
+        let photo = app.descendants(matching: .any).matching(starts("Foto von ganz nah")).firstMatch
+        XCTAssert(photo.waitForExistence(timeout: 5), "Seite öffnet sich mit dem Foto")
+        XCTAssert(photo.label.contains("Heute"), "Oben steht das von heute: \(photo.label)")
+        shot("haut")
+        tap("Ringe ausblenden")
+        XCTAssert(app.buttons["Ringe zeigen"].waitForExistence(timeout: 3), "Ringe sind aus")
+        shot("haut-ohne-ringe")
+        tap("Ringe zeigen")
+        app.swipeUp()
+        let bar = app.buttons["20. Dezember"].firstMatch
+        XCTAssert(bar.waitForExistence(timeout: 4), "Säule vom 20. Dezember")
+        bar.tap()
+        XCTAssert(bar.isSelected, "Säule ist gewählt")
+        XCTAssert(photo.label.contains("20. Dezember"), "Oben steht das Foto von dem Tag: \(photo.label)")
+        shot("haut-verlauf")
+        app.swipeUp()
+        app.swipeUp()
+        let sweet = app.buttons["Viel Süßes"].firstMatch, salty = app.buttons["Spät und salzig"].firstMatch
+        XCTAssert(sweet.waitForExistence(timeout: 4), "Was war gestern?")
+        XCTAssert(sweet.isSelected && !salty.isSelected, "Eins ist schon an")
+        sweet.tap()
+        salty.tap()
+        XCTAssert(!sweet.isSelected && salty.isSelected, "An- und ausschalten")
+        shot("haut-gestern")
+        app.swipeUp()
+        tap("Dieses Foto löschen")
+        XCTAssert(app.buttons["Löschen"].waitForExistence(timeout: 3), "Fragt nach")
+        tap("Abbrechen")
+        tap("Fertig")
+        XCTAssert(row.waitForExistence(timeout: 5), "Zurück auf Home")
+        // Rückkamera oder Selfie
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-open", "face", "-today", "2026-12-23"])
+        tap("Rückkamera")
+        XCTAssert(app.staticTexts.matching(starts("Dreh das iPhone um")).firstMatch.waitForExistence(timeout: 5), "Sagt, wie man sie hält")
+        shot("rueckkamera")
+        tap("Selfie")
+        XCTAssert(app.buttons["Rückkamera"].waitForExistence(timeout: 5), "Und wieder zurück")
+    }
+
     func testDadDaysEveryWeek() {
         // Die App fragt einmal pro Woche nach den Papa-Tagen
         launch(["-demo", "-tab", "0", "-ask", "1"])
