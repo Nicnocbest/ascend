@@ -196,6 +196,10 @@ struct Settings: Codable, Equatable {
     var warmSkips: Int? = nil
     /// Morgens an Parfüm erinnern. nil heißt: an
     var perfume: Bool? = nil
+    /// Morgens erst melden, wenn die Fitbit sagt, dass du wach bist. nil heißt: an
+    var whenAwake: Bool? = nil
+    /// Wann du an Schultagen das Foto machst, in Stunden. nil heißt: 16 Uhr
+    var photoWork: Double? = nil
     /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
     var plates: [String: Int]? = nil
     /// Wann die AirPods vor krummer Haltung warnen. nil heißt: wie in `PostureRules` vorgegeben
@@ -241,6 +245,8 @@ struct AppData: Codable, Equatable {
     var anchor: [String: UUID]? = nil
     /// Tag, dessen Nacht du schon als Mitteilung bekommen oder in der App gesehen hast
     var told: Day? = nil
+    /// Seit wann du heute wach bist
+    var up: Up? = nil
     /// Tag, an dem du zuletzt gewarnt wurdest, dass du krank werden könntest
     var warned: Day? = nil
     /// Wann du dich krank gemeldet hast, die ältesten zuerst
