@@ -490,7 +490,7 @@ struct PostureRulesView: View {
                 Hairline()
                 toggle("Vibration", "Auch in der Hosentasche", \.buzz)
                 Hairline()
-                toggle("Mitteilung", "Wenn du gerade etwas anderes offen hast", \.notice)
+                toggle("Mitteilung", "Wenn etwas anderes offen ist", \.notice)
                 Hairline()
                 toggle("Ton beim Aufrichten", "Kurz und freundlich", \.praise)
                 Hairline()

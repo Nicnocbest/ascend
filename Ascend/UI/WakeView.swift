@@ -72,7 +72,7 @@ struct WakeView: View {
         return ZStack(alignment: .topLeading) {
             if at != nil {
                 Horizon(rise: 0.25 + 0.40 * (1 - min(1, max(0, hours / 10))))
-                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.74), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                    .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3), .init(color: .black, location: 0.74), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
                     .transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 0) {

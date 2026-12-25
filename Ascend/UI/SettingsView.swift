@@ -105,7 +105,7 @@ struct SettingsView: View {
                 .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
             NavigationLink { PlatesPage() } label: { SettingsRow(title: "Deine Scheiben", value: "bis \(Num.with(Rack.full, "kg")) pro Seite") }
                 .accessibilityLabel("Deine Scheiben").accessibilityValue("Bis \(Num.with(Rack.full, "kg")) pro Seite")
-            Toggle(isOn: Binding(get: { store.data.settings.coach != false }, set: { v in store.update { $0.settings.coach = v ? nil : false } })) { two("Stimme im Training", "Sagt dir Übung, Gewicht und Pausen ins Ohr") }
+            Toggle(isOn: Binding(get: { store.data.settings.coach != false }, set: { v in store.update { $0.settings.coach = v ? nil : false } })) { two("Stimme im Training", "Übung, Gewicht und Pausen im Ohr") }
             NavigationLink { FitbitView() } label: { SettingsRow(title: linked ? "Fitbit" : "Fitbit verbinden", value: fitbit) }
                 .accessibilityLabel(linked ? "Fitbit" : "Fitbit verbinden").accessibilityValue(fitbit)
             Button { care = true } label: { SettingsRow(title: "Pflege", value: store.data.care == nil ? "einrichten" : "ändern") }
