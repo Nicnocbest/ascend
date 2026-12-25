@@ -68,11 +68,21 @@ jobs:
           DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
           # Erst bauen, dann tippen. Währenddessen fährt der Simulator hoch und kommt zur Ruhe, sonst reißt gleich der erste Start das Zeitlimit.
           (xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b) >/dev/null 2>&1 &
-          xcodebuild build-for-testing -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || { grep -E "error:|BUILD" flow.log | sort -u | head -40; exit 1; }
+          # Lokal signiert, sonst findet iOS die Knöpfe vom Wecker nicht: Ohne Signatur kennt es die App dahinter nicht.
+          SIGN="CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO"
+          for S in "$SIGN" "CODE_SIGNING_ALLOWED=NO"; do
+            SIGN=$S; R=0
+            xcodebuild build-for-testing -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build $SIGN > flow.log 2>&1 && break || R=1
+            grep -E "error:|BUILD" flow.log | sort -u | head -20
+          done
+          [ $R = 0 ] || exit 1
+          echo "Signatur: $SIGN"
           wait; sleep 20
-          xcodebuild test-without-building -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult $ONLY CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || R=$?
+          xcodebuild test-without-building -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult $ONLY $SIGN > flow.log 2>&1 || R=$?
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|^Protokoll:" flow.log | sort -u | head -40 || true
           mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1 || true
+          # Klappt am Wecker etwas nicht, steht hier, warum
+          xcrun simctl spawn "$DEV" log show --last 12m --style compact --predicate 'eventMessage CONTAINS "NapWake" OR eventMessage CONTAINS "StopWake" OR subsystem CONTAINS[c] "alarmkit" OR (process == "Ascend" AND subsystem CONTAINS[c] "appintents") OR (process == "linkd" AND eventMessage CONTAINS "nicnocc")' 2>/dev/null | tail -400 > flow/wecker.log || true
           exit $R
       - uses: actions/upload-artifact@v4
         if: always()
