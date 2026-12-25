@@ -328,6 +328,19 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   coach.end(); s.hold(false)
   check(!AVAudioPlayer.silence && !session.active, "Erst jetzt ist Ruhe")
   _ = said()
+
+  print("18. Wecker ausgemacht")
+  Notifier.listen()
+  store.update { $0.settings.morningReminder = true; $0.up = nil; $0.checks[Day.today.iso] = nil }
+  out()
+  let quietly2 = center.seen.count
+  await store.tell(); check(store.data.up == nil && center.seen.count == quietly2, "Ohne ein Zeichen bleibt es still")
+  await store.tell(rose: true); await wait(0.2)
+  check(store.data.up?.day == Day.today, "Ausgemacht heißt wach")
+  check(center.seen.count == quietly2 + 1 && center.seen.last?.title == "Guten Morgen" && center.seen.last?.loud == true, "Die Mitteilung vom Morgen kommt sofort: \(center.seen.map(\.title).suffix(3))")
+  await store.tell(rose: true); await wait(0.2)
+  check(center.seen.count == quietly2 + 1, "Und nur einmal")
+  into()
   s.start()
   NotificationCenter.default.post(name: UIApplication.willTerminateNotification, object: nil)
   store.drilled(); store.save()
