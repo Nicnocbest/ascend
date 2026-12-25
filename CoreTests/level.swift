@@ -282,6 +282,30 @@ func testLevel() {
     check(Climb.text(999) == "999\u{00A0}m" && Climb.text(8849) == "8849\u{00A0}m" && Climb.text(12345) == "12\u{202F}345\u{00A0}m" && Climb.text(0) == "0\u{00A0}m", "Zahlen")
     check(Level.rules.count == 3 && Level.rules[0] == "Training 40\u{00A0}m, mit einem neuen Rekord 50\u{00A0}m.", "Wofür es Höhenmeter gibt")
 
+    // MARK: Zeichnung
+    check(Outline.all.count == Peak.all.count, "Jeder Berg hat einen Umriss")
+    for width in [375.0, 393, 440] { for n in 1...17 {
+        let p = Panorama(level: n, width: width, height: 392, top: 168), dots = (0...50).map { p.dot(Double($0) / 50) }
+        check(abs(dots[0].y - p.base) < 1 && abs(dots[0].x - width * 0.165) < 1 && (dots[50] - p.summit).length < 0.01, "Level \(n) bei \(width): vom Fuß bis zum Gipfel")
+        check(zip(dots, dots.dropFirst()).allSatisfy { $1.x > $0.x }, "Level \(n): Der Punkt läuft nie zurück")
+        check(abs(p.summit.y - 168) < 0.01 && dots.allSatisfy { $0.y >= p.summit.y - 0.5 && $0.y <= p.base + 1 }, "Level \(n): Nichts ist höher als der Gipfel")
+        check(p.roof <= p.summit.y - 6 && p.roof > p.summit.y - 50, "Level \(n): Platz für den Namen: \(p.roof)")
+        var bad = 0, wide = 0.0
+        for share in [0, 0.001, 0.5, 1] { for s in p.drawing(share, flare: 1).steps {
+            switch s {
+            case let .area(l, _), let .line(l, _, _): bad += l.count < 2 || l.contains { !$0.x.isFinite || !$0.y.isFinite } ? 1 : 0; wide = max(wide, l.map(\.x).max() ?? 0)
+            case let .ball(c, r, _), let .ring(c, r, _, _), let .light(c, r, _, _, _, _): bad += c.x.isFinite && c.y.isFinite && r > 0 ? 0 : 1
+            }
+        } }
+        check(bad == 0 && wide >= width, "Level \(n): lauter echte Punkte, bis zum rechten Rand")
+        let one = Panorama(level: n, width: width, height: 330, top: 110, alone: true)
+        check(abs(one.summit.x - width / 2) < 0.01 && (one.dot(1) - one.summit).length < 0.01, "Level \(n): allein in der Mitte")
+    } }
+    check(Panorama(level: 1, width: 393, height: 392, top: 168).drawing(0.3).steps.count < Panorama(level: 3, width: 393, height: 392, top: 168).drawing(0.3).steps.count, "Geschaffte Berge stehen dahinter")
+    let frame = Panorama(level: 8, width: 393, height: 392, top: 168), since = Date()
+    for i in 0..<60 { _ = frame.drawing(Double(i) / 60) }
+    check(Date().timeIntervalSince(since) < 1, "Eine Sekunde Bewegung ist schnell gerechnet: \(Date().timeIntervalSince(since)) s")
+
     // MARK: 400 Tage, alles geschafft
     let long = play(400, rate: 1, seed: 3), t = Date(), all = Level(long, today: start + 399), took = Date().timeIntervalSince(t)
     print("  400 Tage: \(all.climb.meters) m, Level \(all.climb.leg.number), \(all.won) Abzeichen, \(Num.de(took * 1000, 0)) ms")
