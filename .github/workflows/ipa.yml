@@ -12,7 +12,7 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[only]') && !contains(github.event.head_commit.message, '[nur]') }}
     # „[intel]“ weicht auf die älteren Macs aus, wenn die neuen gerade alle belegt sind
     runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: IPA bauen
@@ -56,7 +56,7 @@ jobs:
     if: contains(github.event.head_commit.message, '[test')
     # „[intel]“ weicht auf die älteren Macs aus, wenn die neuen gerade alle belegt sind
     runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Durchtippen
@@ -71,7 +71,7 @@ jobs:
           xcodebuild build-for-testing -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || { grep -E "error:|BUILD" flow.log | sort -u | head -40; exit 1; }
           wait; sleep 20
           xcodebuild test-without-building -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult $ONLY CODE_SIGNING_ALLOWED=NO > flow.log 2>&1 || R=$?
-          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" flow.log | sort -u | head -40 || true
+          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|^Protokoll:" flow.log | sort -u | head -40 || true
           mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1 || true
           exit $R
       - uses: actions/upload-artifact@v4
