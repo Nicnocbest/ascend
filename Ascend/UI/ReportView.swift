@@ -21,6 +21,7 @@ struct ReportView: View {
                 if back == 0, health.level == .alert { early(health).padding(.top, 30) }
                 if back == 0 { RecapCard().padding(.top, 30) }
                 sets
+                climb
                 changed(r.changed)
                 sleep(r.sleep)
                 pulse(r.pulse)
@@ -119,6 +120,28 @@ struct ReportView: View {
                         .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                 }
             }
+            .padding(.top, 42)
+        }
+    }
+
+    // MARK: Höhenmeter
+
+    @ViewBuilder private var climb: some View {
+        let c = Climb(store.data, today: store.today), gained = c.week(monday)
+        if gained > 0 {
+            Button { Way.shared.open = .level } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("Höhenmeter").font(.title3.weight(.semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                        Spacer(minLength: 8)
+                        Text(Climb.digits(gained)).font(.tall(34)).contentTransition(.numericText())
+                    }
+                    Text(back == 0 ? "\(c.line) bis \(c.leg.toward)." : "So viel ging es in dieser Woche hoch.").font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .buttonStyle(RowButton())
+            .accessibilityHint("Zeigt Level, Serien, Kraft und Abzeichen")
             .padding(.top, 42)
         }
     }

@@ -335,10 +335,16 @@ struct WorkoutView: View {
         let up = out.filter(\.outcome.better).count, records = w.records(pain: pain)
         return VStack(alignment: .leading, spacing: 0) {
             // Oben Himmel und Berg, alles andere steht darunter im Schwarzen
-            Text(w.hasSets ? "Geschafft" : "Heute nichts gemacht").font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.top, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: room.sky, alignment: .top)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(w.hasSets ? "Geschafft" : "Heute nichts gemacht").font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                // Schmal, damit die Zeile nie an den Grat stößt
+                if let t = w.climbed(pain: pain) {
+                    Text(t).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 236, alignment: .leading)
+                }
+            }
+            .padding(.top, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: room.sky, alignment: .top)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if !records.isEmpty { NewRecords(records: records).padding(.bottom, 28) }
@@ -427,7 +433,7 @@ private struct Summit: View {
     var body: some View {
         let before = Ascent.shape(store.data, today: store.today)
         GeometryReader { g in
-            DawnView(shape: risen ? after : before, stars: Ascent.stars(store.data), top: Double(top), flare: flare)
+            DawnView(shape: risen ? after : before, stars: Ascent.stars(store.data), top: Double(top), flare: flare, quiet: [CGRect(x: 12, y: top - 42, width: 256, height: 74)])
                 .frame(width: g.size.width, height: height)
         }
         .sensoryFeedback(.success, trigger: risen)

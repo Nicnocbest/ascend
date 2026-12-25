@@ -316,7 +316,7 @@ struct DawnView: View, Animatable {
 }
 
 /// Atmet langsam um den Punkt. In der Mitte ist ein Loch, damit der Punkt seine Farbe behält.
-private struct Halo: View {
+struct Halo: View {
     var still: Bool
     @Environment(\.accessibilityReduceMotion) private var calm
 
