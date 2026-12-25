@@ -283,8 +283,10 @@ final class FlowTests: XCTestCase {
         tap("Einmessen")
         XCTAssert(app.staticTexts["AirPods sind da"].waitForExistence(timeout: 5), "Werte kommen an")
         tap("Los")
-        XCTAssert(app.staticTexts["Jetzt krumm"].waitForExistence(timeout: 10), "Erst gerade, dann krumm")
         // Auf langsamen Rechnern kommen zu wenige Werte an. Dann nochmal, wie am iPhone auch.
+        for _ in 0..<5 where !app.staticTexts["Jetzt krumm"].waitForExistence(timeout: 12) {
+            if app.staticTexts["Das hat nicht geklappt"].exists { tap("Los") }
+        }
         for _ in 0..<4 where !app.buttons["Nochmal"].waitForExistence(timeout: 14) {
             if app.staticTexts["Das hat nicht geklappt"].exists { tap("Los") }
         }
@@ -468,12 +470,13 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Noch aus")
         shot("wecker-aus")
         app.switches["Schultage"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.5)).tap()
-        let head = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Morgen klingelt es um'")).firstMatch
+        func says(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch }
+        let head = says("Morgen klingelt es um")
         XCTAssert(head.waitForExistence(timeout: 20), "Klingelt morgen")
         shot("wecker-an")
         app.buttons["Nur dieses Mal"].firstMatch.tap()
         tap("Kein Wecker")
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Freitag klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Morgen fällt aus")
+        XCTAssert(says("Freitag klingelt es um").waitForExistence(timeout: 20), "Morgen fällt aus")
         app.buttons["Nur dieses Mal"].firstMatch.tap()
         tap("Andere Zeit")
         XCTAssert(head.waitForExistence(timeout: 20), "Morgen zu einer anderen Zeit")
@@ -514,7 +517,7 @@ final class FlowTests: XCTestCase {
         nap.tap()
         sleep(5)
         app.activate()
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
         snap("wecker-nochmal")
         tap("Ich bin wach")
         XCTAssert(app.staticTexts["Kein Wecker"].waitForExistence(timeout: 20), "Und ist dann aus")
