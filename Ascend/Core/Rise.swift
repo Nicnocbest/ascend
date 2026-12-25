@@ -32,10 +32,11 @@ enum Rise {
         return since >= 30 && moves.contains { now.timeIntervalSince($0) < 20 * 60 && $0 <= now && $0.timeIntervalSince(up) > 10 * 60 }
     }
 
-    /// Du hast Ascend selbst geöffnet. Mitten in der Nacht oder lange vor deiner üblichen Zeit heißt das noch nichts.
+    /// Du hast Ascend morgens selbst geöffnet. Mitten in der Nacht oder lange vor deiner üblichen Zeit heißt das noch nichts,
+    /// und am Nachmittag ist der Morgen vorbei.
     static func opened(_ d: AppData, now: Date, _ cal: Calendar = .current) -> Bool {
         let day = Day(now, calendar: cal)
-        return cal.component(.hour, from: now) >= hours.lowerBound && now >= Bedtime.date(Bedtime.wake(d, on: day).hour - doze, day, cal)
+        return hours.contains(cal.component(.hour, from: now)) && now >= Bedtime.date(Bedtime.wake(d, on: day).hour - doze, day, cal)
     }
 
     /// Heute schon wach gemeldet

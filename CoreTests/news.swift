@@ -228,7 +228,7 @@ func testNews() {
     // Du machst Ascend selbst auf: Dann ist alles gesehen, nur Parfüm und Foto kommen noch
     u = News.update(rest(), now: at(xmas, 8, 30), open: true, cards: [card("morning-6", rest(), xmas)], cal)
     check(u.up == at(xmas, 8, 30) && u.post.isEmpty && u.drop == ["morning-6"], "Selbst geöffnet: \(u)")
-    check(News.update(rest(), now: at(xmas, 0, 30), open: true, cards: [], cal).up == nil, "Nach Mitternacht noch wach ist nicht aufgestanden")
+    check([(0, 30), (5, 30), (14, 5), (22, 0)].allSatisfy { News.update(rest(), now: at(xmas, $0.0, $0.1), open: true, cards: [], cal).up == nil }, "Nach Mitternacht noch wach ist nicht aufgestanden, und abends ist kein Morgen")
     // Schultag: wach um halb sieben, die Fitbit meldet sich zehn Minuten später
     var school = data { $0.settings.whenAwake = nil; for i in 1...40 { $0.health[(tue - i).iso]?.wake = News.free(tue - i) ? 9 : 6.5 } }
     school.health[tue.iso] = rested(6.5)
@@ -236,6 +236,12 @@ func testNews() {
     school.up = Up(day: tue, at: at(tue, 6, 40))
     p = plan(school, at(tue, 6, 41))
     check(p["morning-3"]?.when == .at(at(tue + 7, 7)) && p["perfume-3"]?.when == .at(at(tue, 7, 5)) && p["photo-3"]?.when == .weekly(3, hour: 16, minute: 0), "Dann kommt um sieben nichts doppelt: \(String(describing: p["morning-3"]))")
+    // Die Fitbit war zu spät: Um sieben kam sie schon mit Ton, dann nur noch leise nachtragen
+    var tardy = school; tardy.up = nil
+    u = News.update(tardy, now: at(tue, 7, 20), open: false, awake: true, cards: [card("morning-3", data(), tue)], cal)
+    check(u.up != nil && u.post.map(\.id) == ["morning"] && u.post[0].quiet && u.drop == ["morning-3"], "Kein zweiter Ton: \(u)")
+    tardy.up = Up(day: tue, at: at(tue, 7, 20)); tardy.told = tue
+    check(plan(tardy, at(tue, 7, 21))["perfume-3"]?.when == .at(at(tue, 7, 25)), "Parfüm wie immer, sonst bist du schon weg: \(String(describing: plan(tardy, at(tue, 7, 21))["perfume-3"]))")
     // Krank und gerade aufgewacht: beides, aber nur ein Ton
     var sick1 = rest { $0.health[xmas.iso] = HealthDay(sleep: 8, restingHR: 70, respiration: 15, bed: 0.7, wake: 9) }
     u = News.update(sick1, now: at(xmas, 9, 10), open: false, awake: true, cards: [], cal)

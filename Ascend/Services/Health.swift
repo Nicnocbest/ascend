@@ -86,6 +86,12 @@ final class HealthService {
         return nights ? await sync(app, days: 3, quick: true) : true
     }
 
+    /// Wann du dich seitdem bewegt hast, laut Fitbit oder iPhone
+    func moves(since: Date, _ now: Date) async -> [Date] {
+        guard UserDefaults.standard.bool(forKey: "healthAsked") else { return [] }
+        return await reader.moves(since: since, now)
+    }
+
     private func waiting(_ app: AppStore) -> Bool { app.data.health[Day.today.iso]?.sleep == nil }
 
     /// Google Health schreibt manchmal erst, wenn du schon wieder hier bist. Fehlt morgens die Nacht, noch zweimal nachsehen.
@@ -277,7 +283,7 @@ private struct HealthReader: @unchecked Sendable {
     }
 
     /// Wann du dich seit dem Aufwachen bewegt hast
-    private func moves(since: Date, _ now: Date) async -> [Date] {
+    func moves(since: Date, _ now: Date) async -> [Date] {
         let l: [Date]? = await query(8) {
             let q = HKSampleQueryDescriptor(
                 predicates: [.quantitySample(type: HKQuantityType(.stepCount), predicate: HKQuery.predicateForSamples(withStart: since, end: now))],

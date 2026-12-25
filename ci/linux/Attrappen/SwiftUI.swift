@@ -426,3 +426,13 @@ public struct Picker<L: View, S: Hashable, C: View>: Prim {}
 extension Picker where L == Text { public nonisolated init<T: StringProtocol>(_ s: T, selection: Binding<S>, @ViewBuilder content: () -> C) {} }
 extension View { public nonisolated func tag<V: Hashable>(_ v: V, includeOptional: Bool = true) -> some View { EmptyView() } }
 extension View { public nonisolated func labelsHidden() -> some View { EmptyView() }; public nonisolated func zIndex(_ v: Double) -> some View { EmptyView() } }
+
+public struct TextField<L: View>: Prim {}
+extension TextField where L == Text { public nonisolated init<S: StringProtocol>(_ title: S, text: Binding<String>) {} }
+public struct SubmitLabel: Sendable { public static let done = SubmitLabel(), next = SubmitLabel() }
+public struct ScrollDismissesKeyboardMode: Sendable { public static let interactively = ScrollDismissesKeyboardMode(), immediately = ScrollDismissesKeyboardMode() }
+extension View {
+  public nonisolated func submitLabel(_ l: SubmitLabel) -> some View { EmptyView() }
+  public nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> some View { EmptyView() }
+  public nonisolated func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> some View { EmptyView() }
+}

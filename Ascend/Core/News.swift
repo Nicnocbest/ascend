@@ -228,14 +228,15 @@ enum News {
                 return (day, weekly ? .weekly(w, hour: c.hour, minute: c.minute) : .at(date(day, c, cal)))
             }
             if s.morningReminder {
-                let a = next({ clock($0) }, over: waits && up != nil) { day in night(d, on: day) != nil || Self.soon(d, day).contains { done(d, $0, day) } }
+                let a = next({ clock($0) }, over: waits && up != nil) { day in night(d, on: day) != nil || SkinTips.morning(d, day) != nil || Self.soon(d, day).contains { done(d, $0, day) } }
                 if let m = morning(d, on: a.day) { out.append(Note(id: "morning-\(w)", title: m.title, body: m.body, when: a.when, buttons: m.buttons, quiet: waits && free(a.day))) }
 
                 func perfume(_ day: Day, _ when: Note.When) {
                     guard s.perfume != false, !done(d, .perfume, day) else { return }
                     out.append(Note(id: "perfume-\(w)", title: "Parfüm drauf?", body: "Ein, zwei Sprüher, dann los.", when: when, buttons: [.perfume], urgent: true))
                 }
-                let soon = up.map { $0.addingTimeInterval(Double(later) * 60) }
+                // An Schultagen nie später als sonst, da musst du los
+                let soon = up.map { a in let at = a.addingTimeInterval(Double(later) * 60); return free(first) ? at : min(at, date(first, clock(first, later), cal)) }
                 if waits, i == 0, let soon, soon > now {
                     perfume(first, .at(soon))
                 } else {
@@ -314,8 +315,8 @@ enum News {
             return out
         }
         let new = morning(d, on: today), lies = cards.last { $0.day == today && $0.id.hasPrefix("morning") }
-        /// Die eine Mitteilung mit Ton geht jetzt raus
-        let greets = waits && rose && new != nil
+        /// Die eine Mitteilung mit Ton geht jetzt raus. An Schultagen war sie nach deiner Morgenzeit schon da, auch ohne die Fitbit.
+        let greets = waits && rose && new != nil && (free(today) || now < date(today, time(d, free: false, today: today), cal))
         if greets, let m = new {
             out.post.append(Note(id: "morning", title: m.title, body: m.body, buttons: m.buttons, urgent: true))
             // Die leise von vorhin ist damit ersetzt
@@ -338,8 +339,8 @@ enum News {
                 } else {
                     out.told = true
                     // Sie kommt gleich mit der Erinnerung, steht schon in ihr, oder die Warnung sagt es
-                    let soon = !waits && s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
-                    if new == nil || !soon && lies == nil && !greets, !out.warned {
+                    let ahead = !waits && s.morningReminder && now < date(today, time(d, free: free(today), today: today), cal)
+                    if new == nil || !ahead && lies == nil && !greets, !out.warned {
                         // Der eine Ton am Morgen gehört der Erinnerung
                         out.post.append(Note(id: night, title: n.title, body: n.body, quiet: s.morningReminder && !(rose && new == nil) || early(d, now, cal)))
                     }

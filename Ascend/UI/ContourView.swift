@@ -93,16 +93,3 @@ private struct ContourRow: View {
         }
     }
 }
-
-/// Nur für Screenshots: -open contour
-struct ContourDemo: ViewModifier {
-    @State private var open = Demo.value("-open") == "contour"
-
-    func body(content: Content) -> some View {
-        content.sheet(isPresented: $open) {
-            NavigationStack {
-                ContourView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { open = false } } }
-            }
-        }
-    }
-}

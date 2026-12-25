@@ -4,6 +4,7 @@ import SwiftUI
 final class Launch: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Notifier.listen()
+        Background.shared.register()
         Background.shared.start()
         return true
     }
@@ -67,10 +68,10 @@ struct RootView: View {
             case .sleep: SleepView()
             case .posture: PostureView()
             case .skin: SkinView()
+            case .contour: NavigationStack { ContourView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { way.open = nil } } } }
             }
         }
         .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))
-        .modifier(ContourDemo())
         .onAppear { demo() }
         // „Foto machen“ in der Mitteilung: Die Kamera gehört zu Home
         .onChange(of: way.camera) { if way.camera { tab = 0 } }

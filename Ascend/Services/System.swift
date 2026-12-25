@@ -88,7 +88,7 @@ final class Way {
     static let shared = Way()
 
     enum Spot: String, Identifiable {
-        case warn, sleep, posture, skin
+        case warn, sleep, posture, skin, contour
         var id: String { rawValue }
     }
 
@@ -138,6 +138,7 @@ enum Notifier {
             case News.night: Way.shared.open = .sleep
             case News.sick: Way.shared.open = .warn
             case "posture", "posture-lost": Way.shared.open = .posture
+            case _ where id.hasPrefix("photo"): Way.shared.camera = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
                 let d = AppStore.shared.data
@@ -193,8 +194,10 @@ enum Notifier {
         c.title = n.title
         c.body = n.body
         c.categoryIdentifier = sort(n)
-        // Leise heißt auch: Der Bildschirm bleibt aus
-        if n.quiet { c.interruptionLevel = .passive } else { c.sound = .default }
+        // Leise heißt auch: Der Bildschirm bleibt aus.
+        // Dringend gilt nur, wenn die Installation das Recht dazu hat. Mit kostenloser Apple-ID gibt Apple das nicht her, dann zählt sie wie jede andere.
+        // Durch „Nicht stören“ kommt sie trotzdem, sobald Ascend dort als erlaubte App steht.
+        if n.quiet { c.interruptionLevel = .passive } else { c.sound = .default; if n.urgent { c.interruptionLevel = .timeSensitive } }
         mail.enter()
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: n.id, content: c, trigger: trigger(n.when))) { _ in mail.leave() }
     }
@@ -270,7 +273,7 @@ enum Notifier {
     static func rest(after seconds: Int, _ next: String) {
         cancelRest()
         guard seconds > 1 else { return }
-        add(Note(id: "rest", title: "Pause vorbei", body: next, when: .at(Date().addingTimeInterval(Double(seconds)))))
+        add(Note(id: "rest", title: "Pause vorbei", body: next, when: .at(Date().addingTimeInterval(Double(seconds))), urgent: true))
     }
 
     static func cancelRest() {
@@ -350,22 +353,35 @@ extension AppStore {
 
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
     func tell(tapped: News.Card? = nil) async {
-        let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed()
+        let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed(), stirred = await moves()
         guard loaded else { return }
         // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
         // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
         let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background
         guard open || may else { return }
-        let u = News.update(data, now: now, open: open, cards: cards)
-        if u.warned || u.told && data.told != day {
+        let awake = Rise.awake(data, now: now, unlocked: UIApplication.shared.isProtectedDataAvailable, moves: stirred)
+        let u = News.update(data, now: now, open: open, awake: awake, cards: cards)
+        if u.warned || u.up != nil || u.told && data.told != day {
             update { d in
                 if u.told { d.told = day }
                 if u.warned { d.warned = day }
+                if let at = u.up { d.up = Up(day: day, at: at) }
             }
             save()
         }
+        // Ab jetzt stehen Parfüm und Foto fest, und die leise Mitteilung von heute braucht es nicht mehr
+        if u.up != nil, may { Notifier.schedule(data) }
         Notifier.show(u)
         await Notifier.settled()
+        // Der Morgen ist noch offen: bald nochmal nachsehen
+        Background.shared.later()
+    }
+
+    /// Wann du dich seit dem Aufwachen bewegt hast. Zählt nur, solange noch offen ist, ob du schon auf bist.
+    private func moves() async -> [Date] {
+        let now = Date(), day = Day(now)
+        guard loaded, !Demo.isOn, News.waits(data), Rise.known(data, day) == nil, Rise.hours.contains(Calendar.current.component(.hour, from: now)), let up = Rise.woke(data, day) else { return [] }
+        return await HealthService.shared.moves(since: up, now)
     }
 }
 
