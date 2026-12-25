@@ -68,7 +68,6 @@ final class Background {
         }
     }
 
-    /// Bei jedem Start und jedem Öffnen aufrufen. Was schon läuft, läuft einfach weiter.
     /// iOS will schon beim Start wissen, was es im Hintergrund aufrufen darf
     func register() {
         guard !Demo.isOn else { return }
@@ -99,6 +98,7 @@ final class Background {
         }
     }
 
+    /// Bei jedem Start und jedem Öffnen aufrufen. Was schon läuft, läuft einfach weiter.
     func start() {
         guard !Demo.isOn, HKHealthStore.isHealthDataAvailable(), UserDefaults.standard.bool(forKey: "healthAsked") else { return }
         for k in Kind.allCases where queries[k] == nil { watch(k) }
