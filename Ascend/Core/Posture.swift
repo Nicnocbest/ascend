@@ -68,6 +68,8 @@ struct PostureRules: Codable, Equatable {
     var notice = true
     /// Kurzer Ton, wenn du dich wieder aufrichtest
     var praise = true
+    /// Von allein messen, sobald die AirPods drin sind. nil heißt: ja
+    var always: Bool? = nil
 
     static let delays = [3, 5, 10, 20, 30, 60]
 }
@@ -80,8 +82,9 @@ struct PostureGuard {
 
     var limit = 14.0
     var delay = 5.0
-    /// Bleibst du krumm, kommt die Warnung in diesem Abstand nochmal
+    /// Bleibst du krumm, kommt die Warnung nach dieser Zeit nochmal, danach nach der doppelten und so weiter. Alle paar Sekunden würde nur nerven.
     var gap = 30.0
+    static let most = 300.0
     private(set) var state = State.good
     private(set) var angle = 0.0
     /// Du liegst
@@ -89,6 +92,8 @@ struct PostureGuard {
     private var last: Double?
     private var since = 0.0
     private var warnedAt = 0.0
+    /// So oft schon wiederholt, ohne dass du dich aufgerichtet hast
+    private var again = 0
 
     init(limit: Double = 14, delay: Double = 5, gap: Double = 30) {
         self.limit = limit
@@ -129,9 +134,9 @@ struct PostureGuard {
         case .good:
             if angle > limit { state = .bent; since = t }
         case .bent:
-            if up { state = .good } else if t - since >= delay { state = .warned; warnedAt = t; event = .warn }
+            if up { state = .good } else if t - since >= delay { state = .warned; warnedAt = t; again = 0; event = .warn }
         case .warned:
-            if up { state = .good; event = .back } else if t - warnedAt >= gap { warnedAt = t; event = .again }
+            if up { state = .good; event = .back } else if t - warnedAt >= min(Self.most, gap * pow(2, Double(again))) { warnedAt = t; again += 1; event = .again }
         }
         return (event, dt)
     }

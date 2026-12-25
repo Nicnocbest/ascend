@@ -6,13 +6,14 @@ enum Install { static let ends: Date? = nil }
 @MainActor final class Background { static let shared = Background(); func later() {} }
 @MainActor final class HealthService { static let shared = HealthService(); func moves(since: Date, _ now: Date) async -> [Date] { [] } }
 enum BustStage { enum Look { case idle, good, bent, warned } }
-enum Demo { static let isOn = false; static var today: Day? { nil }; static var now: Date { Date() }; static func value(_ k: String) -> String? { nil }; static func data(today: Day) -> AppData { AppData(startDay: today) }
+enum Demo { static let isOn = false; static let hears = true; static var today: Day? { nil }; static var now: Date { Date() }; static func value(_ k: String) -> String? { nil }; static func data(today: Day) -> AppData { AppData(startDay: today) }
   @MainActor static var head: HeadSensor? { Script.shared } }
 
 /// Kopf nach Drehbuch. Zehnmal so schnell wie echt.
 @MainActor final class Script: HeadSensor {
   static let shared = Script()
   var onSample: ((HeadSample) -> Void)?
+  var onLink: ((Bool) -> Void)?
   var denied = false
   /// nil: Die AirPods sind draußen
   var angle: Double? = 0

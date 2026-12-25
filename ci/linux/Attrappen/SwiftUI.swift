@@ -134,14 +134,14 @@ extension Section where P == Text, F == EmptyView { public nonisolated init<S: S
 extension Section where P == EmptyView, F == EmptyView { public nonisolated init(@ViewBuilder content: () -> C) {} }
 extension Section where P == EmptyView { public nonisolated init(@ViewBuilder content: () -> C, @ViewBuilder footer: () -> F) {} }
 public struct Stepper<L: View>: Prim { public nonisolated init<V: Strideable>(value: Binding<V>, in: ClosedRange<V>, step: V.Stride, @ViewBuilder label: () -> L) {} }
-public struct ShareLink<L: View>: Prim { public nonisolated init(item: URL, @ViewBuilder label: () -> L) {}
+public struct ShareLink<L: View>: Prim { public nonisolated init(item: URL, @ViewBuilder label: () -> L) {}; public nonisolated init(item: String, @ViewBuilder label: () -> L) {}
   public nonisolated init<I: Transferable>(item: I, preview: SharePreview, @ViewBuilder label: () -> L) {} }
 public struct SharePreview { public init<I: Transferable>(_ title: String, image: I) {} }
 @MainActor public final class ImageRenderer<Content: View> { public init(content: Content) {}; public var scale: CGFloat = 1; public var uiImage: UIImage? { nil } }
 public struct TabView<C: View>: Prim { public nonisolated init<S: Hashable>(selection: Binding<S>, @ViewBuilder content: () -> C) {} }
 public struct Tab<V: Hashable, C: View>: Prim { public nonisolated init<S: StringProtocol>(_ s: S, systemImage: String, value: V, @ViewBuilder content: () -> C) {} }
 public protocol ToolbarContent {}
-public enum ToolbarItemPlacement { case confirmationAction, cancellationAction, topBarLeading, topBarTrailing }
+public enum ToolbarItemPlacement { case primaryAction, confirmationAction, cancellationAction, topBarLeading, topBarTrailing }
 public struct ToolbarItem<C: View>: ToolbarContent { public init(placement: ToolbarItemPlacement, @ViewBuilder content: () -> C) {} }
 @resultBuilder public struct ToolbarBuilder { public static func buildBlock<C: ToolbarContent>(_ c: C) -> C { c }; public static func buildBlock<C: ToolbarContent, D: ToolbarContent>(_ c: C, _ d: D) -> C { c } }
 

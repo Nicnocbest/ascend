@@ -358,6 +358,7 @@ struct QuietPage: View {
                 step(3, "Tippe auf „Hinzufügen“, wähle Ascend und dann „Fertig“.")
                 step(4, "Benutzt du nachts den Fokus „Schlafen“, mach dort dasselbe.")
                 Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 24)
+                ProbeButton().padding(.top, 10)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, bis du „Fokus“ siehst.")
                     Text("Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")

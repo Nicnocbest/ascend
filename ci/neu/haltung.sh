@@ -12,3 +12,5 @@ shot 114-haltung-training 5 -tab 1 -share 0.55
 shot 115-haltung-rudern 5 -tab 1 -open workout -focus pull -share 0.55 -sets 5
 shot 116-haltung-report 5 -tab 3 -share 0.64 -y 500
 shot 117-haltung-verboten 5 -tab 0 -open posture -share 0.64 -posture denied
+shot 145-haltung-regeln-neu 5 -tab 0 -open posture-rules -share 0.64
+shot 146-haltung-protokoll 5 -tab 0 -open posture-log -share 0.64 -posture good

@@ -28,7 +28,7 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     return
   }
   let s = PostureService.shared
-  s.load()
+  store.setPosture(PostureRules(always: false))
   var poses = 0
   s.onPose = { _, _, _ in poses += 1 }
 
@@ -92,14 +92,18 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   let safe = await center.list().pending["posture-lost"]?.at?.timeIntervalSince(Date()) ?? 0
   check(safe > 290 && safe < 301, "Falls iOS Ascend beendet, steht eine Mitteilung bereit: \(safe)")
   check(center.seen.last?.title == "Du sitzt krumm" && center.seen.last?.loud == false, "Mitteilung kam: \(center.seen.map(\.title))")
+  check(center.seen.last?.body.contains("29°") == true && buzzed == vib + 2, "Mit dem Winkel, und das iPhone vibriert nicht doppelt: \(center.seen.last?.body ?? "")")
   AVAudioSession.sharedInstance().active = false; try? AVAudioSession.sharedInstance().setActive(false)
   check(!AVAudioPlayer.silence, "Spur angehalten")
   await wait(1.3)
   check(AVAudioPlayer.silence, "Spur läuft nach einer Sekunde wieder")
   head.angle = 4
   await wait(0.5)
+  let still = await center.list()
+  check(still.delivered["posture"] != nil, "Bleibt noch liegen, damit du sie siehst")
+  jump(21); await wait(1.3)
   let left = await center.list()
-  check(left.delivered["posture"] == nil, "Mitteilung verschwindet, sobald du gerade sitzt")
+  check(left.delivered["posture"] == nil, "Und ist nach zwanzig Sekunden weg")
   into()
   check(s.state == .good && s.angle == 0, "Beim Öffnen stimmt es sofort: \(s.state) \(s.angle)")
   let calm = await center.list().pending["posture-lost"]
@@ -131,7 +135,7 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(s.phase == .off && !AVAudioPlayer.silence && !head.running, "Nach zehn Minuten ohne AirPods ist Schluss: \(s.phase)")
 
   let count = center.seen.count
-  check(count == 1, "Bei offener App kommt dazu keine Mitteilung: \(center.seen.map(\.title))")
+  check(count == 1, "Auf der Seite selbst kommt dazu keine Mitteilung: \(center.seen.map(\.title))")
   head.angle = 4; s.start(); await wait(0.5)
   out(); head.angle = nil
   await wait(4)
@@ -185,11 +189,11 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(abs(s.today(store.data, Day.today).total - sum) < 6 && head.running, "Zählt beim Einmessen nicht mit")
   s.endFit(); await wait(1.3)
   check(s.phase == .on && s.today(store.data, Day.today).total > sum, "Danach läuft die Messung weiter")
-  store.setPosture(PostureRules(strict: .strict, delay: 3))
+  store.setPosture(PostureRules(strict: .strict, delay: 3, always: false))
   check(abs(s.limit - 11.5) < 0.6, "Strenger: \(s.limit)")
 
   print("11. Neu eingemessen, Seite noch offen: zählt und warnt schon wieder")
-  store.setPosture(PostureRules())
+  store.setPosture(PostureRules(always: false))
   head.angle = 4; await wait(0.5)
   s.beginFit(); await wait(0.2)
   s.refit(); s.collect(); await wait(0.4); let c = s.collected()!
@@ -253,6 +257,37 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(s.denied && s.phase == .off && !head.running, "Startet nicht")
   head.denied = false; s.start()
   check(!s.denied && s.phase == .waiting, "Erlaubt geht wieder")
+  s.stop()
+
+  print("16. Misst von allein")
+  store.setPosture(PostureRules())
+  check(s.phase == .waiting && AVAudioPlayer.silence && head.running, "Eingeschaltet, geht sofort los: \(s.phase)")
+  await wait(0.4); check(s.phase == .on, "Und misst")
+  s.finish()
+  check(s.phase == .off && s.skipped == Day.today, "Selbst beendet")
+  s.auto(); check(s.phase == .off, "Heute nicht nochmal von allein")
+  jump(86400); s.auto(); check(s.phase == .waiting, "Morgen wieder")
+  head.angle = nil; await wait(4); out()
+  jump(3 * 3600); await wait(1.5)
+  check(s.phase == .waiting && AVAudioPlayer.silence, "Wartet auch nach drei Stunden ohne AirPods: \(s.phase)")
+  let quietly = await center.list().pending["posture-lost"]
+  check(quietly == nil, "Ohne AirPods im Ohr steht keine Mitteilung bereit")
+  let before2 = center.seen.count
+  head.angle = 4; NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil); await wait(0.6)
+  check(s.phase == .on, "AirPods rein, misst sofort weiter: \(s.phase)")
+  let ready = await center.list().pending["posture-lost"]
+  check(ready != nil, "Jetzt steht sie bereit")
+  head.angle = 34; await wait(1.4)
+  check(center.seen.count == before2 + 1 && center.seen.last?.title == "Du sitzt krumm", "Warnt im Hintergrund: \(center.seen.map(\.title))")
+  head.angle = 4; await wait(0.8); into()
+  s.onPose = nil; head.angle = 34; await wait(1.4)
+  check(center.seen.count == before2 + 2, "Auch in der offenen App, wenn eine andere Seite zu sehen ist")
+  head.angle = 4; await wait(0.8)
+  let page = PostureLog.shared.lines
+  check(page.contains { $0.contains("Ascend zu, Ton läuft") } && page.contains { $0.contains("wieder offen") } && page.count <= 150, "Protokoll: \(page.suffix(6))")
+  store.setPosture(PostureRules(always: false)); check(s.phase == .on, "Ausgeschaltet, die laufende Messung bleibt")
+  s.stop(); s.auto(); check(s.phase == .off, "Ohne die Einstellung startet nichts von allein")
+  s.start()
   NotificationCenter.default.post(name: UIApplication.willTerminateNotification, object: nil)
   store.drilled(); store.save()
   check(file().map { Posture.day($0, store.today) }?.drill == true, "Übungen gespeichert")

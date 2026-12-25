@@ -61,9 +61,27 @@ final class PostureService {
     @ObservationIgnored private var bag: [Vec]?
     /// Gerade ist Krummsitzen dran. Danach richtet sich im Simulator die gespielte Bewegung.
     @ObservationIgnored var slump = false
+    /// Dann verschwindet die Mitteilung wieder
+    @ObservationIgnored private var tidy: Date?
+    /// Seit wann Ascend nicht zu sehen ist, und wie viel seitdem ankam
+    @ObservationIgnored private var away: Date?
+    @ObservationIgnored private var got = 0.0
+    @ObservationIgnored private var grace = UIBackgroundTaskIdentifier.invalid
+    /// Lange nichts von den AirPods gehört: Dann reicht ein Blick alle fünf Sekunden
+    @ObservationIgnored private var idle = false
+    @ObservationIgnored private let log = PostureLog.shared
+
+    /// So lange bleibt die Mitteilung noch liegen, nachdem du dich aufgerichtet hast. Sonst ist sie weg, bevor du hinschaust.
+    private static let stay = 20.0
 
     private var store: AppStore { .shared }
     var rules: PostureRules { store.data.settings.posture ?? PostureRules() }
+    /// Misst von allein, sobald die AirPods drin sind
+    var always: Bool { rules.always != false }
+    /// Der Tag, für den du es selbst ausgemacht hast
+    private(set) var skipped: Day? = UserDefaults.standard.string(forKey: "postureOff").flatMap { Day(iso: $0) } {
+        didSet { UserDefaults.standard.set(skipped?.iso, forKey: "postureOff") }
+    }
     var active: Bool { phase != .off }
     /// Läuft und ist nicht in der Pause
     private var measuring: Bool { phase == .on || phase == .waiting }
@@ -78,17 +96,35 @@ final class PostureService {
     private init() {
         sensor = Demo.head ?? AirPods()
         sensor.onSample = { [weak self] in self?.take($0) }
+        sensor.onLink = { [weak self] in self?.linked($0) }
+        tone.note = { [log] in log.add($0) }
+        tone.moved = { [weak self] in self?.routed() }
+        // Steht das noch da, hat iOS Ascend mittendrin beendet
+        if UserDefaults.standard.bool(forKey: Self.live) { log.add("Ascend wurde beendet, während es gemessen hat") }
+        UserDefaults.standard.set(false, forKey: Self.live)
         // Steht noch vom letzten Mal bereit, falls iOS Ascend beendet hat. Jetzt bist du ja wieder hier.
         Notifier.lost(false)
         let c = NotificationCenter.default
+        // Noch ist Ascend vorn und darf Ton starten, im Hintergrund nicht mehr
+        c.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.brace() } }
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.hide() } }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.back() } }
         c.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { PostureService.shared.hide() } }
     }
 
+    private static let live = "postureLive"
+
+    private func brace() { if active, !held { tone.start() } }
+
     /// Ab hier kann iOS die App jederzeit beenden, deshalb gleich speichern
     private func hide() {
         hidden = true
+        if active, !held {
+            (away, got) = (Date(), 0)
+            log.add("Ascend zu, Ton \(tone.runs ? "läuft" : "steht"), \(tone.inEar ? "Kopfhörer" : "keine Kopfhörer")")
+            // Eine halbe Minute gibt iOS immer. Bis dahin muss der Ton sicher laufen.
+            if grace == .invalid { grace = UIApplication.shared.beginBackgroundTask(withName: "Haltung") { MainActor.assumeIsolated { PostureService.shared.letGo() } } }
+        }
         settle()
         keep()
         if active, held {
@@ -106,10 +142,23 @@ final class PostureService {
     }
 
     /// Beendet iOS Ascend im Hintergrund, etwa nach einem langen Anruf, merkt das hier niemand mehr. Deshalb steht immer eine Mitteilung bereit, die alle zwei Minuten nach hinten rückt.
-    private func leash() { Notifier.lost(hidden && active && !held && rules.notice) }
+    /// Nur solange wirklich gemessen wird. Ohne AirPods im Ohr stört es niemanden.
+    private func leash() { Notifier.lost(hidden && phase == .on && !held && rules.notice) }
+
+    private func letGo() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
+    }
 
     private func back() {
         hidden = false
+        letGo()
+        if let a = away {
+            let gone = Date().timeIntervalSince(a)
+            log.add("Ascend wieder offen nach \(Int(gone)) s, davon \(Int(got)) s gemessen, Ton \(tone.runs ? "läuft" : "steht")")
+            away = nil
+        }
         leash()
         if fitting, !denied {
             tone.start()
@@ -129,9 +178,24 @@ final class PostureService {
 
     // MARK: Ablauf
 
+    /// Bei jedem Öffnen. iOS erlaubt den Start nur bei offener App, danach läuft es im Hintergrund weiter, auch wenn die AirPods erst später kommen.
+    func auto() {
+        guard always, phase == .off, !fitting, store.loaded, store.data.fit != nil, skipped != Day.today, !sensor.denied, !Demo.isOn || Demo.value("-always") != nil else { return }
+        start()
+    }
+
+    /// Selbst beendet. Misst es sonst von allein, dann erst morgen wieder.
+    func finish() {
+        if always { skipped = Day.today }
+        stop()
+    }
+
     func start() {
         denied = sensor.denied
         guard !denied else { return }
+        skipped = nil
+        UserDefaults.standard.set(true, forKey: Self.live)
+        log.add("Start\(tone.inEar ? "" : ", noch keine Kopfhörer")")
         keep()
         load()
         watch.reset()
@@ -146,6 +210,8 @@ final class PostureService {
     }
 
     func stop() {
+        if active { log.add("Beendet") }
+        UserDefaults.standard.set(false, forKey: Self.live)
         settle()
         keep()
         phase = .off
@@ -190,9 +256,30 @@ final class PostureService {
 
     /// Kommt länger nichts an, neu anfragen, falls iOS nach der ersten Erlaubnis oder nach dem Verbinden nicht von allein weitermacht
     private func nudge() {
-        guard Date().timeIntervalSince(max(heard, asked)) > 10 else { return }
-        sensor.stop()
-        listen()
+        guard Date().timeIntervalSince(max(heard, asked)) > (tone.inEar ? 10 : 60) else { return }
+        asked = Date()
+        sensor.renew()
+    }
+
+    /// Die AirPods sind gerade gekommen oder gegangen
+    private func linked(_ on: Bool) {
+        guard active else { return }
+        log.add(on ? "AirPods da" : "AirPods weg")
+        if on { wake() }
+    }
+
+    /// Andere Ausgabe: Sind Kopfhörer dazugekommen, gleich nachsehen
+    private func routed() {
+        guard phase == .waiting, tone.inEar, Date().timeIntervalSince(asked) > 2 else { return }
+        wake()
+    }
+
+    private func wake() {
+        guard phase == .waiting, !held else { return }
+        since = Date()
+        asked = Date()
+        tick(true)
+        sensor.renew()
     }
 
     /// Einstellungen oder Einmessung haben sich geändert
@@ -208,19 +295,27 @@ final class PostureService {
         lastYaw = nil
         gaze = 0
         onPose?(0, 0, 0)
+        tidy = nil
         Notifier.unslouch()
     }
 
-    private func tick(_ on: Bool) {
-        if !on { clock?.invalidate(); clock = nil }
+    /// slow: Seit zehn Minuten sind keine AirPods da, dann reicht es seltener. Das spart Akku.
+    private func tick(_ on: Bool, slow: Bool = false) {
+        if !on || slow != idle { clock?.invalidate(); clock = nil }
+        idle = on && slow
         guard on, clock == nil else { return }
-        clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in MainActor.assumeIsolated { PostureService.shared.second() } }
-        clock?.tolerance = 0.1
+        clock = Timer.scheduledTimer(withTimeInterval: slow ? 5 : 1, repeats: true) { _ in MainActor.assumeIsolated { PostureService.shared.second() } }
+        clock?.tolerance = slow ? 1 : 0.1
     }
 
     private func second() {
         beats += 1
         tone.check()
+        if let t = tidy, Date() >= t {
+            tidy = nil
+            Notifier.unslouch()
+        }
+        if let a = away, grace != .invalid, Date().timeIntervalSince(a) > 20 { letGo() }
         switch phase {
         case .off: break
         case let .paused(until):
@@ -235,22 +330,28 @@ final class PostureService {
                 stop()
             } else if held {
                 since = Date()
-            } else if Date().timeIntervalSince(since) > 600 {
+            } else if Date().timeIntervalSince(since) > 600, !always {
                 // Zehn Minuten ohne AirPods: Schluss, damit der Akku hält
                 stop()
                 if rules.notice, hidden { Notifier.gone() }
+            } else if Date().timeIntervalSince(since) > 600, ProcessInfo.processInfo.isLowPowerModeEnabled {
+                log.add("Stromsparmodus und keine AirPods, Schluss bis zum nächsten Öffnen")
+                stop()
             } else {
+                if Date().timeIntervalSince(since) > 600, !idle { tick(true, slow: true) }
                 nudge()
             }
         case .on:
             guard !held else { break }
             if !hidden { settle() }
             if Date().timeIntervalSince(heard) > 2.5 {
+                log.add("Keine Werte mehr\(hidden ? ", Ascend ist zu" : "")")
                 settle()
                 phase = .waiting
                 since = Date()
                 watch.reset()
                 rest()
+                leash()
             }
         }
         let midnight = day != Day.today
@@ -280,9 +381,15 @@ final class PostureService {
             return
         }
         guard !held else { return }
-        if phase == .waiting { phase = .on }
+        if phase == .waiting {
+            phase = .on
+            tick(true)
+            leash()
+            log.add("Werte kommen an\(hidden ? ", Ascend ist zu" : "")")
+        }
         guard phase == .on else { return }
         let r = watch.add(s.t, a.front, a.side)
+        if hidden { got += r.seconds }
         if watch.flat {
             if !flat {
                 flat = true
@@ -318,11 +425,15 @@ final class PostureService {
                 (run, streak) = (0, 0)
             }
             if r.sound { tone.warn() }
-            if r.buzz { tone.buzz() }
-            if r.notice, hidden { Notifier.slouch() }
+            // Auch in der offenen App, wenn gerade eine andere Seite zu sehen ist
+            let card = r.notice && (hidden || onPose == nil)
+            tidy = nil
+            // Die Mitteilung vibriert selbst, beides wäre doppelt
+            if card { Notifier.slouch(watch.angle, buzz: r.buzz) } else if r.buzz { tone.buzz() }
+            log.add("Warnung bei \(Int(watch.angle.rounded()))°\(card ? ", mit Mitteilung" : "")\(r.sound && !tone.inEar ? ", ohne Ton, keine Kopfhörer" : "")")
         case .back:
             if r.praise { tone.good() }
-            Notifier.unslouch()
+            tidy = Date().addingTimeInterval(Self.stay)
         }
     }
 
@@ -379,7 +490,10 @@ final class PostureService {
         watch.reset()
         rest()
         switch phase {
-        case .off: sensor.stop(); tone.stop()
+        case .off:
+            sensor.stop()
+            tone.stop()
+            auto()
         case .paused: sensor.stop()
         default: since = Date(); if held { sensor.stop() }
         }
@@ -419,7 +533,10 @@ extension AppStore {
     }
 
     func setPosture(_ r: PostureRules) {
+        let s = PostureService.shared, was = s.always
         update { $0.settings.posture = r }
-        PostureService.shared.load()
+        s.load()
+        // Gerade ein- oder ausgeschaltet
+        if s.always, !was { s.auto() } else if was, !s.always, s.phase == .waiting { s.stop() }
     }
 }

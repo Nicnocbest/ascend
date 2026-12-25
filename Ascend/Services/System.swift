@@ -115,7 +115,8 @@ enum Notifier {
             let id = notification.request.identifier
             // Das Ende der Pause siehst und hörst du im Training schon, und was morgens offen ist, steht auf Home. Wer die Anleitung offen hat, braucht keine Erinnerung daran.
             let guided = Thread.isMainThread && MainActor.assumeIsolated { CareRouter.shared.open != nil }
-            let seen = id == "rest" || id.hasPrefix("posture") || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
+            // Bei der Haltung entscheidet schon der Dienst: Er schickt nur eine, wenn du die Seite nicht offen hast.
+            let seen = id == "rest" || id == "posture-lost" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
             completionHandler(seen ? [] : notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
         }
 
@@ -282,8 +283,8 @@ enum Notifier {
 
     // MARK: Haltung
 
-    /// Ohne Ton, den hörst du schon im Ohr
-    static func slouch() { posture("Du sitzt krumm", "Kopf hoch, Schultern zurück.") }
+    /// Den Ton hörst du schon im Ohr. Damit das iPhone trotzdem vibriert, spielt die Mitteilung eine lautlose Datei.
+    static func slouch(_ angle: Double, buzz: Bool) { posture("Du sitzt krumm", "Kopf \(Int(angle.rounded()))° nach vorn. Kinn zurück, Schultern runter.", buzz: buzz) }
 
     /// Sonst denkst du, es misst noch
     static func gone() { posture("Haltung wird nicht mehr gemessen", "Zehn Minuten kam nichts von den AirPods. Tipp hier, um weiterzumachen.") }
@@ -297,10 +298,17 @@ enum Notifier {
         }
     }
 
-    private static func posture(_ title: String, _ body: String, id: String = "posture", after seconds: Double? = nil) {
+    /// Zum Ausprobieren, ob Ascend bei „Nicht stören“ durchkommt
+    static let probe = "probe"
+    static func test(after seconds: Double) {
+        add(Note(id: probe, title: "Klappt", body: "So meldet sich Ascend, auch bei „Nicht stören“.", when: .at(Date().addingTimeInterval(seconds)), urgent: true))
+    }
+
+    private static func posture(_ title: String, _ body: String, id: String = "posture", after seconds: Double? = nil, buzz: Bool = false) {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
+        if buzz { c.sound = UNNotificationSound(named: UNNotificationSoundName("leise.wav")) }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: seconds.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }))
     }
 

@@ -3,7 +3,8 @@ public struct UNAuthorizationOptions: OptionSet, Sendable { public let rawValue:
 public struct UNNotificationPresentationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let banner = Self(rawValue: 16), list = Self(rawValue: 8), sound = Self(rawValue: 2) }
 public enum UNAuthorizationStatus: Sendable { case notDetermined, denied, authorized, provisional, ephemeral }
 public class UNNotificationSettings { public var authorizationStatus: UNAuthorizationStatus { .authorized } }
-public class UNNotificationSound { public class var `default`: UNNotificationSound { UNNotificationSound() } }
+public struct UNNotificationSoundName: RawRepresentable, Hashable, Sendable { public let rawValue: String; public init(_ rawValue: String) { self.rawValue = rawValue }; public init(rawValue: String) { self.rawValue = rawValue } }
+public class UNNotificationSound { public let name: String?; init(_ n: String?) { name = n }; public class var `default`: UNNotificationSound { UNNotificationSound(nil) }; public convenience init(named name: UNNotificationSoundName) { self.init(name.rawValue) } }
 public enum UNNotificationInterruptionLevel: UInt, Sendable { case passive, active, timeSensitive, critical }
 public class UNNotificationContent: NSObject { public var title: String { "" }; public var body: String { "" }; public var interruptionLevel: UNNotificationInterruptionLevel { .active }; public var categoryIdentifier: String { "" } }
 public class UNMutableNotificationContent: UNNotificationContent { public override init() {}; public override var title: String { get { "" } set {} }; public override var body: String { get { "" } set {} }; public var sound: UNNotificationSound?; public override var interruptionLevel: UNNotificationInterruptionLevel { get { .active } set {} }; public override var categoryIdentifier: String { get { "" } set {} } }

@@ -17,7 +17,7 @@ public enum UIUserInterfaceStyle: Int { case unspecified, light, dark }
 @MainActor public final class UIWindow: UIView { public struct Level: RawRepresentable, Equatable, Sendable { public var rawValue: CGFloat; public init(rawValue: CGFloat) { self.rawValue = rawValue }; public static let alert = Level(rawValue: 2000), normal = Level(rawValue: 0) }
   public init(windowScene: UIWindowScene) { super.init() }; public var windowScene: UIWindowScene?; public var windowLevel = Level.normal; public var overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified; public var accessibilityViewIsModal = false; public var rootViewController: UIViewController?; public var isHidden = true; public func layoutIfNeeded() {} }
 extension UIApplication { public var connectedScenes: Set<UIScene> { [] }; public var isProtectedDataAvailable: Bool { true }
-  public nonisolated static var willEnterForegroundNotification: NSNotification.Name { .init("7") }; public nonisolated static var willTerminateNotification: NSNotification.Name { .init("8") }; public nonisolated static var didEnterBackgroundNotification: NSNotification.Name { .init("4") }; public nonisolated static var didBecomeActiveNotification: NSNotification.Name { .init("5") }; public nonisolated static var protectedDataDidBecomeAvailableNotification: NSNotification.Name { .init("6") } }
+  public nonisolated static var willEnterForegroundNotification: NSNotification.Name { .init("7") }; public nonisolated static var willTerminateNotification: NSNotification.Name { .init("8") }; public nonisolated static var willResignActiveNotification: NSNotification.Name { .init("4") }; public nonisolated static var didEnterBackgroundNotification: NSNotification.Name { .init("4") }; public nonisolated static var didBecomeActiveNotification: NSNotification.Name { .init("5") }; public nonisolated static var protectedDataDidBecomeAvailableNotification: NSNotification.Name { .init("6") } }
 extension URL { public func startAccessingSecurityScopedResource() -> Bool { true }; public func stopAccessingSecurityScopedResource() {} }
 // Zeichnen für die Beispielbilder
 public final class CGPath {}
@@ -58,3 +58,4 @@ public typealias CFArray = NSArray
 public struct CGGradientDrawingOptions: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue } }
 public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { CGColorSpace() }
 extension CGContext { public func clip() {}; public func drawRadialGradient(_ gradient: CGGradient, startCenter: CGPoint, startRadius: CGFloat, endCenter: CGPoint, endRadius: CGFloat, options: CGGradientDrawingOptions) {} }
+extension ProcessInfo { public var isLowPowerModeEnabled: Bool { false } }

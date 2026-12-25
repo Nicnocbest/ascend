@@ -6,7 +6,7 @@ on:
 concurrency: { group: ipa, cancel-in-progress: true }
 jobs:
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[only]') && !contains(github.event.head_commit.message, '[nur]') }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:

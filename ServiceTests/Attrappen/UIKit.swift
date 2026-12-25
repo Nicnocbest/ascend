@@ -10,9 +10,11 @@ public struct UIBackgroundTaskIdentifier: RawRepresentable, Hashable, Sendable {
   public var tasks: Set<Int> = [], begun = 0
   public func beginBackgroundTask(withName taskName: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil) -> UIBackgroundTaskIdentifier { begun += 1; tasks.insert(begun); return .init(rawValue: begun) }
   public func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) { precondition(tasks.remove(identifier.rawValue) != nil, "Hintergrundzeit doppelt zurückgegeben") }
+  public nonisolated static var willResignActiveNotification: NSNotification.Name { .init("app-pause") }
   public nonisolated static var didEnterBackgroundNotification: NSNotification.Name { .init("app-out") }
   public nonisolated static var didBecomeActiveNotification: NSNotification.Name { .init("app-in") }
   public nonisolated static var willEnterForegroundNotification: NSNotification.Name { .init("app-fore") }
   public nonisolated static var willTerminateNotification: NSNotification.Name { .init("app-end") }
   public nonisolated static var protectedDataDidBecomeAvailableNotification: NSNotification.Name { .init("unlocked") }
 }
+extension ProcessInfo { public var isLowPowerModeEnabled: Bool { false } }

@@ -11,17 +11,37 @@ struct HeadSample {
 @MainActor
 protocol HeadSensor: AnyObject {
     var onSample: ((HeadSample) -> Void)? { get set }
+    /// AirPods da oder weg, sobald iOS es weiß
+    var onLink: ((Bool) -> Void)? { get set }
     /// In den iPhone-Einstellungen ausgeschaltet
     var denied: Bool { get }
     func start()
     func stop()
+    /// Ganz neu anfangen, wenn nichts mehr kommt
+    func renew()
+}
+
+extension HeadSensor {
+    func renew() {
+        stop()
+        start()
+    }
 }
 
 /// Lagesensor der AirPods. Es kommen nur Werte, solange sie im Ohr stecken und mit diesem iPhone verbunden sind.
 @MainActor
-final class AirPods: HeadSensor {
-    private let manager = CMHeadphoneMotionManager()
+final class AirPods: NSObject, HeadSensor, CMHeadphoneMotionManagerDelegate {
+    private var manager = CMHeadphoneMotionManager()
     var onSample: ((HeadSample) -> Void)?
+    var onLink: ((Bool) -> Void)?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+    }
+
+    nonisolated func headphoneMotionManagerDidConnect(_ manager: CMHeadphoneMotionManager) { Task { @MainActor in onLink?(true) } }
+    nonisolated func headphoneMotionManagerDidDisconnect(_ manager: CMHeadphoneMotionManager) { Task { @MainActor in onLink?(false) } }
 
     var denied: Bool { [.denied, .restricted].contains(CMHeadphoneMotionManager.authorizationStatus()) }
 
@@ -35,12 +55,22 @@ final class AirPods: HeadSensor {
     }
 
     func stop() { manager.stopDeviceMotionUpdates() }
+
+    /// Bleibt der Strom an Werten einmal hängen, hilft Anhalten und Starten nicht immer. Ein neuer Manager schon.
+    func renew() {
+        stop()
+        manager.delegate = nil
+        manager = CMHeadphoneMotionManager()
+        manager.delegate = self
+        start()
+    }
 }
 
 /// Für den Simulator: spielt eine Bewegung vor. angle gibt die Neigung nach so vielen Sekunden.
 @MainActor
 final class FakeHead: HeadSensor {
     var onSample: ((HeadSample) -> Void)?
+    var onLink: ((Bool) -> Void)?
     let denied: Bool
     private let angle: (Double) -> Double?
     private var clock: Timer?

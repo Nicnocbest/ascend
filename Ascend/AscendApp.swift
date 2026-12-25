@@ -80,12 +80,14 @@ struct RootView: View {
         .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
+        .task { PostureService.shared.auto() }
         .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store) } }
         .onChange(of: phase) { _, p in
             switch p {
             case .active:
                 store.refreshDay()
                 Background.shared.start()
+                PostureService.shared.auto()
                 lock.back()
                 Task {
                     await lock.unlock(enabled: guarded)

@@ -1,7 +1,7 @@
 @_exported import Foundation
 /// Ton zum Nachspielen: merkt sich, was läuft
 public final class AVAudioSession: @unchecked Sendable {
-  public class var interruptionNotification: NSNotification.Name { .init("i") }
+  public class var interruptionNotification: NSNotification.Name { .init("i") }; public class var routeChangeNotification: NSNotification.Name { .init("route") }; public class var mediaServicesWereResetNotification: NSNotification.Name { .init("reset") }
   public enum InterruptionType: UInt { case began = 1, ended = 0 }
   public struct Category: Equatable, Sendable { public static let playback = Category() }
   public struct CategoryOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let mixWithOthers = Self(rawValue: 1), duckOthers = Self(rawValue: 2) }
@@ -21,7 +21,7 @@ public final class AVAudioPlayer: @unchecked Sendable {
   nonisolated(unsafe) static var all: [Weak] = []
   nonisolated(unsafe) public static var sounds = 0
   let quiet: Bool
-  public init(data: Data) throws { quiet = !data.dropFirst(44).contains { $0 != 0 }; Self.all.append(Weak(value: self)) }
+  public init(data: Data) throws { let b = [UInt8](data.dropFirst(44)); quiet = stride(from: 0, to: b.count - 1, by: 2).allSatisfy { abs(Int(Int16(bitPattern: UInt16(b[$0]) | UInt16(b[$0 + 1]) << 8))) <= 2 }; Self.all.append(Weak(value: self)) }
   public var currentTime = 0.0, numberOfLoops = 0
   public fileprivate(set) var isPlaying = false
   @discardableResult public func play() -> Bool { isPlaying = AVAudioSession.sharedInstance().active; if !quiet { Self.sounds += 1 }; return isPlaying }

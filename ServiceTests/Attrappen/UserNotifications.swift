@@ -4,7 +4,8 @@ public struct UNAuthorizationOptions: OptionSet, Sendable { public let rawValue:
 public struct UNNotificationPresentationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let banner = Self(rawValue: 16), list = Self(rawValue: 8), sound = Self(rawValue: 2) }
 public enum UNAuthorizationStatus: Sendable { case notDetermined, denied, authorized, provisional, ephemeral }
 public class UNNotificationSettings { public var authorizationStatus = UNAuthorizationStatus.authorized }
-public class UNNotificationSound { public class var `default`: UNNotificationSound { UNNotificationSound() } }
+public struct UNNotificationSoundName: RawRepresentable, Hashable, Sendable { public let rawValue: String; public init(_ rawValue: String) { self.rawValue = rawValue }; public init(rawValue: String) { self.rawValue = rawValue } }
+public class UNNotificationSound { public let name: String?; init(_ n: String?) { name = n }; public class var `default`: UNNotificationSound { UNNotificationSound(nil) }; public convenience init(named name: UNNotificationSoundName) { self.init(name.rawValue) } }
 public enum UNNotificationInterruptionLevel: UInt, Sendable { case passive, active, timeSensitive, critical }
 public class UNNotificationContent: NSObject, @unchecked Sendable { public fileprivate(set) var title = "", body = "", categoryIdentifier = "", interruptionLevel = UNNotificationInterruptionLevel.active; fileprivate(set) var loud = false }
 public class UNMutableNotificationContent: UNNotificationContent, @unchecked Sendable {
@@ -13,7 +14,7 @@ public class UNMutableNotificationContent: UNNotificationContent, @unchecked Sen
   public override var body: String { get { super.body } set { super.body = newValue } }
   public override var categoryIdentifier: String { get { super.categoryIdentifier } set { super.categoryIdentifier = newValue } }
   public override var interruptionLevel: UNNotificationInterruptionLevel { get { super.interruptionLevel } set { super.interruptionLevel = newValue } }
-  public var sound: UNNotificationSound? { didSet { loud = sound != nil } }
+  public var sound: UNNotificationSound? { didSet { loud = sound != nil && sound?.name == nil } }
 }
 public class UNNotificationTrigger: NSObject {}
 public class UNCalendarNotificationTrigger: UNNotificationTrigger { let when: DateComponents, repeats: Bool; public init(dateMatching: DateComponents, repeats: Bool) { when = dateMatching; self.repeats = repeats } }

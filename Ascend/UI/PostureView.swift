@@ -90,7 +90,7 @@ extension ScienceGroup {
 
 /// Oben live, darunter heute und die letzten sieben Tage
 struct PostureView: View {
-    private enum Page: Hashable { case rules, science }
+    private enum Page: Hashable { case rules, science, log }
 
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -125,8 +125,9 @@ struct PostureView: View {
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
                 .navigationDestination(for: Page.self) { p in
                     switch p {
-                    case .rules: PostureRulesView { fitting = true }
+                    case .rules: PostureRulesView(refit: { fitting = true }, log: { pages.append(.log) })
                     case .science: ScienceView(groups: [.posture])
+                    case .log: PostureLogView()
                     }
                 }
         }
@@ -146,6 +147,7 @@ struct PostureView: View {
         if Demo.value("-open") == "posture-fit" { fitting = true }
         if Demo.value("-open") == "posture-rules" { pages = [.rules] }
         if Demo.value("-open") == "posture-drill" { drilling = true }
+        if Demo.value("-open") == "posture-log" { pages = [.rules, .log] }
         if ["good", "bent", "warn", "turn", "denied"].contains(Demo.value("-posture") ?? ""), !service.active { service.start() }
     }
 
@@ -205,7 +207,7 @@ struct PostureView: View {
     }
 
     private var end: some View {
-        Button { service.stop() } label: { Image(systemName: "stop.fill") }.buttonStyle(SolidButton(quiet: true)).frame(width: 84).accessibilityLabel("Beenden")
+        Button { service.finish() } label: { Image(systemName: "stop.fill") }.buttonStyle(SolidButton(quiet: true)).frame(width: 84).accessibilityLabel("Beenden")
     }
 
     // MARK: Heute oder der angetippte Tag
@@ -328,11 +330,14 @@ private struct PostureNow: View {
         } else {
             switch service.phase {
             case .off:
-                if fitted {
+                if fitted, service.always, service.skipped == Day.today {
+                    words("Für heute aus", "Morgen misst Ascend wieder von allein.")
+                } else if fitted {
                     words("Bereit", "Steck die AirPods ein und setz dich hin. Du kannst das iPhone danach sperren.")
                 } else {
                     words("Wie gerade sitzt du?", "Deine AirPods merken, wenn dein Kopf nach vorn kippt, und warnen dich im Ohr. Miss dich einmal ein, das dauert 20 Sekunden.")
                 }
+            case .waiting where service.always: words("Bereit", "Sobald deine AirPods drin sind, misst Ascend von allein. Auch wenn du es zumachst.")
             case .waiting: words("Wartet auf die AirPods", "Steck beide ein. Sie müssen mit diesem iPhone verbunden sein.")
             case let .paused(until): rest(until)
             case .on where service.flat: words("Im Liegen", "Dann sagt die Kopfneigung nichts über deine Haltung. Sobald du sitzt, geht es weiter.")
@@ -453,13 +458,19 @@ struct DrillView: View {
 struct PostureRulesView: View {
     @Environment(AppStore.self) private var store
     var refit: () -> Void
+    var log: () -> Void
     private let service = PostureService.shared
 
     var body: some View {
         let r = service.rules
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Section_(title: "Wie streng").padding(.top, 12)
+                Toggle(isOn: Binding(get: { r.always != false }, set: { v in change { $0.always = v ? nil : false } })) {
+                    two("Immer messen", "Startet von allein, sobald deine AirPods drin sind. Braucht etwas mehr Akku.")
+                }
+                .frame(minHeight: 84)
+                Hairline()
+                Section_(title: "Wie streng").padding(.top, 30)
                 Segments(options: PostureRules.Strict.allCases, selected: r.strict, name: { $0.label }) { v in change { $0.strict = v } }.padding(.top, 12)
                 Text("Gewarnt wirst du ab \(Int(service.limit.rounded()))° nach vorn.").font(.subheadline).foregroundStyle(Ink.soft).padding(.top, 12)
                 Hairline().padding(.top, 20)
@@ -479,14 +490,28 @@ struct PostureRulesView: View {
                 Hairline()
                 toggle("Vibration", "Auch in der Hosentasche", \.buzz)
                 Hairline()
-                toggle("Mitteilung", "Wenn Ascend gerade nicht offen ist", \.notice)
+                toggle("Mitteilung", "Wenn du gerade etwas anderes offen hast", \.notice)
                 Hairline()
                 toggle("Ton beim Aufrichten", "Kurz und freundlich", \.praise)
                 Hairline()
                 Button("Ton anhören") { service.tone.sample() }.buttonStyle(SolidButton(quiet: true)).padding(.top, 24)
+                ProbeButton().padding(.top, 10)
                 Button("Neu einmessen", action: refit).buttonStyle(SolidButton(quiet: true)).padding(.top, 10)
-                Text("Die Messung läuft weiter, wenn du das iPhone sperrst oder andere Apps nutzt. Wisch Ascend dabei nur nicht aus der App-Übersicht nach oben weg. Sitzt du gerade und die Figur nicht, miss dich neu ein.")
+                Text("Bleibst du krumm, meldet es sich nach 30 Sekunden nochmal, danach immer seltener.")
                     .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 20)
+                Text("Die Messung läuft weiter, wenn du das iPhone sperrst oder andere Apps nutzt. Nach einem Neustart vom iPhone, oder wenn du Ascend aus der App-Übersicht wegwischst, öffne es einmal kurz. Sitzt du gerade und die Figur nicht, miss dich neu ein.")
+                    .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                Hairline().padding(.top, 24)
+                Button(action: log) {
+                    HStack {
+                        two("Protokoll", "Falls es im Hintergrund einmal nicht misst")
+                        Spacer(minLength: 12)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+                    }
+                    .frame(minHeight: 72)
+                }
+                .buttonStyle(RowButton())
+                Hairline()
             }
             .tint(Ink.gain)
             .padding(.horizontal, 24)
@@ -505,14 +530,75 @@ struct PostureRulesView: View {
     }
 
     private func toggle(_ title: String, _ note: String, _ k: WritableKeyPath<PostureRules, Bool>) -> some View {
-        Toggle(isOn: Binding(get: { service.rules[keyPath: k] }, set: { v in change { $0[keyPath: k] = v } })) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.body.weight(.semibold))
-                Text(note).font(.subheadline).foregroundStyle(Ink.soft)
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+        Toggle(isOn: Binding(get: { service.rules[keyPath: k] }, set: { v in change { $0[keyPath: k] = v } })) { two(title, note) }.frame(minHeight: 72)
+    }
+
+    private func two(_ title: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.body.weight(.semibold))
+            Text(note).font(.subheadline).foregroundStyle(Ink.soft)
         }
-        .frame(minHeight: 72)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Schickt in ein paar Sekunden eine Mitteilung. So siehst du gleich, ob sie auch bei gesperrtem iPhone und „Nicht stören“ ankommt.
+struct ProbeButton: View {
+    @State private var left = 0
+    @State private var blocked = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button(left > 0 ? "Sperr jetzt dein iPhone, \(left)" : "Mitteilung testen", action: run)
+            .buttonStyle(SolidButton(quiet: true))
+            .contentTransition(.numericText(countsDown: true))
+            .animation(.snappy, value: left)
+            .task(id: left) {
+                guard left > 0 else { return }
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { left -= 1 }
+            }
+            .alert("Mitteilungen sind aus", isPresented: $blocked) {
+                Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(u) } }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Erlaub sie für Ascend, sonst kommt nichts an.")
+            }
+    }
+
+    private func run() {
+        guard left == 0 else { return }
+        Task {
+            guard await Notifier.allow() else { blocked = true; return }
+            Notifier.test(after: 8)
+            left = 8
+        }
+    }
+}
+
+/// Was beim Messen passiert ist, das Neueste oben. Zum Verschicken, wenn etwas hakt.
+struct PostureLogView: View {
+    private let log = PostureLog.shared
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if log.lines.isEmpty {
+                    Text("Noch nichts passiert. Sobald gemessen wird, steht hier, wann Werte ankamen und ob der Ton lief.")
+                        .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
+                }
+                ForEach(Array(log.lines.enumerated().reversed()), id: \.offset) { _, t in
+                    Text(t).font(.footnote).monospacedDigit().fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9)
+                    Hairline()
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 36)
+        }
+        .background(.black)
+        .navigationTitle("Protokoll")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { ShareLink(item: log.text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Protokoll teilen").disabled(log.lines.isEmpty) } }
     }
 }

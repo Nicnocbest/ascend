@@ -428,4 +428,29 @@ final class FlowTests: XCTestCase {
         tap("Als Video")
         XCTAssert(app.buttons["Video sichern"].waitForExistence(timeout: 30), "Zeitraffer wird zum Video")
     }
+
+    /// Misst Ascend weiter, wenn es nicht offen ist? Der Simulator legt Apps im Hintergrund genauso schlafen wie das iPhone.
+    func testBackground() {
+        launch(["-demo", "-tab", "0", "-posture", "turn", "-share", "0.64", "-audio", "1", "-open", "posture", "-today", "2026-12-23"])
+        XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 20), "Misst")
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(75)
+        app.activate()
+        sleep(3)
+        let rules = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Warnung,'")).firstMatch
+        for _ in 0..<4 where !rules.isHittable { app.swipeUp() }
+        rules.tap()
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protokoll'")).firstMatch
+        XCTAssert(page.waitForExistence(timeout: 5), "Einstellungen offen")
+        for _ in 0..<4 where !page.isHittable { app.swipeUp() }
+        page.tap()
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'wieder offen nach'")).firstMatch
+        XCTAssert(line.waitForExistence(timeout: 5), "Steht im Protokoll")
+        shot("protokoll")
+        // „… Ascend wieder offen nach 78 s, davon 77 s gemessen, Ton läuft“
+        let n = line.label.split { !$0.isNumber }.compactMap { Int($0) }.suffix(2)
+        XCTAssert(n.count == 2 && n[n.startIndex] > 60 && n[n.startIndex + 1] >= n[n.startIndex] - 8, line.label)
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'mit Mitteilung'")).firstMatch.exists, "Hat im Hintergrund gewarnt")
+    }
 }

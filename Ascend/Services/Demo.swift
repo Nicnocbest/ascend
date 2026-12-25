@@ -18,6 +18,9 @@ enum Demo {
         return a[i + 1]
     }
 
+    /// Bei den Bildern bleibt alles stumm. Mit -audio läuft der Ton wie auf dem iPhone, damit sich der Hintergrund testen lässt.
+    static var hears: Bool { !isOn || value("-audio") != nil }
+
     /// Fester Tag für die Bilder, damit immer das Gleiche ansteht
     static var today: Day? { value("-today").flatMap { Day(iso: $0) } }
 
