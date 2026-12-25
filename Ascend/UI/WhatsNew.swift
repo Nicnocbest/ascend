@@ -44,11 +44,11 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Dein Gesicht bleibt, wie es ist", "Nichts wird mehr verzogen, und die Rückkamera hat 2x. Prozente gibt es erst, wenn genug Fotos gutes Licht haben. Wähl dein Foto von 2025 in den Einstellungen einmal neu aus."),
+        ("Dein Gesicht bleibt, wie es ist", "Nichts wird mehr verzogen, und die Rückkamera hat 2x. Prozente gibt es erst mit genug gutem Licht. Wähl dein Foto von 2025 einmal neu aus."),
         ("Haut von ganz nah", "Ein Foto am Tag zeigt Rötung, Pickel und Mitesser. Dazu bekommst du Tipps, die zu deinen letzten Tagen passen."),
-        ("Erst wenn du wach bist", "Morgens wartet Ascend, bis deine Fitbit dich wach meldet. Wie es auch bei „Nicht stören“ klappt, steht in den Einstellungen."),
+        ("Erst wenn du wach bist", "Morgens wartet Ascend, bis deine Fitbit dich wach meldet. Auch bei „Nicht stören“ geht das, siehe Einstellungen."),
         ("Pflege mit deinen Produkten", "Bei jedem Schritt steht, was du nimmst. Morgens gehören jetzt Kühlen und Ausstreichen dazu."),
-        ("Haltung", "Kippt dein Kopf nach vorn, warnen dich deine AirPods. Die App „Aufrecht“ brauchst du dann nicht mehr."),
+        ("Haltung", "Kippt dein Kopf nach vorn, warnen dich deine AirPods. „Aufrecht“ brauchst du dann nicht mehr."),
     ]
 
     var body: some View {

@@ -11,5 +11,5 @@ shot 126-haut-home 5 -tab 0 -skin 20 -y 420
 shot 127-haut-home-neu 5 -tab 0 -y 420
 shot 134-rueckkamera 4 -tab 0 -open face -back 1
 # Aufwachen: Schalter in den Einstellungen und die Seite zu „Nicht stören“
-shot 135-mitteilungen 4 -tab 0 -open settings -y 330
+shot 135-mitteilungen 4 -tab 0 -open settings -remind on -part 1
 shot 136-nicht-stoeren 4 -tab 0 -open settings -quiet 1

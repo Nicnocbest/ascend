@@ -32,7 +32,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                plan
+                if Demo.value("-part") == nil { plan }
                 reminders
                 goals
                 safety
@@ -358,8 +358,12 @@ struct QuietPage: View {
                 step(3, "Tippe auf „Hinzufügen“, wähle Ascend und dann „Fertig“.")
                 step(4, "Benutzt du nachts den Fokus „Schlafen“, mach dort dasselbe.")
                 Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 24)
-                Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, bis du „Fokus“ siehst. Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")
-                    .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Der Knopf öffnet die Seite von Ascend. Geh dort oben links zurück, bis du „Fokus“ siehst.")
+                    Text("Geweckt wirst du trotzdem nicht: Solange deine Fitbit dich nicht wach meldet, bleibt Ascend an freien Tagen stumm.")
+                    Text("Wisch Ascend nicht aus der App-Übersicht weg. Sonst startet iOS es morgens nicht von allein.")
+                }
+                .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
             }
             .padding(24)
         }
