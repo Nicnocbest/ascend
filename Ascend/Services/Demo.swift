@@ -127,6 +127,11 @@ enum Demo {
             d.health[today.iso] = n
         }
         posture(&d, today)
+        // -skin 20: so viele Tage mit Foto von ganz nah, bis heute. Zwischendurch fehlt mal eins.
+        if let n = value("-skin").flatMap(Int.init) {
+            d.skin = (0..<n).reversed().filter { $0 % 9 != 7 }.map { SkinEntry(day: today - $0, file: "skin-\($0)", scan: scan($0)) }
+            if n > 3 { d.checks[(today - 1).iso, default: DayChecks()].habits = [.sweet] }
+        }
         // So viele Tage schon krank gemeldet
         if let n = value("-ill").flatMap(Int.init) { Sick.start(&d, from: today - n) }
         for (k, day) in [today - 47, today - 33, today - 19, today - 5].enumerated() {
@@ -181,6 +186,23 @@ enum Demo {
         return (right + left).flatMap { [$0.0, $0.1] }
     }
 
+    /// Was vor so vielen Tagen auf der Haut zu sehen war. Es wird langsam weniger.
+    static func scan(_ age: Int) -> SkinScan {
+        let places: [(Double, Double, Double)] = [
+            (446, 176, 16), (560, 1296, 18), (988, 936, 17), (244, 986, 14), (716, 222, 12), (322, 838, 12), (742, 1238, 14), (232, 1112, 15), (902, 254, 12),
+        ]
+        let counts = [3, 4, 4, 5, 4, 5, 6, 5, 7, 6, 8, 7, 6, 7, 8, 7, 9, 8, 7, 8], n = counts[min(age, counts.count - 1)]
+        let red = 4.6 + 0.09 * Double(min(age, 40)) + 0.35 * sin(Double(age) * 2.1)
+        var s = SkinScan(red: red, zones: ["forehead": red - 0.9, "nose": red + 2.4, "left": red + 0.9, "right": red + 1.1, "chin": red - 0.6], flushed: 0.18)
+        func spot(_ k: SkinSpot.Kind, _ x: Double, _ y: Double, _ r: Double) -> SkinSpot { SkinSpot(kind: k, x: x / 1200, y: y / 1520, r: r / 1200, strength: 0.6) }
+        s.spots = places.prefix(n).map { spot(.pimple, $0.0, $0.1, $0.2) } + [spot(.patch, 262, 842, 146), spot(.patch, 938, 842, 154)]
+        let nose: [(Double, Double)] = [
+            (566, 742), (602, 728), (640, 748), (584, 778), (622, 772), (654, 790), (556, 806), (598, 812), (636, 822), (572, 842), (664, 836), (610, 850), (540, 848), (684, 862),
+        ]
+        s.spots += nose.map { spot(.pore, $0.0, $0.1, 4) }
+        return s
+    }
+
     /// Solange `SkinTips` zu den Beispieldaten nichts sagt
     static var tips: [SkinTip] {
         guard value("-skin") != nil else { return [] }
@@ -193,6 +215,7 @@ enum Demo {
 
     /// Gezeichnetes Gesicht statt eines echten Fotos: "demo-12" von vorne, "demo-left-12" von der Seite
     static func portrait(_ file: String) -> UIImage? {
+        if file.hasPrefix("skin-") { return close(Int(file.dropFirst(5)) ?? 0) }
         for a in [Angle.left, .right] where file.hasPrefix("demo-\(a.rawValue)-") { return profile(Int(file.split(separator: "-").last ?? "") ?? 0, a) }
         guard file.hasPrefix("demo-"), let n = Int(file.dropFirst(5)) else { return nil }
         let t = Double(n) / 62, size = CGSize(width: 1024, height: 1360)
@@ -216,6 +239,97 @@ enum Demo {
             }
             c.setFillColor(gray(0.62)); c.fillEllipse(in: CGRect(x: 468, y: 690, width: 88, height: 60))
             c.setFillColor(gray(0.46)); c.fillEllipse(in: CGRect(x: 420, y: 840, width: 184, height: 46))
+        }
+    }
+
+    /// Gesicht von ganz nah, "skin-0" ist von heute. Pickel, rote Wangen und Mitesser liegen genau da, wo `scan` sie angibt.
+    private static func close(_ age: Int) -> UIImage {
+        typealias Tint = (Double, Double, Double)
+        let scan = scan(age), size = CGSize(width: 1200, height: 1520), f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).image { r in
+            let c = r.cgContext
+            let shade: Tint = (0.50, 0.33, 0.28), light: Tint = (1, 0.90, 0.82), blood: Tint = (0.80, 0.26, 0.24), dark: Tint = (0.17, 0.12, 0.11)
+            func ink(_ t: Tint, _ a: Double = 1) -> CGColor { UIColor(red: CGFloat(t.0), green: CGFloat(t.1), blue: CGFloat(t.2), alpha: CGFloat(a)).cgColor }
+            func oval(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double, _ t: Tint, _ a: Double = 1) {
+                c.setFillColor(ink(t, a)); c.fillEllipse(in: CGRect(x: x - rx, y: y - ry, width: 2 * rx, height: 2 * ry))
+            }
+            /// Weicher Fleck, nach außen durchsichtig
+            func glow(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double, _ t: Tint, _ a: Double, _ mid: Double = 0.5) {
+                let stops: [CGFloat] = [0, CGFloat(mid), 1], colors = [ink(t, a), ink(t, a * 0.55), ink(t, 0)]
+                guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: stops) else { return }
+                c.saveGState()
+                c.translateBy(x: CGFloat(x), y: CGFloat(y))
+                c.scaleBy(x: CGFloat(rx), y: CGFloat(ry))
+                c.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+                c.restoreGState()
+            }
+            /// Erst der Startpunkt, dann je Bogen zwei Griffe und das Ende. at: spiegelt für das zweite Auge
+            func trace(_ v: [Double], _ at: (Double, Double) -> CGPoint = { CGPoint(x: $0, y: $1) }) {
+                c.beginPath()
+                c.move(to: at(v[0], v[1]))
+                for i in stride(from: 2, to: v.count - 5, by: 6) { c.addCurve(to: at(v[i + 4], v[i + 5]), control1: at(v[i], v[i + 1]), control2: at(v[i + 2], v[i + 3])) }
+            }
+            func pen(_ t: Tint, _ wide: Double, _ a: Double = 1) { c.setStrokeColor(ink(t, a)); c.setLineWidth(CGFloat(wide)); c.strokePath() }
+            let head: [Double] = [
+                600, -140, 980, -140, 1136, 120, 1130, 560, 1126, 900, 1050, 1130, 900, 1300, 800, 1410, 700, 1452, 600, 1452,
+                500, 1452, 400, 1410, 300, 1300, 150, 1130, 74, 900, 70, 560, 64, 120, 220, -140, 600, -140,
+            ]
+            // Hintergrund, Hals, Ohren
+            c.setFillColor(ink((0.17, 0.17, 0.18))); c.fill(CGRect(origin: .zero, size: size))
+            c.setFillColor(ink((0.60, 0.47, 0.41))); c.fill(CGRect(x: 330, y: 1250, width: 540, height: 300))
+            for x in [52.0, 1148] { oval(x, 640, 62, 150, (0.70, 0.55, 0.48)) }
+            c.saveGState()
+            trace(head); c.clip()
+            c.setFillColor(ink((0.835, 0.690, 0.610))); c.fill(CGRect(origin: .zero, size: size))
+            // Licht und Schatten
+            glow(600, 330, 520, 300, light, 0.34); glow(600, 1310, 220, 120, light, 0.22)
+            for x in [300.0, 900] { glow(x, 760, 250, 230, light, 0.20) }
+            for x in [40.0, 1160] { glow(x, 860, 190, 640, (0.42, 0.27, 0.22), 0.5) }
+            glow(600, 1490, 470, 130, (0.42, 0.27, 0.22), 0.45)
+            // Rot auf Wangen, Nase und Kinn
+            let red = scan.red / 5.2
+            for p in scan.spots where p.kind == .patch { glow(p.x * 1200, p.y * 1520, p.r * 1840, p.r * 1690, blood, min(0.85, 0.6 * red), 0.52) }
+            glow(600, 836, 150, 170, blood, min(0.7, 0.44 * red)); glow(600, 1330, 170, 90, blood, 0.16 * red)
+            // Augenhöhlen und Nase
+            for x in [352.0, 848] { glow(x, 520, 210, 120, shade, 0.42) }
+            for x in [480.0, 720] { glow(x, 640, 60, 220, shade, 0.30) }
+            for x in [466.0, 734] { glow(x, 868, 56, 60, (0.48, 0.26, 0.22), 0.45) }
+            glow(600, 650, 46, 230, light, 0.36); glow(600, 832, 70, 56, light, 0.38); glow(600, 930, 150, 40, shade, 0.44)
+            for x in [546.0, 654] { oval(x, 906, 34, 15, (0.27, 0.13, 0.11), 0.85) }
+            // Mund
+            glow(600, 1190, 190, 44, shade, 0.36)
+            trace([402, 1084, 480, 1062, 548, 1036, 576, 1040, 590, 1042, 596, 1049, 600, 1049, 604, 1049, 610, 1042, 624, 1040, 652, 1036, 720, 1062, 798, 1084, 720, 1100, 660, 1096, 600, 1096, 540, 1096, 480, 1100, 402, 1084])
+            c.setFillColor(ink((0.72, 0.46, 0.41))); c.fillPath()
+            trace([402, 1084, 480, 1100, 540, 1096, 600, 1096, 660, 1096, 720, 1100, 798, 1084, 730, 1136, 670, 1152, 600, 1152, 530, 1152, 470, 1136, 402, 1084])
+            c.setFillColor(ink((0.78, 0.53, 0.48))); c.fillPath()
+            c.setLineCap(.round)
+            trace([410, 1084, 480, 1101, 540, 1094, 600, 1097, 660, 1094, 720, 1101, 790, 1084]); pen((0.40, 0.20, 0.18), 7)
+            // Augen und Brauen, rechts gespiegelt
+            for (x, m) in [(352.0, 1.0), (848.0, -1.0)] {
+                func at(_ a: Double, _ b: Double) -> CGPoint { CGPoint(x: x + m * a, y: 500 + b) }
+                let lid: [Double] = [-124, 10, -70, -52, 38, -66, 118, 6, 52, 56, -62, 58, -124, 10]
+                c.saveGState()
+                trace(lid, at); c.clip()
+                oval(x, 505, 140, 80, (0.95, 0.93, 0.91)); oval(x, 494, 50, 50, (0.33, 0.24, 0.18)); oval(x, 494, 24, 24, (0.08, 0.06, 0.06)); oval(x + 18, 474, 10, 10, (1, 1, 1), 0.9)
+                glow(x, 440, 150, 40, (0.1, 0.05, 0.05), 0.5)
+                c.restoreGState()
+                trace([-126, 12, -70, -54, 38, -68, 120, 6], at); pen(dark, 13)
+                trace([-118, -28, -60, -86, 44, -96, 112, -36], at); pen((0.45, 0.29, 0.25), 6, 0.65)
+                trace([-168, -148, -110, -218, 40, -228, 150, -182, 160, -164, 158, -140, 146, -130, 40, -172, -90, -170, -168, -148], at)
+                c.setFillColor(ink(dark)); c.fillPath()
+            }
+            // Pickel und Mitesser
+            for p in scan.spots where p.kind == .pimple {
+                let x = p.x * 1200, y = p.y * 1520, r = p.r * 1200
+                glow(x, y, r * 2.6, r * 2.6, blood, 0.55); glow(x, y, r * 1.25, r * 1.25, (0.72, 0.17, 0.17), 0.95, 0.72); glow(x - r * 0.15, y - r * 0.2, r * 0.5, r * 0.5, light, 0.45)
+            }
+            for p in scan.spots where p.kind == .pore { oval(p.x * 1200, p.y * 1520, 4.2, 4.2, (0.30, 0.18, 0.15), 0.75) }
+            c.restoreGState()
+            // Haare
+            trace([-10, 470, 10, 430, 30, 390, 60, 330, 120, 220, 230, 110, 350, 82, 470, 54, 600, 114, 740, 88, 860, 66, 970, 86, 1050, 166, 1120, 236, 1160, 330, 1210, 470])
+            c.addLine(to: CGPoint(x: 1210, y: -10)); c.addLine(to: CGPoint(x: -10, y: -10)); c.closePath()
+            c.setFillColor(ink((0.10, 0.09, 0.09))); c.fillPath()
         }
     }
 
