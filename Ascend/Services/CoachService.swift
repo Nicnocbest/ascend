@@ -78,8 +78,8 @@ final class CoachService {
     func follow(_ w: Workout) {
         begin()
         ready()
-        // Was genau jetzt fällig war, kommt noch. Der Rest gehört zu dem, was vorbei ist.
-        if let d = plan.first, d.at.timeIntervalSinceNow < 1 { say(d.text, after: 0.4); told = d.set ?? told }
+        // Was genau jetzt fällig war, kommt noch. Alles andere gehört zu dem, was vorbei ist, auch wenn sie noch mitten im Satz steckt.
+        if let d = plan.first, d.at.timeIntervalSinceNow < 1 { say(d.text, after: 0.4); told = d.set ?? told } else { tone.quiet() }
         plan = []
         clock?.cancel()
         let now = Date(), place = Coach.Beat(w).place

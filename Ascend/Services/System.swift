@@ -365,7 +365,7 @@ extension AppStore {
     /// Bringt die Mitteilungszentrale auf den Stand der Daten: deine Nacht, eine Warnung, und was morgens noch offen ist
     /// rose: Du hast gerade den Wecker ausgemacht, also bist du wach
     func tell(tapped: News.Card? = nil, rose: Bool = false) async {
-        let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed(), stirred = await moves()
+        let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed(), stirred = rose ? [] : await moves()
         guard loaded else { return }
         // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
         // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.

@@ -82,7 +82,7 @@ struct WakeView: View {
                     big(title(next.day, Day(now)), Bedtime.text(next.hour), hours < 48 ? Wake.left(at.timeIntervalSince(now)) : "Bis dahin ist frei")
                 } else {
                     Text("Kein Wecker").font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text("Er klingelt auch bei Stumm und „Nicht stören“. Machst du ihn aus, weiß Ascend, dass du wach bist, und schickt dir deinen Morgen.")
+                    Text("Er klingelt auch bei Stumm und „Nicht stören“. \(after)")
                         .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 }
             }
@@ -210,6 +210,12 @@ struct WakeView: View {
 
     // MARK: Gut zu wissen
 
+    /// Was nach dem Ausmachen passiert. Die Mitteilung kommt nur, wenn du sie willst.
+    private var after: String {
+        let s = store.data.settings
+        return "Machst du ihn aus, weiß Ascend, dass du wach bist\(s.morningReminder && News.waits(store.data) ? ", und schickt dir deinen Morgen" : "")."
+    }
+
     /// Ohne Erlaubnis klingelt nichts, deshalb steht das ganz oben
     private var shut: some View {
         Button { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } } label: {
@@ -245,7 +251,7 @@ struct WakeView: View {
                         Text("Steht im iPhone. Er klingelt auch, wenn Ascend zu ist.")
                     }
                 }
-                Text("Machst du ihn aus, weiß Ascend, dass du wach bist, und schickt dir deinen Morgen.")
+                Text(after)
             }
             Text("Lass für die Schule am Anfang deinen normalen Wecker noch dazu an, bis du siehst, dass dieser hier klappt.")
         }
