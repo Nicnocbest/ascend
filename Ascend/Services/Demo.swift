@@ -139,6 +139,7 @@ enum Demo {
             d.bodies.append(BodyEntry(day: day, height: 174, metrics: BodyMetrics(shoulders: 41.8 + 0.42 * t, chest: 28.6 + 0.25 * t, chestDepth: 19.4 + 0.2 * t, arm: 8.3 + 0.12 * t),
                                       spread: 0.4, front: outline(41.8 + 0.42 * t, 28.6 + 0.25 * t, 8.3 + 0.12 * t), side: []))
         }
+        if value("-feast") != nil { d.feats = feats(d, today) }
         return d
     }
 

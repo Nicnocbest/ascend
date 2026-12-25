@@ -353,9 +353,9 @@ struct WorkoutView: View {
                     Text(t).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 236, alignment: .leading)
                 }
             }
-                .padding(.top, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: room.sky, alignment: .top)
+            .padding(.top, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: room.sky, alignment: .top)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if !records.isEmpty { NewRecords(records: records).padding(.bottom, 28) }

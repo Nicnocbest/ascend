@@ -123,7 +123,7 @@ struct LevelView: View {
     /// Der Punkt ist losgelaufen
     @State private var up = false
     @State private var medal: Medal?
-    @State private var pages: [Page] = Demo.value("-page") == "peaks" ? [.peaks] : []
+    @State private var pages: [Page] = []
 
     var body: some View {
         let level = Level(store.data, today: store.today)
