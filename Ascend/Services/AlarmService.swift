@@ -68,8 +68,13 @@ final class AlarmService {
         look()
         let want = Wake.rings(app.data, now: Demo.now)
         guard Self.real else { rings = want; return }
-        guard access == .allowed, let all = try? AlarmManager.shared.alarms else { rings = []; return }
         let w = app.data.settings.wake, on = w.map { $0.work || $0.free || $0.once != nil } ?? false
+        // Eingeschaltet, aber nie gefragt: zum Beispiel aus einer Sicherung auf einem neuen iPhone
+        if on, access == .unasked, UIApplication.shared.applicationState == .active {
+            _ = try? await AlarmManager.shared.requestAuthorization()
+            look()
+        }
+        guard access == .allowed, let all = try? AlarmManager.shared.alarms else { rings = []; return }
         let c = Wake.change(want: want, have: all.compactMap { Wake.Ring($0.id) }, ringing: all.filter { $0.state == .alerting }.compactMap { Wake.Ring($0.id) }, on: on)
         for r in c.drop { try? AlarmManager.shared.cancel(id: r.id) }
         var failed = false
