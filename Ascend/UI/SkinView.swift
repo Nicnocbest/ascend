@@ -145,7 +145,7 @@ struct SkinView: View {
     // MARK: Rötung
 
     private func redness(_ s: SkinEntry) -> some View {
-        let c = SkinPage.red(store.data, until: s.day), better = c.map { $0.sure && $0.value < 0 } ?? false
+        let known = s.scan.even, c = known ? SkinPage.red(store.data, until: s.day) : nil, better = c.map { $0.sure && $0.value < 0 } ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Section_(title: "Rötung")
@@ -153,15 +153,17 @@ struct SkinView: View {
             }
             .frame(minHeight: 40)
             .accessibilityElement(children: .combine)
-            Ruler(value: SkinPage.mark(s.scan.red), color: better ? Ink.gain : .white).padding(.top, 4)
-            HStack {
-                Text("ruhig")
-                Spacer()
-                Text("sehr rot")
+            if known {
+                Ruler(value: SkinPage.mark(s.scan.red), color: better ? Ink.gain : .white).padding(.top, 4)
+                HStack {
+                    Text("ruhig")
+                    Spacer()
+                    Text("sehr rot")
+                }
+                .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 6).accessibilityHidden(true)
             }
-            .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 6).accessibilityHidden(true)
-            Text(SkinPage.verdict(s.scan, c)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
-            if c == nil { Text("Ab dem vierten Foto siehst du, ob es weniger wird.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
+            Text(SkinPage.verdict(s.scan, c)).fixedSize(horizontal: false, vertical: true).padding(.top, known ? 12 : 2)
+            if known, c == nil { Text("Ab dem vierten Foto siehst du, ob es weniger wird.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
         }
         .animation(.snappy, value: s.id)
     }
@@ -316,7 +318,7 @@ private struct SkinPhoto: View {
                     .frame(width: g.size.width, height: g.size.height)
                     .scaleEffect(loupe.zoom, anchor: .topLeading)
                     .offset(x: loupe.x, y: loupe.y)
-                SkinMarks(spots: SkinPage.order(entry.scan.spots), grown: grown, loupe: loupe).id(entry.id).opacity(rings ? 1 : 0)
+                SkinMarks(spots: SkinPage.marks(entry.scan), grown: grown, loupe: loupe).id(entry.id).opacity(rings ? 1 : 0)
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             .contentShape(.rect)
@@ -345,7 +347,7 @@ private struct SkinPhoto: View {
     private func reveal(_ wait: Double) {
         guard !calm else { grown = 1; return }
         grown = 0
-        withAnimation(.linear(duration: SkinPage.time(entry.scan.spots.count { $0.kind != .pore })).delay(wait)) { grown = 1 }
+        withAnimation(.linear(duration: SkinPage.time(SkinPage.marks(entry.scan).count { $0.kind != .pore })).delay(wait)) { grown = 1 }
     }
 
     private var knobs: some View {
@@ -478,7 +480,7 @@ private struct SkinNumbers: View {
     }
 
     private func number(_ k: SkinSpot.Kind) -> some View {
-        let n = scan.count(k), known = k != .pore || scan.sharp
+        let n = scan.count(k), known = k == .pimple || (k == .pore ? scan.sharp : scan.even)
         // „roten Bereiche“ steht nur hinter „Keine“
         let word = k == .patch && n == 0 ? "rote Bereiche" : SkinPage.name(n, k)
         return VStack(alignment: .leading, spacing: 1) {
@@ -490,7 +492,7 @@ private struct SkinNumbers: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(known ? SkinPage.count(n, k) : "Mitesser nicht zu erkennen")
+        .accessibilityLabel(known ? SkinPage.count(n, k) : "\(k == .pore ? "Mitesser" : "Rote Bereiche") nicht zu erkennen")
     }
 
     @ViewBuilder private func sign(_ k: SkinSpot.Kind) -> some View {

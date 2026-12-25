@@ -45,6 +45,8 @@ enum FaceAnalyzer {
         return ways.first { stands(image, $0) } ?? .up
     }
 
+    static func upright(_ image: CGImage) -> CGImagePropertyOrientation { upright(image, faceStands) }
+
     private static func faceStands(_ image: CGImage, _ way: CGImagePropertyOrientation) -> Bool {
         let r = VNDetectFaceRectanglesRequest()
         try? VNImageRequestHandler(cgImage: image, orientation: way, options: [:]).perform([r])
@@ -67,11 +69,11 @@ enum FaceAnalyzer {
         return head.y - neck.y > abs(head.x - neck.x) * 0.6
     }
 
-    private static func points(_ r: VNFaceLandmarkRegion2D?, _ size: CGSize) -> [CGPoint] {
+    static func points(_ r: VNFaceLandmarkRegion2D?, _ size: CGSize) -> [CGPoint] {
         (r?.pointsInImage(imageSize: size) ?? []).map { CGPoint(x: $0.x, y: size.height - $0.y) }
     }
 
-    private static func center(_ p: [CGPoint]) -> CGPoint {
+    static func center(_ p: [CGPoint]) -> CGPoint {
         let n = CGFloat(max(1, p.count))
         return CGPoint(x: p.reduce(0) { $0 + $1.x } / n, y: p.reduce(0) { $0 + $1.y } / n)
     }

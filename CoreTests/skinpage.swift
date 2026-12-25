@@ -59,7 +59,7 @@ func testSkinPage() {
     check(SkinPage.summary(s) == "3 Pickel, Nase am rötesten", SkinPage.summary(s))
     s.zones = [:]
     check(SkinPage.summary(s) == "3 Pickel, 2 rote Bereiche", SkinPage.summary(s))
-    check(SkinPage.summary(SkinScan(red: 2.4)) == "Keine Pickel, Haut ruhig" && SkinPage.summary(SkinScan(red: 7, spots: spots(1))) == "1 Pickel, sichtbar rot", "Ohne auffällige Stelle")
+    check(SkinPage.summary(SkinScan(red: 2.4)) == "Keine Pickel, Haut ruhig" && SkinPage.summary(SkinScan(red: 7, spots: spots(1))) == "1 Pickel, Haut gerötet", "Ohne auffällige Stelle")
     check(SkinPage.count(1, .patch) == "1 roter Bereich" && SkinPage.count(0, .patch) == "Keine roten Bereiche", "Einzahl und keine")
     check(SkinPage.line(data([]), today) == "Von ganz nah sieht Ascend Pickel und rote Stellen", "Einladung")
     check(SkinPage.line(data([entry(today, 0, red: 3)]), today) == "Keine Pickel, Haut ruhig", "Heute, erstes Foto")
@@ -70,16 +70,21 @@ func testSkinPage() {
     check(SkinPage.line(data([entry(today + 1, 5)]), today).hasPrefix("Von ganz nah"), "Fotos aus der Zukunft zählen nicht")
 
     // MARK: Rötung
-    check([2.0, 5, 6, 9.5].map(SkinPage.tone) == [.calm, .slight, .visible, .strong], "Stufen")
     check(SkinPage.mark(3) < SkinPage.mark(6) && SkinPage.mark(6) == 0.5 && SkinPage.mark(40) == 1 && SkinPage.mark(0) > 0, "Maßband")
     check(SkinPage.red(data(run), until: today - 7) == nil && SkinPage.red(data(run), until: today - 6) != nil, "Ab dem vierten Foto")
     check((SkinPage.red(data(run), until: today)?.value ?? 0) < (SkinPage.red(data(run), until: today - 5)?.value ?? 0), "Gilt für den gezeigten Tag")
-    s = SkinScan(red: 6.5, zones: ["nose": 9])
-    check(SkinPage.verdict(s, nil) == "Sichtbar rot. Am rötesten ist deine Nase.", SkinPage.verdict(s, nil))
-    check(SkinPage.verdict(s, .init(value: -17, sure: true)) == "Sichtbar rot, weniger als am Start. Am rötesten ist deine Nase.", "Weniger")
-    s.zones = ["right": 9]
-    check(SkinPage.verdict(s, .init(value: 4, sure: false)) == "Sichtbar rot, etwa wie am Start. Am rötesten ist die rechte Wange.", "Etwa gleich")
+    s = SkinScan(red: 6.5, zones: ["nose": 9], spots: spots(2, 1))
+    check(SkinPage.verdict(s, nil) == "Deine Haut ist gerötet. Am rötesten ist die Nase.", SkinPage.verdict(s, nil))
+    check(SkinPage.verdict(s, .init(value: -17, sure: true)) == "Deine Haut ist gerötet, weniger als am Start. Am rötesten ist die Nase.", "Weniger")
+    s.zones = ["chin": 9]
+    check(SkinPage.verdict(s, .init(value: 4, sure: false)) == "Deine Haut ist gerötet, etwa wie am Start. Am rötesten ist das Kinn.", "Etwa gleich")
     check(SkinPage.verdict(SkinScan(red: 2), .init(value: -30, sure: true)) == "Deine Haut ist ruhig, weniger rot als am Start.", "Ruhig")
+    // Licht von zwei Seiten: Pickel ja, Rötung nein
+    s.even = false
+    check(SkinPage.verdict(s, .init(value: -17, sure: true)).hasPrefix("Das Licht kam von zwei Seiten") && SkinPage.summary(s) == "2 Pickel" && SkinPage.marks(s).map(\.kind) == [.pimple, .pimple], "Ungleiches Licht")
+    var odd = data(run)
+    odd.skin?[9].scan.even = false
+    check(SkinPage.line(odd, today) == "Keine Pickel", SkinPage.line(odd, today))
 
     // MARK: Säulen
     var bars = SkinPage.bars(data([entry(today, 3)]), today)
@@ -105,7 +110,7 @@ func testSkinPage() {
     check(Set(SkinHabit.allCases.map { SkinPage.name($0) }).count == SkinHabit.allCases.count, "Jeder Knopf heißt anders")
 
     // MARK: Ringe
-    let o = SkinPage.order(spots(3, 2, 4)).map(\.kind)
+    let o = SkinPage.marks(SkinScan(red: 4, spots: spots(3, 2, 4))).map(\.kind)
     check(o == [.patch, .patch, .pimple, .pimple, .pimple, .pore, .pore, .pore, .pore], "Reihenfolge")
     for n in [1, 2, 7, 40] {
         check((0..<n).allSatisfy { SkinPage.pop(0, $0, of: n) == 0 && near(SkinPage.pop(1, $0, of: n), 1, 1e-9) }, "Am Ende sind alle \(n) offen")

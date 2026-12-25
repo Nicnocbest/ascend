@@ -38,14 +38,15 @@ enum SkinPage {
     /// Das Auffälligste in einer Zeile: „3 Pickel, Nase am rötesten“
     static func summary(_ s: SkinScan) -> String {
         let pimples = count(s.count(.pimple), .pimple), patches = s.count(.patch)
+        guard s.even else { return pimples }
         if let z = s.reddest { return "\(pimples), \(z.label) am rötesten" }
-        return pimples + ", " + (patches > 0 ? count(patches, .patch) : tone(s.red) == .calm ? "Haut ruhig" : tone(s.red).word.lowercased())
+        return pimples + ", " + (patches > 0 ? count(patches, .patch) : "Haut \(s.tone.label)")
     }
 
     /// Zeile auf Home. Ohne heutiges Foto der letzte Stand mit Tag.
     static func line(_ d: AppData, _ today: Day) -> String {
         guard let s = SkinTrend.entries(d).last(where: { $0.day <= today }) else { return "Von ganz nah sieht Ascend Pickel und rote Stellen" }
-        let n = count(s.scan.count(.pimple), .pimple), c = red(d, until: s.day).flatMap { $0.sure ? words($0) : nil }
+        let n = count(s.scan.count(.pimple), .pimple), c = s.scan.even ? red(d, until: s.day).flatMap { $0.sure ? words($0) : nil } : nil
         let text = c.map { "\(n), \($0)" } ?? summary(s.scan)
         if s.day == today { return text }
         let small = text.prefix(1).lowercased() + text.dropFirst()
@@ -54,21 +55,6 @@ enum SkinPage {
     }
 
     // MARK: Rötung
-
-    /// Wie rot die Haut ist, in Worten. Die Zahl dahinter sagt niemandem etwas.
-    enum Tone: Equatable {
-        case calm, slight, visible, strong
-        var word: String {
-            switch self {
-            case .calm: return "Deine Haut ist ruhig"
-            case .slight: return "Leicht rot"
-            case .visible: return "Sichtbar rot"
-            case .strong: return "Ziemlich rot"
-            }
-        }
-    }
-
-    static func tone(_ red: Double) -> Tone { red < 4.5 ? .calm : red < 6 ? .slight : red < 9 ? .visible : .strong }
 
     /// Stelle auf dem Maßband, 0 ist ruhig und 1 sehr rot
     static func mark(_ red: Double) -> Double { min(1, max(0.02, red / 12)) }
@@ -82,16 +68,14 @@ enum SkinPage {
 
     static func words(_ c: SkinTrend.Change) -> String { !c.sure ? "etwa wie am Start" : c.value < 0 ? "weniger rot als am Start" : "röter als am Start" }
 
-    /// „Sichtbar rot, weniger als am Start. Am rötesten ist deine Nase.“
+    /// „Deine Haut ist leicht gerötet, weniger als am Start. Am rötesten ist die Nase.“
     static func verdict(_ s: SkinScan, _ c: SkinTrend.Change?) -> String {
-        let t = tone(s.red)
-        var out = t.word
-        if let c {
-            // Bei ruhiger Haut steht „rot“ noch nicht im Satz
-            out += !c.sure ? ", etwa wie am Start" : t == .calm ? ", " + words(c) : c.value < 0 ? ", weniger als am Start" : ", mehr als am Start"
-        }
+        guard s.even else { return "Das Licht kam von zwei Seiten, Rötung lässt sich so nicht messen." }
+        var out = "Deine Haut ist \(s.tone.label)"
+        // Bei ruhiger Haut steht „rot“ noch nicht im Satz
+        if let c { out += ", " + (!c.sure || s.tone == .calm ? words(c) : c.value < 0 ? "weniger als am Start" : "mehr als am Start") }
         out += "."
-        if let z = s.reddest { out += " Am rötesten ist \(z == .nose || z == .forehead ? "deine \(z.label)" : z == .chin ? "dein Kinn" : "die \(z.label)")." }
+        if let z = s.reddest { out += " Am rötesten ist \(z == .chin ? "das" : "die") \(z.label)." }
         return out
     }
 
@@ -140,10 +124,11 @@ enum SkinPage {
 
     // MARK: Ringe
 
-    /// Von oben nach unten, erst die roten Bereiche und zuletzt die Mitesser
-    static func order(_ s: [SkinSpot]) -> [SkinSpot] {
+    /// Was auf dem Foto eingezeichnet wird: erst die roten Bereiche, dann die Pickel von oben nach unten, zuletzt die Mitesser.
+    /// Kam das Licht von zwei Seiten, sind die roten Bereiche nur Licht.
+    static func marks(_ s: SkinScan) -> [SkinSpot] {
         func rank(_ k: SkinSpot.Kind) -> Int { k == .patch ? 0 : k == .pimple ? 1 : 2 }
-        return s.sorted { (rank($0.kind), $0.y, $0.x) < (rank($1.kind), $1.y, $1.x) }
+        return s.spots.filter { s.even || $0.kind != .patch }.sorted { (rank($0.kind), $0.y, $0.x) < (rank($1.kind), $1.y, $1.x) }
     }
 
     /// Wie weit Ring i von n schon offen ist. grown läuft gleichmäßig von 0 bis 1.
