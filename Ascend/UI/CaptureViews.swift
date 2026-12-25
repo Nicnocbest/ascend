@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Geführtes Gesichtsfoto. Nimmt die Blickwinkel nacheinander auf und nach dem von vorne eins von ganz nah für die Haut.
+/// Vorne und Seiten macht die Rückkamera, denn mit Abstand und zweifacher Vergrößerung siehst du aus wie im echten Leben. Wer mag, nimmt die Selfie-Kamera.
 struct FaceCaptureView: View {
     /// Steht ab dem Öffnen fest. Die Startseite zählt nur, was heute noch fehlt, und würde mittendrin eine Seite überspringen.
     @State private var takes: [Take]
@@ -12,7 +13,10 @@ struct FaceCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
-    @State private var cam = FaceCamera()
+    @State private var cam: FaceCamera
+    /// Rückkamera gewählt
+    @State private var back: Bool
+    @State private var voice = Voice()
     @State private var lamp = Lamp()
     @State private var step = 0
     @State private var flash = false
@@ -28,22 +32,29 @@ struct FaceCaptureView: View {
     @State private var onward = false
 
     init(angles: [Angle], after: (() -> Void)? = nil) {
-        _takes = State(initialValue: SkinPage.takes(angles.isEmpty ? [.front] : angles, AppStore.shared.data, AppStore.shared.today))
-        skinBelow = false
-        self.after = after
+        self.init(SkinPage.takes(angles.isEmpty ? [.front] : angles, AppStore.shared.data, AppStore.shared.today), below: false, after)
     }
 
     /// Von der Seite „Haut“ aus: nur das Foto von ganz nah, oder erst die, die heute noch fehlen
-    init(skin first: [Angle]) {
-        _takes = State(initialValue: first.map(Take.face) + [.near])
-        skinBelow = true
-        after = nil
+    init(skin first: [Angle]) { self.init(first.map(Take.face) + [.near], below: true, nil) }
+
+    private init(_ list: [Take], below: Bool, _ after: (() -> Void)?) {
+        // Beim ersten Mal die Rückkamera, danach die zuletzt gewählte
+        let back = Demo.isOn ? Demo.value("-back") != nil : UserDefaults.standard.object(forKey: Self.key) as? Bool ?? true
+        _takes = State(initialValue: list)
+        _back = State(initialValue: back)
+        _cam = State(initialValue: FaceCamera(back: back && list.first != .near))
+        skinBelow = below
+        self.after = after
     }
+
+    private static let key = "camera.back"
 
     private var now: Take { takes[min(step, takes.count - 1)] }
     private var angle: Angle { if case let .face(a) = now { return a }; return .front }
     private var near: Bool { now == .near }
-    /// Von ganz nah ist der Bildschirm die Lampe
+    /// Dieses Foto macht die Rückkamera. Von ganz nah muss es die vordere sein, denn da ist der Bildschirm die Lampe.
+    private var rear: Bool { back && !near }
     private var lit: Bool { near && !finished && phase == .active }
 
     var body: some View {
@@ -71,6 +82,8 @@ struct FaceCaptureView: View {
             finished = true
             return
         }
+        if Demo.value("-stage") == "near" { step = takes.count - 1 }
+        cam.voice = voice
         cam.aim(angle, near: near)
         cam.onPhoto = { s in Task { await take(s) } }
         await cam.begin()
@@ -79,6 +92,7 @@ struct FaceCaptureView: View {
     private func closed() {
         cam.end()
         lamp.off()
+        voice.close(now: !finished)
         UIApplication.shared.isIdleTimerDisabled = false
         guard onward, let after else { return }
         onward = false
@@ -88,13 +102,25 @@ struct FaceCaptureView: View {
 
     /// Neue Aufnahme, das Foto von eben wird dabei ersetzt
     private func again() {
-        cam.end()
-        cam = FaceCamera()
         step = 0
         saved = []
         skinned = false
-        round += 1
+        restart()
         withAnimation(.snappy) { finished = false }
+    }
+
+    /// Alte Kamera ganz aus, dann die an, die dieses Foto braucht
+    private func restart() {
+        cam.end()
+        cam = FaceCamera(back: rear)
+        round += 1
+    }
+
+    /// Rückkamera oder Selfie. Gilt ab jetzt immer, bis du wieder umschaltest.
+    private func turnAround() {
+        back.toggle()
+        if !Demo.isOn { UserDefaults.standard.set(back, forKey: Self.key) }
+        restart()
     }
 
     private var live: some View {
@@ -118,6 +144,7 @@ struct FaceCaptureView: View {
                     Button { dismiss() } label: { cross }.buttonStyle(.plain).accessibilityLabel("Abbrechen")
                     Spacer()
                     if takes.count > 1 { place }
+                    if !near { flip }
                 }
                 Spacer()
                 words(good)
@@ -145,6 +172,13 @@ struct FaceCaptureView: View {
         } else {
             GlassIcon(name: "xmark", size: 15)
         }
+    }
+
+    private var flip: some View {
+        Button(action: turnAround) { GlassIcon(name: "arrow.triangle.2.circlepath.camera", size: 16) }
+            .buttonStyle(.plain)
+            .disabled(cam.hint == .saving || problem != nil)
+            .accessibilityLabel(back ? "Selfie" : "Rückkamera")
     }
 
     /// Auf Weiß schwarz, sonst sähe man ihn nicht
@@ -189,7 +223,8 @@ struct FaceCaptureView: View {
 
     /// Wo das Oval steht. Im Profil etwas breiter, damit Nase und Hinterkopf hineinpassen.
     private func place(in s: CGSize) -> CGRect {
-        let share: CGFloat = near ? 0.72 : angle == .front ? 0.66 : 0.74
+        // Hinten ist die Vorschau nicht extra vergrößert, dafür dein Kopf aus Armlänge größer im Bild
+        let share: CGFloat = near ? 0.72 : angle == .front ? (back ? 0.78 : 0.66) : (back ? 0.84 : 0.74)
         let w: CGFloat = s.width * share
         let h: CGFloat = w * (near ? 1.3 : 1.36)
         let y: CGFloat = s.height * 0.44 - h / 2
@@ -203,12 +238,12 @@ struct FaceCaptureView: View {
     }
 
     private func words(_ good: Bool) -> some View {
-        let note = problem ?? cam.hint.text(angle, near: near)
+        let note = problem ?? cam.hint.text(angle, near: near, back: rear)
         return VStack(spacing: 4) {
             Text(note).font(.title3.weight(.semibold)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .id(note).transition(.opacity)
             if cam.nudge, !good, problem == nil, !cam.hint.stuck {
-                Text("Klappt es nicht? Tipp selbst auf den Auslöser.").font(.subheadline).foregroundStyle(ink.opacity(0.75))
+                Text(rear ? "Klappt es nicht? Oben rechts geht es mit der Selfie-Kamera." : "Klappt es nicht? Tipp selbst auf den Auslöser.").font(.subheadline).foregroundStyle(ink.opacity(0.75))
             }
         }
         .frame(maxWidth: .infinity, minHeight: 66)
@@ -283,8 +318,18 @@ struct FaceCaptureView: View {
 
     /// Das Nächste, oder fertig
     private func next(_ cam: FaceCamera) async {
-        guard step + 1 < takes.count else { done(); return }
+        guard step + 1 < takes.count else {
+            if cam.back { voice.say("Fertig") }
+            done()
+            return
+        }
         step += 1
+        guard cam.back == rear else {
+            // Ab hier siehst du den Bildschirm wieder, dafür muss das iPhone erst rumgedreht werden
+            voice.say("Passt. Jetzt dreh das iPhone wieder um.")
+            restart()
+            return
+        }
         cam.aim(angle, near: near)
         try? await Task.sleep(for: .milliseconds(900))
         cam.pause(false)
@@ -300,6 +345,7 @@ struct FaceCaptureView: View {
     private func retry(_ why: String) async {
         let cam = self.cam
         problem = why
+        if rear { voice.say("Das hat nicht geklappt, gleich nochmal") }
         cam.aim(angle, near: near)
         try? await Task.sleep(for: .seconds(2.5))
         problem = nil

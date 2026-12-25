@@ -354,7 +354,7 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
     @ObservationIgnored private var sideways = 0
 
     func begin() async {
-        if Demo.isOn { await MainActor.run { hint = .hold; hold = 0.62 }; return }
+        if Demo.isOn { await MainActor.run { hint = back ? .noFace : .hold; hold = back ? 0 : 0.62 }; return }
         let t = await start(photo: true)
         await MainActor.run {
             if let t { trouble(t); return }
@@ -371,7 +371,8 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
 
     func end() {
         onPhoto = nil
-        tone.stop()
+        // Hinten spricht vielleicht noch die Stimme, dann bleibt der Ton an
+        tone.stop(release: !back)
         stop()
     }
 
@@ -439,7 +440,11 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         if time - opened > 14 { DispatchQueue.main.async { if !self.nudge { self.nudge = true } } }
 
         let verdict = mode == .front ? checkFront(buffer, time) : checkSide(buffer)
-        if back { speak(verdict, time) }
+        if back {
+            speak(verdict, time)
+            // Solange du das iPhone noch umdrehst, läuft keine Zeit
+            if verdict == .noFace { openedAt = nil }
+        }
         guard verdict == .hold else {
             steadySince = nil
             show(verdict)
@@ -733,12 +738,12 @@ final class Voice {
         v.speak(u)
     }
 
-    /// Der letzte Satz klingt noch aus, danach wird deine Musik wieder laut
-    func close() {
+    /// Der letzte Satz klingt noch aus, danach wird deine Musik wieder laut. now: sofort still
+    func close(now: Bool = false) {
         guard let v = mouth else { return }
         mouth = nil
         Task {
-            for _ in 0..<30 where v.isSpeaking { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<30 where v.isSpeaking && !now { try? await Task.sleep(for: .milliseconds(100)) }
             if v.isSpeaking { v.stopSpeaking(at: .immediate) }
             // Das kann kurz dauern, deshalb nicht auf dem Hauptthread
             DispatchQueue.global(qos: .utility).async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
@@ -987,12 +992,14 @@ final class ToneGuide: @unchecked Sendable {
         queue.async { for (hz, p) in self.players where hz != Self.finish { p.pause() } }
     }
 
-    func stop() {
+    /// release: Danach darf andere Musik wieder normal weiterspielen
+    func stop(release: Bool = true) {
         queue.async { self.closed = true }
         queue.asyncAfter(deadline: .now() + 0.4) {
             guard self.awake else { return }
             self.players.values.forEach { $0.stop() }
             self.players = [:]
+            guard release else { return }
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
