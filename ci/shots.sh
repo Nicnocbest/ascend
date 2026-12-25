@@ -8,10 +8,12 @@ xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl ui "$DEV" appearance dark
 xcrun simctl status_bar "$DEV" override --time 7:02 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 xcrun simctl install "$DEV" "$APP"
+# Die älteren Macs brauchen für alles länger
+SLOW=1; [ "$(uname -m)" = x86_64 ] && SLOW=3
 shot() { # Name, Wartezeit, Argumente
   local name="$1" wait="$2"; shift 2
   xcrun simctl launch --terminate-running-process "$DEV" $ID -demo -today 2026-12-23 -AppleLanguages "(de)" -AppleLocale de_DE "$@" >/dev/null 2>&1 || echo "Start fehlgeschlagen: $name"
-  sleep "$wait"
+  sleep $((wait * SLOW))
   xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
 }
 shot 00-warm 6 -tab 0
