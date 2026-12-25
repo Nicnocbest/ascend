@@ -115,7 +115,7 @@ enum FaceMap {
         case .chin: return [Blob(m: Pt(x: 100, y: 189), rx: 19, ry: 9)]
         case .eyes: return pair(Blob(m: Pt(x: 73, y: 124), rx: 16, ry: 7))
         case .ears: return pair(Blob(m: Pt(x: 29, y: 111), rx: 6, ry: 13)) + [Blob(m: Pt(x: 100, y: 224), rx: 20, ry: 9)]
-        case .neck: return pair(Blob(m: Pt(x: 88, y: 219), rx: 8, ry: 13))
+        case .neck: return pair(Blob(m: Pt(x: 88, y: 212), rx: 8, ry: 8))
         }
     }
 
@@ -825,7 +825,7 @@ struct CareSetup: View {
     /// Bis wann der Reiniger morgens wegbleibt
     private var mild: String {
         guard care.isMild(store.today) else { return "Reiniger morgens und abends" }
-        return "Bis \((care.mild ?? Care.mildUntil).dayMonth), Reiniger nur einmal am Tag"
+        return "Bis \((care.mild ?? Care.mildUntil).dayMonth), der Reiniger kommt abends"
     }
 
     @ViewBuilder private func item(_ i: CareItem, _ note: String) -> some View {

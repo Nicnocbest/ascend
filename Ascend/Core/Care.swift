@@ -309,7 +309,7 @@ enum CarePlan {
 
     private static func cool(_ less: String?) -> CareStep {
         CareStep(item: .cool, title: "Kühlen", lines: [
-            "Mach einen sauberen Waschlappen mit kühlem Wasser nass und drück ihn aus.",
+            "Tränk einen sauberen Waschlappen mit kühlem Wasser und drück ihn aus.",
             less ?? "Leg ihn auf Augen und Wangen. Eis kommt nie direkt auf die Haut.",
             less == nil ? "Tupf dich danach nur leicht ab." : "Leg ihn auf Augen und Wangen, nie Eis. Tupf dich danach nur leicht ab.",
         ], seconds: 30, then: "Jetzt abtupfen", zones: [.eyes, .cheeks], motion: .cloth)
