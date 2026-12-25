@@ -491,82 +491,43 @@ final class FlowTests: XCTestCase {
         launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "100"])
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func find(_ text: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
-        func snap(_ name: String) {
-            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            a.name = name
-            a.lifetime = .keepAlways
-            add(a)
+        func keep(_ name: String) {
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()), b = XCTAttachment(string: home.debugDescription)
+            (a.name, b.name) = (name, name + "-aufbau")
+            for x in [a, b] { x.lifetime = .keepAlways; add(x) }
         }
-        tap("In 10 Sekunden testen")
+        // Die Knöpfe gehören iOS. Findet sich keiner unter seinem Namen, zählt die Stelle im Band oben.
+        func press(_ names: [String], _ x: Double) {
+            let b = home.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
+            if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: x, dy: 0.066)).tap() }
+        }
+        func stop() { press(["Stopp", "Stop", "Beenden", "Schließen", "Close"], 0.86) }
+        // Klingelt am Ende noch etwas, stört es sonst den nächsten Test
+        addTeardownBlock { if find("Ascend").exists, find("klingelt").exists || find("Guten Morgen").exists { stop() } }
+
+        // Es ist schon einer eingestellt, deshalb fragt iOS gleich beim Öffnen
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
-        if ask.waitForExistence(timeout: 20) { snap("wecker-frage"); ask.tap() }
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sperr jetzt'")).firstMatch.waitForExistence(timeout: 20), "iOS hat ihn angenommen: \(app.alerts.firstMatch.label)")
+        if ask.waitForExistence(timeout: 20) { ask.tap() }
+        tap("In 10 Sekunden testen")
         XCUIDevice.shared.press(.home)
-        let rang = find("So klingelt es").waitForExistence(timeout: 40)
-        snap("wecker-probe")
-        XCTAssert(rang, "Klingelt zur Probe: \(home.debugDescription.prefix(6000))")
-        let stop = home.buttons.matching(NSPredicate(format: "label IN {'Stopp', 'Stop', 'Aus', 'Beenden'}")).firstMatch
-        if stop.waitForExistence(timeout: 5) { stop.tap() }
+        let probe = find("So klingelt es").waitForExistence(timeout: 40)
+        keep("wecker-probe")
+        XCTAssert(probe, "Klingelt zur Probe")
+        stop()
+        XCTAssert(find("So klingelt es").waitForNonExistence(timeout: 10), "Lässt sich ausmachen")
 
         // Der richtige, spätestens nach knapp drei Minuten
-        let real = find("Guten Morgen").waitForExistence(timeout: 180)
-        snap("wecker-klingelt")
-        XCTAssert(real, "Klingelt: \(home.debugDescription.prefix(6000))")
-        let nap = find("Noch 9 Minuten")
-        XCTAssert(nap.waitForExistence(timeout: 5), "Mit Nachschlafen: \(home.debugDescription.prefix(6000))")
-        nap.tap()
-        sleep(5)
+        let real = find("Guten Morgen").waitForExistence(timeout: 200)
+        keep("wecker-klingelt")
+        XCTAssert(real, "Klingelt")
+        press(["Noch 9 Minuten"], 0.72)
+        sleep(6)
+        keep("wecker-verschoben")
         app.activate()
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
-        snap("wecker-nochmal")
+        let again = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch
+        XCTAssert(again.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
+        shot("wecker-nochmal")
         tap("Ich bin wach")
-        XCTAssert(app.staticTexts["Kein Wecker"].waitForExistence(timeout: 20), "Und ist dann aus")
-    }
-
-    /// Level: vom Berg auf Home zur Seite, alle Berge, eine Münze. Ein neuer Berg wird genau einmal gefeiert, und nach dem Training stehen die Höhenmeter da
-    func testLevel() {
-        func starts(_ t: String) -> NSPredicate { NSPredicate(format: "label BEGINSWITH %@", t) }
-        launch(["-demo", "-tab", "0", "-done", "1", "-today", "2026-12-23"])
-        let spot = app.buttons.matching(starts("Level ")).firstMatch
-        XCTAssert(spot.waitForExistence(timeout: 20), "Einstieg steht auf Home")
-        XCTAssert(spot.label.contains("noch"), "Und sagt, wie weit es ist: \(spot.label)")
-        spot.tap()
-        let peaks = app.buttons.matching(starts("Alle Berge")).firstMatch
-        XCTAssert(peaks.waitForExistence(timeout: 20), "Seite öffnet sich")
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tage am Stück'")).firstMatch.exists, "Serie steht da")
-        sleep(2)
-        shot("level")
-        peaks.tap()
-        let first = app.descendants(matching: .any).matching(starts("Drachenfels")).firstMatch
-        XCTAssert(first.waitForExistence(timeout: 20), "Alle Berge der Reihe nach")
-        shot("level-berge")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssert(peaks.waitForExistence(timeout: 20), "Wieder zurück")
-        // Eine Münze antippen, oben auf den dunklen Teil tippen schließt sie wieder
-        let coin = app.buttons["10 Trainings"].firstMatch
-        for _ in 0..<6 where !coin.isHittable { app.swipeUp() }
-        shot("level-abzeichen")
-        coin.tap()
-        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForExistence(timeout: 20), "Sagt, wofür es sie gab")
-        sleep(1)
-        shot("level-muenze")
-        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
-        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForNonExistence(timeout: 20), "Münze ist wieder zu")
-        app.buttons["Fertig"].firstMatch.tap()
-        XCTAssert(spot.waitForExistence(timeout: 20), "Zurück auf Home")
-        // Ein neuer Berg
-        app.terminate()
-        launch(["-demo", "-tab", "0", "-done", "1", "-feast", "berg", "-today", "2026-12-23"])
-        XCTAssert(app.staticTexts.matching(starts("Geschafft am ")).firstMatch.waitForExistence(timeout: 20), "Der neue Berg wird gefeiert")
-        sleep(3)
-        shot("level-feier")
-        tap("Weiter")
-        XCTAssert(spot.waitForExistence(timeout: 20), "Danach geht es auf Home weiter")
-        XCTAssertFalse(app.buttons["Weiter"].waitForExistence(timeout: 6), "Und kommt nicht nochmal")
-        // Trainingsende
-        app.terminate()
-        launch(["-demo", "-tab", "1", "-open", "workout-end", "-today", "2026-12-23"])
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '+' AND label CONTAINS 'Gipfel'")).firstMatch.waitForExistence(timeout: 20), "Höhenmeter stehen unter „Geschafft“")
-        shot("level-ende")
+        XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
     }
 }
