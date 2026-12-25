@@ -57,6 +57,7 @@ enum Demo {
         if value("-ask") == nil { d.dadWeek = today.weekStart }
         if value("-both") != nil { d.week[today.weekday] = .both }
         if value("-remind") != nil { d.settings.morningReminder = true }
+        if value("-coach") != nil { d.settings.coach = true }
         // -wake on: Wecker an, school: nur an Schultagen, once: morgen anders
         if let v = value("-wake") {
             (d.settings.wake, d.settings.wakeWork, d.settings.wakeFree) = (Wake(free: v != "school"), 6.5, 9)

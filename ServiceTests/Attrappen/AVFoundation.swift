@@ -31,9 +31,10 @@ public final class AVAudioPlayer: @unchecked Sendable {
   public static var silence: Bool { all.contains { $0.value?.isPlaying == true && $0.value?.quiet == true && $0.value?.numberOfLoops == -1 } }
 }
 public enum AVSpeechBoundary { case immediate, word }
-public final class AVSpeechSynthesisVoice { public init?(language: String?) {} }
-public final class AVSpeechUtterance { public let text: String; public init(string: String) { text = string }; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5 }
-public final class AVSpeechSynthesizer: @unchecked Sendable { nonisolated(unsafe) public static var said: [String] = []; public init() {}; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text) } }
+public enum AVSpeechSynthesisVoiceQuality: Int { case `default` = 1, enhanced, premium }
+public final class AVSpeechSynthesisVoice { public init?(language: String?) {}; public var language: String { "de-DE" }; public var quality: AVSpeechSynthesisVoiceQuality { .default }; public class func speechVoices() -> [AVSpeechSynthesisVoice] { [] } }
+public final class AVSpeechUtterance { public let text: String; public init(string: String) { text = string }; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5; public var preUtteranceDelay: TimeInterval = 0 }
+public final class AVSpeechSynthesizer: @unchecked Sendable { nonisolated(unsafe) public static var said: [String] = []; nonisolated(unsafe) public static var ducks: [Bool] = []; public init() {}; public var usesApplicationAudioSession = true; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text); Self.ducks.append(!usesApplicationAudioSession) } }
 
 public final class AVAudioSessionPortDescription { public let portType: AVAudioSession.Port; public init(_ p: AVAudioSession.Port) { portType = p } }
 public final class AVAudioSessionRouteDescription { public let outputs: [AVAudioSessionPortDescription]; public init(_ o: [AVAudioSession.Port]) { outputs = o.map(AVAudioSessionPortDescription.init) } }

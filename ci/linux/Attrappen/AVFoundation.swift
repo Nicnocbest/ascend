@@ -51,9 +51,10 @@ public final class AVAudioSession { public class var interruptionNotification: N
   public static func sharedInstance() -> AVAudioSession { AVAudioSession() }; public func setCategory(_ c: Category, options: CategoryOptions = []) throws {}; public func setActive(_ a: Bool, options: SetActiveOptions = []) throws {} }
 public final class AVAudioPlayer { public init(data: Data) throws {}; public var currentTime = 0.0; public var numberOfLoops = 0; public var isPlaying: Bool { false }; @discardableResult public func play() -> Bool { true }; public func pause() {}; public func stop() {} }
 public enum AVSpeechBoundary { case immediate, word }
-public final class AVSpeechSynthesisVoice { public init?(language: String?) {} }
-public final class AVSpeechUtterance { public init(string: String) {}; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5 }
-public final class AVSpeechSynthesizer: @unchecked Sendable { public init() {}; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) {} }
+public enum AVSpeechSynthesisVoiceQuality: Int { case `default` = 1, enhanced, premium }
+public final class AVSpeechSynthesisVoice { public init?(language: String?) {}; public var language: String { "de-DE" }; public var quality: AVSpeechSynthesisVoiceQuality { .default }; public class func speechVoices() -> [AVSpeechSynthesisVoice] { [] } }
+public final class AVSpeechUtterance { public init(string: String) {}; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5; public var preUtteranceDelay: TimeInterval = 0 }
+public final class AVSpeechSynthesizer: @unchecked Sendable { public init() {}; public var usesApplicationAudioSession = true; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) {} }
 // Video schreiben (für Timelapse)
 public struct CMTime: Sendable { public init(seconds: Double, preferredTimescale: Int32) {}; public static let zero = CMTime(seconds: 0, preferredTimescale: 1) }
 public struct AVFileType: Sendable { public static let mp4 = AVFileType() }

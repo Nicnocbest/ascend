@@ -210,7 +210,7 @@ struct Settings: Codable, Equatable {
     var modDone: Day? = nil
     /// Der Wecker. nil heißt: aus
     var wake: Wake? = nil
-    /// Stimme im Training. nil heißt: an
+    /// Stimme im Training. nil heißt: an, sobald Kopfhörer drin sind. true: immer
     var coach: Bool? = nil
 }
 

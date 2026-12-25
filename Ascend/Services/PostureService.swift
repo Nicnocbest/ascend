@@ -35,7 +35,7 @@ final class PostureService {
 
     /// Bewegt die Figur, solange die Seite offen ist: nach vorn, zur Seite, Blick
     @ObservationIgnored var onPose: ((Double, Double, Double) -> Void)?
-    @ObservationIgnored let tone = EarTone()
+    @ObservationIgnored let tone = EarTone.shared
     @ObservationIgnored private let sensor: HeadSensor
     @ObservationIgnored private var watch = PostureGuard()
     @ObservationIgnored private var fit = PostureFit()

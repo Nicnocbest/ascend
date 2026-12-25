@@ -56,6 +56,8 @@ struct WarmupView: View {
         }
         .padding(.horizontal, 24)
         .sensoryFeedback(.success, trigger: beat)
+        .onAppear { CoachService.shared.step(step) }
+        .onChange(of: index) { CoachService.shared.step(step) }
         // Wer weggeht, soll nicht alles verpassen
         .onChange(of: scene) { _, s in if s == .background { clock.pause() } }
     }
@@ -82,8 +84,7 @@ struct WarmupView: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(title), \(index + 1) von \(steps.count)")
-            // Gegengewicht zum Kreuz, damit die Striche mittig sitzen
-            Color.clear.frame(width: 44, height: 44)
+            CoachButton()
         }
         .buttonStyle(.plain)
         .padding(.top, 6)

@@ -449,7 +449,7 @@ struct DrillView: View {
         }
         .background(.black)
         .onAppear { PostureService.shared.hold(true); UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { PostureService.shared.hold(false); UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { PostureService.shared.hold(false); CoachService.shared.end(); UIApplication.shared.isIdleTimerDisabled = false }
     }
 }
 

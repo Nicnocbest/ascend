@@ -1,10 +1,16 @@
 import AVFoundation
 import AudioToolbox
+import UIKit
 
 /// Töne und Stimme im Ohr. Eine unhörbar leise Spur hält Ascend am Laufen, auch wenn das iPhone gesperrt ist. Deine Musik läuft daneben weiter.
 @MainActor
 final class EarTone {
-    private(set) var on = false
+    static let shared = EarTone()
+
+    /// Wer die leise Spur braucht. Sie hört erst auf, wenn niemand mehr da ist.
+    enum User { case posture, coach }
+    private var users: Set<User> = []
+    var on: Bool { !users.isEmpty }
     /// Was mit dem Ton passiert, fürs Protokoll
     var note: (String) -> Void = { _ in }
     /// Kopfhörer rein, raus oder gewechselt
@@ -12,6 +18,12 @@ final class EarTone {
     private var silence: AVAudioPlayer?
     private var sound: AVAudioPlayer?
     private let voice = AVSpeechSynthesizer()
+    /// Für das Training, solange Ascend offen ist: Ihre Tonsitzung führt iOS selbst und macht die Musik beim Sprechen leiser
+    private let loud: AVSpeechSynthesizer = {
+        let v = AVSpeechSynthesizer()
+        v.usesApplicationAudioSession = false
+        return v
+    }()
     private var failing = false
 
     /// Nicht ganz still, sondern an der untersten Grenze. Reine Nullen könnte iOS für „spielt nichts“ halten und Ascend schlafen legen.
@@ -32,7 +44,7 @@ final class EarTone {
             MainActor.assumeIsolated {
                 self?.silence = nil
                 self?.sound = nil
-                if self?.on == true { self?.start() }
+                if self?.on == true { self?.run() }
             }
         }
     }
@@ -40,14 +52,18 @@ final class EarTone {
     private func broken(_ over: Bool) {
         guard on else { return }
         note(over ? "Unterbrechung vorbei" : "Ton unterbrochen")
-        if over { start() }
+        if over { run() }
     }
 
     /// Läuft die leise Spur gerade wirklich?
     var runs: Bool { silence?.isPlaying == true }
 
-    func start() {
-        on = true
+    func start(_ who: User = .posture) {
+        users.insert(who)
+        run()
+    }
+
+    private func run() {
         guard Demo.hears else { return }
         // Läuft sie schon, nichts anfassen: Im Hintergrund kann jeder Griff an die Tonsitzung schiefgehen
         guard !runs else { return }
@@ -78,11 +94,11 @@ final class EarTone {
 
     /// Ein Anruf, andere Kopfhörer oder die Kamera halten die Spur manchmal an. Dann neu starten, sonst legt iOS die App schlafen.
     func check() {
-        if on, Demo.hears, !runs { start() }
+        if on, !runs { run() }
     }
 
-    func stop() {
-        on = false
+    func stop(_ who: User = .posture) {
+        guard users.remove(who) != nil, !on else { return }
         failing = false
         hush()
         guard Demo.hears else { return }
@@ -127,11 +143,31 @@ final class EarTone {
 
     func say(_ text: String) {
         guard !Demo.isOn else { return }
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "de-DE")
-        u.rate = 0.48
-        voice.speak(u)
+        voice.speak(words(text, 0.48))
     }
 
     func hush() { voice.stopSpeaking(at: .immediate) }
+
+    /// Im Training. Im Hintergrund darf keine neue Tonsitzung anfangen, da spricht sie über die leise Spur, und die Musik bleibt, wie sie ist.
+    func coach(_ text: String, after: Double = 0) {
+        guard Demo.hears else { return }
+        let u = words(text, 0.5)
+        u.preUtteranceDelay = after
+        (UIApplication.shared.applicationState == .background ? voice : loud).speak(u)
+    }
+
+    func quiet() {
+        voice.stopSpeaking(at: .immediate)
+        loud.stopSpeaking(at: .immediate)
+    }
+
+    private func words(_ text: String, _ rate: Float) -> AVSpeechUtterance {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = Self.best ?? AVSpeechSynthesisVoice(language: "de-DE")
+        u.rate = rate
+        return u
+    }
+
+    /// Die schönste deutsche Stimme, die auf dem iPhone geladen ist
+    private static let best = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "de-DE" && $0.quality != .default }.max { $0.quality.rawValue < $1.quality.rawValue }
 }

@@ -69,10 +69,12 @@ struct WorkoutView: View {
             if w == nil { w = begin(); prepare() }
             store.training = true
             PostureService.shared.hold(true)
+            CoachService.shared.begin()
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
-        .onDisappear { store.training = false; PostureService.shared.hold(false); UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
+        .onDisappear { store.training = false; PostureService.shared.hold(false); CoachService.shared.end(); UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
+        .onChange(of: warm.isEmpty ? w.map(Coach.Beat.init) : nil, initial: true) { if warm.isEmpty, let w { CoachService.shared.follow(w) } }
         .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0, focus: focus, place: place) }
         .sensoryFeedback(.success, trigger: beat)
         .confirmationDialog("Training beenden?", isPresented: $leaving, titleVisibility: .visible) {
@@ -144,6 +146,7 @@ struct WorkoutView: View {
             .animation(.snappy, value: w.logs)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Übung \(w.index + 1) von \(w.list.count)")
+            if w.phase != .finish { CoachButton() }
             if !offer.isEmpty, !w.canUndo {
                 Button { warm = offer } label: { GlassLabel(text: "Aufwärmen", icon: "figure.cooldown") }
             } else {
@@ -242,25 +245,11 @@ struct WorkoutView: View {
 
     /// Die Scheiben. Beim ersten Satz nach einer anderen Übung rutscht um, was sich ändert, und steht als Satz darunter.
     private func rack(_ w: Workout, _ room: Room) -> some View {
-        let e = w.exercise, from = loaded(w)
-        let change: String? = from.flatMap { old in
-            guard let now = Rack.side(e, w.load), let a = Progression.plates(old), let b = Progression.plates(now) else { return nil }
-            return Rack.change(from: a, to: b)
-        }
-        return VStack(alignment: .leading, spacing: 3) {
-            Plates(exercise: e, load: w.load, from: from, tall: room.tight ? 40 : 48).id(e.id)
-            if let change { Text(change).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true).lineLimit(2) }
+        VStack(alignment: .leading, spacing: 3) {
+            Plates(exercise: w.exercise, load: w.load, from: w.loaded, tall: room.tight ? 40 : 48).id(w.exercise.id)
+            if let change = w.change { Text(change).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true).lineLimit(2) }
         }
         .padding(.vertical, 4)
-    }
-
-    /// kg je Seite, die von der letzten Übung noch auf der Stange liegen. Nur vor dem ersten Satz.
-    private func loaded(_ w: Workout) -> Double? {
-        guard w.logs[w.index].sets.isEmpty else { return nil }
-        for i in (0..<w.index).reversed() {
-            if let s = w.logs[i].sets.last, let side = Rack.side(w.list[i], s.load) { return side }
-        }
-        return nil
     }
 
     // MARK: Halten
@@ -457,5 +446,18 @@ private struct Summit: View {
         var d = store.data
         d.sessions.append(workout.session(pain: []))
         return Ascent.shape(d, today: store.today)
+    }
+}
+
+/// Schaltet die Stimme mitten im Training an und aus
+struct CoachButton: View {
+    private let coach = CoachService.shared
+
+    var body: some View {
+        Button { coach.toggle() } label: { GlassIcon(name: coach.speaks ? "speaker.wave.2.fill" : "speaker.slash.fill", size: 14) }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: coach.speaks)
+            .accessibilityLabel("Stimme")
+            .accessibilityValue(coach.speaks ? "an" : "aus")
     }
 }
