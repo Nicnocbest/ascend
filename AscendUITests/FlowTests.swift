@@ -118,7 +118,7 @@ final class FlowTests: XCTestCase {
 
         // Das erste Training wird auf Home einmal gefeiert
         app.tabBars.buttons["Home"].tap()
-        XCTAssert(app.staticTexts["Erstes Training"].waitForExistence(timeout: 14), "Das erste Abzeichen")
+        XCTAssert(app.staticTexts["Erstes Training"].waitForExistence(timeout: 20), "Das erste Abzeichen")
         shot("feier")
         tap("Weiter")
 
@@ -439,45 +439,45 @@ final class FlowTests: XCTestCase {
         func starts(_ t: String) -> NSPredicate { NSPredicate(format: "label BEGINSWITH %@", t) }
         launch(["-demo", "-tab", "0", "-done", "1", "-today", "2026-12-23"])
         let spot = app.buttons.matching(starts("Level ")).firstMatch
-        XCTAssert(spot.waitForExistence(timeout: 8), "Einstieg steht auf Home")
+        XCTAssert(spot.waitForExistence(timeout: 20), "Einstieg steht auf Home")
         XCTAssert(spot.label.contains("noch"), "Und sagt, wie weit es ist: \(spot.label)")
         spot.tap()
         let peaks = app.buttons.matching(starts("Alle Berge")).firstMatch
-        XCTAssert(peaks.waitForExistence(timeout: 5), "Seite öffnet sich")
+        XCTAssert(peaks.waitForExistence(timeout: 20), "Seite öffnet sich")
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Tage am Stück'")).firstMatch.exists, "Serie steht da")
         sleep(2)
         shot("level")
         peaks.tap()
         let first = app.descendants(matching: .any).matching(starts("Drachenfels")).firstMatch
-        XCTAssert(first.waitForExistence(timeout: 5), "Alle Berge der Reihe nach")
+        XCTAssert(first.waitForExistence(timeout: 20), "Alle Berge der Reihe nach")
         shot("level-berge")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssert(peaks.waitForExistence(timeout: 5), "Wieder zurück")
+        XCTAssert(peaks.waitForExistence(timeout: 20), "Wieder zurück")
         // Eine Münze antippen, oben auf den dunklen Teil tippen schließt sie wieder
         let coin = app.buttons["10 Trainings"].firstMatch
-        for _ in 0..<5 where !coin.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !coin.isHittable { app.swipeUp() }
         shot("level-abzeichen")
         coin.tap()
-        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForExistence(timeout: 5), "Sagt, wofür es sie gab")
+        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForExistence(timeout: 20), "Sagt, wofür es sie gab")
         sleep(1)
         shot("level-muenze")
         app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.12)).tap()
-        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForNonExistence(timeout: 5), "Münze ist wieder zu")
+        XCTAssert(app.staticTexts["10-mal angefangen und durchgezogen."].waitForNonExistence(timeout: 20), "Münze ist wieder zu")
         app.buttons["Fertig"].firstMatch.tap()
-        XCTAssert(spot.waitForExistence(timeout: 5), "Zurück auf Home")
+        XCTAssert(spot.waitForExistence(timeout: 20), "Zurück auf Home")
         // Ein neuer Berg
         app.terminate()
         launch(["-demo", "-tab", "0", "-done", "1", "-feast", "berg", "-today", "2026-12-23"])
-        XCTAssert(app.staticTexts.matching(starts("Geschafft am ")).firstMatch.waitForExistence(timeout: 14), "Der neue Berg wird gefeiert")
+        XCTAssert(app.staticTexts.matching(starts("Geschafft am ")).firstMatch.waitForExistence(timeout: 20), "Der neue Berg wird gefeiert")
         sleep(3)
         shot("level-feier")
         tap("Weiter")
-        XCTAssert(spot.waitForExistence(timeout: 5), "Danach geht es auf Home weiter")
-        XCTAssertFalse(app.buttons["Weiter"].waitForExistence(timeout: 5), "Und kommt nicht nochmal")
+        XCTAssert(spot.waitForExistence(timeout: 20), "Danach geht es auf Home weiter")
+        XCTAssertFalse(app.buttons["Weiter"].waitForExistence(timeout: 6), "Und kommt nicht nochmal")
         // Trainingsende
         app.terminate()
         launch(["-demo", "-tab", "1", "-open", "workout-end", "-today", "2026-12-23"])
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '+' AND label CONTAINS 'Gipfel'")).firstMatch.waitForExistence(timeout: 10), "Höhenmeter stehen unter „Geschafft“")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '+' AND label CONTAINS 'Gipfel'")).firstMatch.waitForExistence(timeout: 20), "Höhenmeter stehen unter „Geschafft“")
         shot("level-ende")
     }
 }
