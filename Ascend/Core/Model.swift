@@ -208,6 +208,10 @@ struct Settings: Codable, Equatable {
     var neckCut: Day? = nil
     var cutBooked: Day? = nil
     var modDone: Day? = nil
+    /// Der Wecker. nil heißt: aus
+    var wake: Wake? = nil
+    /// Stimme im Training. nil heißt: an
+    var coach: Bool? = nil
 }
 
 struct AppData: Codable, Equatable {
@@ -257,6 +261,8 @@ struct AppData: Codable, Equatable {
     var fit: PostureFit? = nil
     /// Fotos von ganz nah und was darauf zu sehen war
     var skin: [SkinEntry]? = nil
+    /// Berge und Abzeichen, die du schon gefeiert hast. nil heißt: noch nie nachgesehen
+    var feats: [String]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

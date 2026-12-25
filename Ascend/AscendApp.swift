@@ -69,6 +69,8 @@ struct RootView: View {
             case .posture: PostureView()
             case .skin: SkinView()
             case .contour: NavigationStack { ContourView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { way.open = nil } } } }
+            case .level: LevelView()
+            case .wake: NavigationStack { WakeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { way.open = nil } } } }
             }
         }
         .modifier(WhatsNew(ready: (lock.open || !guarded) && store.data.settings.onboarded && way.open == nil && router.open == nil))

@@ -88,7 +88,7 @@ final class Way {
     static let shared = Way()
 
     enum Spot: String, Identifiable {
-        case warn, sleep, posture, skin, contour
+        case warn, sleep, posture, skin, contour, level, wake
         var id: String { rawValue }
     }
 
