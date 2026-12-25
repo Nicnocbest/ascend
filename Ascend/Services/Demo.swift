@@ -181,6 +181,16 @@ enum Demo {
         return (right + left).flatMap { [$0.0, $0.1] }
     }
 
+    /// Solange `SkinTips` zu den Beispieldaten nichts sagt
+    static var tips: [SkinTip] {
+        guard value("-skin") != nil else { return [] }
+        return [
+            SkinTip(id: "demo-wash", title: "Lauwarm waschen", text: "Morgens und abends mit den Fingerspitzen, nicht schrubben."),
+            SkinTip(id: "demo-hands", title: "Finger weg", text: "Drückst du daran, wird es röter und bleibt länger."),
+            SkinTip(id: "demo-water", title: "Heute lieber Wasser statt Cola", text: "Bei manchen macht viel Zucker mehr Pickel. Sicher belegt ist es nicht."),
+        ]
+    }
+
     /// Gezeichnetes Gesicht statt eines echten Fotos: "demo-12" von vorne, "demo-left-12" von der Seite
     static func portrait(_ file: String) -> UIImage? {
         for a in [Angle.left, .right] where file.hasPrefix("demo-\(a.rawValue)-") { return profile(Int(file.split(separator: "-").last ?? "") ?? 0, a) }
