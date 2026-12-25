@@ -38,7 +38,7 @@ struct WakeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if service.access == .denied, store.data.settings.wake != nil { shut.padding(.bottom, 18) }
                 Hairline()
-                row("Schultage", "Montag bis Freitag, nicht in den Ferien", false)
+                row("Schultage", "Mo bis Fr, ohne Ferien", false)
                 Hairline()
                 row("Freie Tage", "Wochenende und Ferien", true)
                 Hairline()
@@ -68,8 +68,8 @@ struct WakeView: View {
         let hours = at.map { $0.timeIntervalSince(now) / 3600 } ?? 24
         return ZStack(alignment: .topLeading) {
             if at != nil {
-                Horizon(rise: 0.16 + 0.42 * (1 - min(1, max(0, hours / 10))))
-                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.62), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                Horizon(rise: 0.25 + 0.40 * (1 - min(1, max(0, hours / 10))))
+                    .mask { LinearGradient(stops: [.init(color: .black, location: 0.74), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
                     .transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -86,7 +86,7 @@ struct WakeView: View {
             .padding(.horizontal, 24)
             .padding(.top, 12)
         }
-        .frame(maxWidth: .infinity, minHeight: at == nil ? 150 : 316, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: at == nil ? 150 : 330, alignment: .topLeading)
     }
 
     private func title(_ day: Day, _ today: Day) -> String {
@@ -139,7 +139,7 @@ struct WakeView: View {
 
     private func turn(_ free: Bool, _ on: Bool) async {
         if on, !(await service.allow()) { blocked = true; return }
-        store.update { Wake.set(&$0, free: free, on, today: store.today) }
+        store.update { Wake.set(&$0, free: free, on, from: Wake.morning($0, now: Demo.now)) }
     }
 
     // MARK: Nur einmal anders

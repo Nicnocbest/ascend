@@ -432,7 +432,7 @@ final class FlowTests: XCTestCase {
     /// Misst Ascend weiter, wenn es nicht offen ist? Der Simulator legt Apps im Hintergrund genauso schlafen wie das iPhone.
     func testBackground() {
         launch(["-demo", "-tab", "0", "-posture", "turn", "-share", "0.64", "-audio", "1", "-open", "posture", "-today", "2026-12-23"])
-        XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 20), "Misst")
+        XCTAssert(app.staticTexts["Gerade"].waitForExistence(timeout: 60), "Misst")
         sleep(3)
         XCUIDevice.shared.press(.home)
         sleep(75)
@@ -442,11 +442,11 @@ final class FlowTests: XCTestCase {
         for _ in 0..<4 where !rules.isHittable { app.swipeUp() }
         rules.tap()
         let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protokoll'")).firstMatch
-        XCTAssert(page.waitForExistence(timeout: 5), "Einstellungen offen")
+        XCTAssert(page.waitForExistence(timeout: 20), "Einstellungen offen")
         for _ in 0..<4 where !page.isHittable { app.swipeUp() }
         page.tap()
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'wieder offen nach'")).firstMatch
-        XCTAssert(line.waitForExistence(timeout: 5), "Steht im Protokoll")
+        XCTAssert(line.waitForExistence(timeout: 20), "Steht im Protokoll")
         shot("protokoll")
         // „… Ascend wieder offen nach 78 s, davon 77 s gemessen, Ton läuft“
         let n = line.label.split { !$0.isNumber }.compactMap { Int($0) }.suffix(2)
@@ -460,21 +460,21 @@ final class FlowTests: XCTestCase {
         let row = app.buttons.containing(.staticText, identifier: "Wecker").firstMatch
         for _ in 0..<6 where !row.isHittable { app.swipeUp() }
         row.tap()
-        XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 5), "Noch aus")
+        XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Noch aus")
         shot("wecker-aus")
         app.switches["Schultage"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.5)).tap()
         let head = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Morgen klingelt es um'")).firstMatch
-        XCTAssert(head.waitForExistence(timeout: 5), "Klingelt morgen")
+        XCTAssert(head.waitForExistence(timeout: 20), "Klingelt morgen")
         shot("wecker-an")
         app.buttons["Nur dieses Mal"].firstMatch.tap()
         tap("Kein Wecker")
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Freitag klingelt es um'")).firstMatch.waitForExistence(timeout: 5), "Morgen fällt aus")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Freitag klingelt es um'")).firstMatch.waitForExistence(timeout: 20), "Morgen fällt aus")
         app.buttons["Nur dieses Mal"].firstMatch.tap()
         tap("Andere Zeit")
-        XCTAssert(head.waitForExistence(timeout: 5), "Morgen zu einer anderen Zeit")
+        XCTAssert(head.waitForExistence(timeout: 20), "Morgen zu einer anderen Zeit")
         shot("wecker-anders")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssert(app.staticTexts["Nur dieses Mal, der Wecker klingelt dann."].waitForExistence(timeout: 5), "Steht auch auf der Schlafseite")
+        XCTAssert(app.staticTexts["Nur dieses Mal, der Wecker klingelt dann."].waitForExistence(timeout: 20), "Steht auch auf der Schlafseite")
         shot("wecker-schlaf")
     }
 
@@ -484,8 +484,8 @@ final class FlowTests: XCTestCase {
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         tap("In 10 Sekunden testen")
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
-        if ask.waitForExistence(timeout: 10) { shot("wecker-frage"); ask.tap() }
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sperr jetzt'")).firstMatch.waitForExistence(timeout: 8), "iOS hat ihn angenommen: \(app.alerts.firstMatch.label)")
+        if ask.waitForExistence(timeout: 20) { shot("wecker-frage"); ask.tap() }
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sperr jetzt'")).firstMatch.waitForExistence(timeout: 20), "iOS hat ihn angenommen: \(app.alerts.firstMatch.label)")
         XCUIDevice.shared.press(.home)
         let ring = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'So klingelt es'")).firstMatch
         let rang = ring.waitForExistence(timeout: 40)

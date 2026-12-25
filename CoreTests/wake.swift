@@ -16,11 +16,11 @@ func testWake() {
 
     // Einschalten: Die Zeit steht danach fest, auch wenn du später aufwachst
     d.settings.wakeWork = 6.5
-    Wake.set(&d, free: false, true, today: wed)
+    Wake.set(&d, free: false, true, from: wed)
     check(d.settings.wake == Wake() && d.settings.wakeWork == 6.5 && d.settings.wakeFree == nil, "Eingeschaltet, nur für Schultage")
     var drift = AppData(startDay: wed)
     for i in 0..<20 { drift.health[(wed - i).iso] = HealthDay(sleep: 8, bed: -1, wake: 7.25, awake: 0.3) }
-    Wake.set(&drift, free: false, true, today: wed + 1)
+    Wake.set(&drift, free: false, true, from: wed + 1)
     let pinned = drift.settings.wakeWork
     for i in 1..<6 { drift.health[(wed + i).iso] = HealthDay(sleep: 8, bed: 0, wake: 9, awake: 0.3) }
     check(pinned == 7.25 && Wake.hour(drift, on: wed + 6) == 7.25, "Wandert nicht mit deinen Nächten mit")
@@ -29,18 +29,18 @@ func testWake() {
     func times(_ d: AppData, _ now: Date) -> [String] { Wake.rings(d, now: now, cal).map { r in let c = cal.dateComponents([.day, .hour, .minute], from: r.at); return "\(c.day!) \(c.hour!):\(c.minute!)" } }
     check(times(d, noon) == ["21 6:30", "22 6:30", "25 6:30", "26 6:30", "27 6:30"], "Nur an Schultagen: \(times(d, noon))")
     check(times(d, at(wed, 6, 29)).first == "20 6:30" && times(d, at(wed, 6, 30)).first == "21 6:30", "Heute nur, solange es noch nicht so weit ist")
-    Wake.set(&d, free: true, true, today: wed)
+    Wake.set(&d, free: true, true, from: wed)
     check(d.settings.wakeFree == 9, "Und für freie Tage, wenn du ihn da einschaltest")
     check(times(d, noon) == ["21 6:30", "22 6:30", "23 9:0", "24 9:0", "25 6:30", "26 6:30", "27 6:30"], "Auch am Wochenende: \(times(d, noon))")
-    Wake.set(&d, free: true, false, today: wed)
+    Wake.set(&d, free: true, false, from: wed)
     check(d.settings.wake == Wake() && d.settings.wakeFree == 9, "Die Zeit bleibt für das nächste Mal")
     var none = d
-    Wake.set(&none, free: false, false, today: wed)
+    Wake.set(&none, free: false, false, from: wed)
     check(Wake.next(none, now: noon, cal) == nil && Wake.line(none, now: noon, cal) == "Klingelt auch bei Stumm und „Nicht stören“", "Beides aus")
     Wake.once(&none, wed + 1, 5)
     check(times(none, noon) == ["21 5:0"], "Einmal klingeln geht auch so: \(times(none, noon))")
     var holiday = AppData(startDay: Day(2026, 12, 1))
-    Wake.set(&holiday, free: false, true, today: Day(2026, 12, 25))
+    Wake.set(&holiday, free: false, true, from: Day(2026, 12, 25))
     check(holiday.settings.wakeWork == 6.5, "Auch mitten in den Ferien: \(String(describing: holiday.settings.wakeWork))")
 
     // Ferien: Er schweigt, sagt aber, wann es wieder losgeht

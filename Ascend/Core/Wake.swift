@@ -97,12 +97,12 @@ extension Wake {
     // MARK: Einstellen
 
     /// Schaltet ihn für Schultage oder für freie Tage ein und aus. Ohne eigene Zeit gilt ab jetzt fest die, zu der du sonst aufwachst.
-    /// Sonst würde er mit deinen Nächten mitwandern.
-    static func set(_ d: inout AppData, free: Bool, _ on: Bool, today: Day) {
+    /// Sonst würde er mit deinen Nächten mitwandern. from: der nächste Morgen
+    static func set(_ d: inout AppData, free: Bool, _ on: Bool, from: Day) {
         var w = d.settings.wake ?? Wake(work: false)
         if free { w.free = on } else { w.work = on }
         d.settings.wake = w
-        guard on, (free ? d.settings.wakeFree : d.settings.wakeWork) == nil, let day = (0..<60).map({ today + $0 }).first(where: { Bedtime.free($0) == free && w.once?.day != $0 }) else { return }
+        guard on, (free ? d.settings.wakeFree : d.settings.wakeWork) == nil, let day = (0..<60).map({ from + $0 }).first(where: { Bedtime.free($0) == free && w.once?.day != $0 }) else { return }
         let h = Bedtime.wake(d, on: day).hour
         if free { d.settings.wakeFree = h } else { d.settings.wakeWork = h }
     }
