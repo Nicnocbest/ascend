@@ -102,3 +102,13 @@ extension AVCaptureDevice {
   public var lensAperture: Float { 0 }
 }
 extension CMTime { public var seconds: Double { 0 } }
+
+// Tiefe aus der Face-ID-Kamera
+public let kCVPixelFormatType_DepthFloat32: OSType = 1717855600, kCVPixelFormatType_DepthFloat16: OSType = 1751410032, kCVPixelFormatType_DisparityFloat32: OSType = 1717856627, kCVPixelFormatType_DisparityFloat16: OSType = 1751411059
+public class AVCameraCalibrationData: NSObject {}
+public class AVDepthData: NSObject { public var depthDataMap: CVPixelBuffer { CVPixelBuffer() }; public var depthDataType: OSType { 0 }; public func converting(toDepthDataType t: OSType) -> Self { self }; public var isDepthDataFiltered: Bool { false }; public var cameraCalibrationData: AVCameraCalibrationData? { nil } }
+public protocol AVCaptureDepthDataOutputDelegate: NSObjectProtocol { func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput depthData: AVDepthData, timestamp: CMTime, connection: AVCaptureConnection) }
+public final class AVCaptureDepthDataOutput: AVCaptureOutput { public override init() {}; public func setDelegate(_ delegate: (any AVCaptureDepthDataOutputDelegate)?, callbackQueue: DispatchQueue?) {}; public var alwaysDiscardsLateDepthData = true; public var isFilteringEnabled = true }
+public func CMFormatDescriptionGetMediaSubType(_ f: CMFormatDescription) -> UInt32 { 0 }
+extension AVCaptureDevice.Format { public var supportedDepthDataFormats: [AVCaptureDevice.Format] { [] } }
+extension AVCaptureDevice { public var activeDepthDataFormat: Format? { get { nil } set {} } }

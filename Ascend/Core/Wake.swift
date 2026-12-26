@@ -14,6 +14,8 @@ struct Wake: Codable, Equatable {
     /// Am Wochenende und in den Ferien
     var free = false
     var once: Once? = nil
+    /// So viele Liegestütze, bis er Ruhe gibt. nil heißt: Ausmachen reicht
+    var task: Int? = nil
 }
 
 extension Wake {

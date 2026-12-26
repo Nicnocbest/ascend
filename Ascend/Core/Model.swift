@@ -212,6 +212,8 @@ struct Settings: Codable, Equatable {
     var wake: Wake? = nil
     /// Stimme im Training. nil heißt: an, sobald Kopfhörer drin sind. true: immer
     var coach: Bool? = nil
+    /// Nicken statt tippen im Training. nil heißt: an, sobald AirPods drin sind, die Bewegung messen
+    var nod: Bool? = nil
 }
 
 struct AppData: Codable, Equatable {
@@ -263,6 +265,10 @@ struct AppData: Codable, Equatable {
     var skin: [SkinEntry]? = nil
     /// Berge und Abzeichen, die du schon gefeiert hast. nil heißt: noch nie nachgesehen
     var feats: [String]? = nil
+    /// Scans vom Kopf fürs Hologramm, die ältesten zuerst
+    var heads: [HeadScan]? = nil
+    /// Tag, an dem die Aufgabe vom Wecker erledigt oder ausgelassen war
+    var tasked: Day? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 
