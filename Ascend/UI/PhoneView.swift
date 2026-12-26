@@ -85,10 +85,12 @@ struct PhoneView: View {
 
     /// Je mehr noch da ist, desto höher steht das Licht
     private func head(_ p: Phone, _ b: Phone.Balance, _ end: Date?, _ now: Date) -> some View {
-        ZStack(alignment: .topLeading) {
-            Horizon(rise: end != nil ? 0.62 : 0.16 + 0.42 * Double(b.left) / Double(max(1, b.total)))
+        // Ist etwas offen, geht die Sonne mit der gezahlten Zeit unter
+        let share = end.map { min(1, max(0, $0.timeIntervalSince(now) / Double(max(1, p.paid.last?.minutes ?? 1) * 60))) } ?? Double(b.left) / Double(max(1, b.total))
+        return ZStack(alignment: .topLeading) {
+            Horizon(rise: 0.05 + 0.27 * share)
                 .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3), .init(color: .black, location: 0.74), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-                .animation(.easeInOut(duration: 1), value: b)
+                .animation(.easeInOut(duration: 1), value: share)
             VStack(alignment: .leading, spacing: 0) {
                 ScreenTitle("Handyzeit")
                 Group {
@@ -102,7 +104,7 @@ struct PhoneView: View {
             }
             .padding(.horizontal, 24)
         }
-        .frame(maxWidth: .infinity, minHeight: 330, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 384, alignment: .topLeading)
     }
 
     private func big(_ name: String, _ value: String, _ note: String) -> some View {

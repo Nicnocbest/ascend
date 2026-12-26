@@ -214,6 +214,12 @@ extension Phone {
         return h == 0 ? "\(m) Min." : r == 0 ? "\(h) Std." : "\(h) Std. \(r) Min."
     }
 
+    /// Ausgeschrieben, für ganze Sätze: 45 Minuten, 1 Stunde, 1 Stunde und 30 Minuten
+    static func words(_ m: Int) -> String {
+        let h = m / 60, r = m % 60, a = h == 1 ? "1 Stunde" : "\(h) Stunden", b = r == 1 ? "1 Minute" : "\(r) Minuten"
+        return h == 0 ? b : r == 0 ? a : "\(a) und \(b)"
+    }
+
     /// Restzeit, die herunterzählt: 12:31 oder 1:05:00
     static func left(_ s: TimeInterval) -> String {
         let t = max(0, Int(s.rounded(.up))), h = t / 3600, m = t / 60 % 60

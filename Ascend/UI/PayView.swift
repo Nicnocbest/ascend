@@ -57,6 +57,8 @@ struct PayView: View {
 
     private var rise: Double {
         if case .paid = stage { return 0.75 }
+        // Unter dem letzten Knopf, sonst liefe die Linie durch die Schrift
+        if left == 0 { return 0.02 }
         return 0.06 + 0.4 * Double(max(0, left - (over ? 0 : amount.minutes))) / Double(max(1, balance.total))
     }
 
@@ -197,7 +199,7 @@ struct PayView: View {
     /// Das Konto ist leer
     @ViewBuilder
     private var empty: some View {
-        words(balance.total == 0 ? "Heute ist zu" : "Für heute ist Schluss", balance.trained || rules.bonus == 0 ? "Neue \(Phone.text(rules.daily)) gibt es morgens um 4 Uhr." : "Neue \(Phone.text(rules.daily)) gibt es morgens um 4 Uhr. Oder du trainierst jetzt, das bringt \(Phone.text(rules.bonus)).")
+        words(balance.total == 0 ? "Heute ist zu" : "Für heute ist Schluss", "Morgens um 4 Uhr ist dein Konto wieder voll." + (balance.trained || rules.bonus == 0 ? "" : " Oder du trainierst jetzt, das bringt \(Phone.words(rules.bonus))."))
         if !balance.trained, rules.bonus > 0 {
             Button("Zum Training") { Way.shared.training = true; gate.close() }.buttonStyle(SolidButton())
             Button("Dann eben nicht") { gate.close() }.font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56).buttonStyle(RowButton()).modifier(Readable())
@@ -209,7 +211,7 @@ struct PayView: View {
     /// Die Zeit ist um
     @ViewBuilder
     private var stop: some View {
-        words("Zeit ist um", left > 0 ? "Auf deinem Konto sind noch \(Phone.text(left))." : "Dein Konto ist für heute leer.")
+        words("Zeit ist um", left > 0 ? "Auf deinem Konto sind noch \(Phone.words(left))." : "Dein Konto ist für heute leer.")
         Button("Fertig für jetzt") { gate.close() }.buttonStyle(SolidButton())
         Button(left > 0 ? "Nochmal zahlen" : "Was jetzt?") { go(.amount) }.font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56).buttonStyle(RowButton()).modifier(Readable())
     }

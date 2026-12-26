@@ -61,7 +61,7 @@ struct PhoneDials: View {
     var rules: Phone.Rules
     var set: (Phone.Rules) -> Void
 
-    private enum Before: Hashable { case none, push, math }
+    private enum Before: Hashable { case nothing, push, math }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -70,9 +70,9 @@ struct PhoneDials: View {
             title("Nach dem Training", "So viele kommen dazu").padding(.top, 26)
             Segments(options: options([0, 30, 60, 90], rules.bonus), selected: rules.bonus, name: { $0 == 0 ? "Keine" : "\($0)" }) { v in change { $0.bonus = v } }
             title("Vor dem Zahlen", "Was du jedes Mal dafür machst").padding(.top, 26)
-            Segments(options: [Before.none, .push, .math], selected: rules.toll == nil ? .none : rules.toll == .push ? .push : .math, name: { $0 == .none ? "Nichts" : $0 == .push ? "Liegestütze" : "Rechnen" }) { b in
+            Segments(options: [Before.nothing, .push, .math], selected: rules.toll == nil ? Before.nothing : rules.toll == .push ? .push : .math, name: { $0 == .nothing ? "Nichts" : $0 == .push ? "Liegestütze" : "Rechnen" }) { b in
                 change {
-                    $0.toll = b == .none ? nil : b == .push ? .push : .math
+                    $0.toll = b == .nothing ? nil : b == .push ? .push : .math
                     if let t = $0.toll, !t.counts.contains($0.count) { $0.count = t.counts[1] }
                 }
             }
@@ -233,7 +233,7 @@ struct PhoneLockView: View {
         .navigationTitle("Sperre")
         .navigationBarTitleDisplayMode(.inline)
         // Klingeln am Ende der Zeit braucht dieselbe Erlaubnis wie der Wecker
-        .task { _ = await AlarmService.shared.allow(); _ = await Notifier.allow() }
+        .task { if !Demo.isOn { _ = await AlarmService.shared.allow(); _ = await Notifier.allow() } }
     }
 }
 
@@ -343,7 +343,7 @@ struct PhoneExitView: View {
     private func text(_ p: Phone, _ now: Date) -> String {
         if p.ready(now), !p.fresh(now), let c = p.change { return "Mach bis \(Phone.when(c.from.addingTimeInterval(Phone.window), now: now)) \(Phone.exit) Liegestütze. Danach ist nichts mehr gesperrt." }
         if p.ready(now) { return "Du hast es gerade erst eingerichtet, deshalb geht es noch sofort." }
-        if let c = p.change, c.rules == nil { return "Ausschalten kannst du \(Phone.when(c.from, now: now)), drei Stunden lang. Verpasst du das, fängt es von vorn an." }
+        if let c = p.change, c.rules == nil { return "Ausschalten geht ab \(Phone.when(c.from, now: now)), drei Stunden lang. Verpasst du das, fängt es von vorn an." }
         return p.fresh(now) ? "Du hast es gerade erst eingerichtet, deshalb geht es noch sofort." : "Es dauert 24 Stunden und kostet danach \(Phone.exit) Liegestütze. Bis dahin gelten deine Regeln weiter."
     }
 }
@@ -392,7 +392,7 @@ struct PhoneSetup: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom) { Button(next, action: run).buttonStyle(SolidButton()).disabled(!on).padding(.horizontal, 24).padding(.vertical, 12) }
+        .safeAreaInset(edge: .bottom) { Button(next, action: run).buttonStyle(SolidButton()).disabled(!on).padding(.horizontal, 24).padding(.top, 34).padding(.bottom, 12).background { LinearGradient(colors: [.black.opacity(0), .black.opacity(0.85), .black], startPoint: .top, endPoint: .bottom).ignoresSafeArea() } }
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -87,7 +87,7 @@ func testPhone() {
     a.back(); a.back(); a.back(); check(a.minutes == 0 && PhoneAmount(30).minutes == 30, "Leer")
 
     // Worte
-    check(Phone.text(45) == "45 Min." && Phone.text(60) == "1 Std." && Phone.text(90) == "1 Std. 30 Min." && Phone.left(751) == "12:31" && Phone.left(3900) == "1:05:00" && Phone.left(-3) == "0:00" && Phone.left(59.2) == "1:00", "Zeiten")
+    check(Phone.text(45) == "45 Min." && Phone.text(60) == "1 Std." && Phone.text(90) == "1 Std. 30 Min." && Phone.words(45) == "45 Minuten" && Phone.words(60) == "1 Stunde" && Phone.words(61) == "1 Stunde und 1 Minute" && Phone.words(150) == "2 Stunden und 30 Minuten" && Phone.words(0) == "0 Minuten" && Phone.left(751) == "12:31" && Phone.left(3900) == "1:05:00" && Phone.left(-3) == "0:00" && Phone.left(59.2) == "1:00", "Zeiten")
     check(Phone.names([tik]) == "TikTok" && Phone.names([tik, you]) == "TikTok und YouTube" && Phone.names(Array(Phone.known.prefix(5))) == "TikTok, Instagram und 3 weitere", "Namen")
     check(Phone.when(at(day + 1, 17.0), now: at(day, 18), cal) == "morgen, 17:00 Uhr", Phone.when(at(day + 1, 17.0), now: at(day, 18), cal))
     check(Set(Phone.known.map(\.name)).count == Phone.known.count && Phone.known.allSatisfy { $0.link.flatMap(URL.init) != nil }, "Jede App nur einmal, jede mit Adresse")
