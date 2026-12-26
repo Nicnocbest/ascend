@@ -162,6 +162,8 @@ func testSums() {
     func round(_ seed: UInt64) -> [Sum] { var q = Quiz(seed: seed); return (0..<20).map { _ in defer { q.next() }; return q.sum } }
     check(round(5) == round(5) && round(5) != round(6) && Set(round(5).map(\.text)).count == 20, "Mit festem Startwert immer gleich")
     check(Quiz().sum != Quiz().sum || Quiz().sum != Quiz().sum, "Ohne ist es jedes Mal anders")
+    // Auf diese beiden verlassen sich die Bilder in ci/neu/rechnen.sh
+    check(round(1168).prefix(3).map(\.answer) == [183, 106, 25] && round(1168)[0].text == "17 × 7 + 64" && round(358)[2].answer == 126, "Startwerte der Bilder: \(round(1168).prefix(3).map(\.text)), \(round(358)[2].text)")
 
     // Tippen
     var q = Quiz(seed: 3)

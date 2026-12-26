@@ -61,16 +61,14 @@ struct MathStep: View {
 
     // MARK: Ablauf
 
-    private func press(_ n: Int) {
-        alive()
-        taps += 1
-        quiz.press(n)
-    }
+    private func press(_ n: Int) { tap { $0.press(n) } }
+    private func back() { tap { $0.back() } }
 
-    private func back() {
+    private func tap(_ change: (inout Quiz) -> Void) {
         alive()
         taps += 1
-        quiz.back()
+        change(&quiz)
+        say(typed)
     }
 
     private func enter() {
@@ -94,10 +92,12 @@ struct MathStep: View {
 
     private func next() { withAnimation(calm ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4)) { quiz.next() } }
 
-    /// VoiceOver sagt, ob es gestimmt hat, und liest gleich die nächste vor
+    /// Nur für VoiceOver: was jetzt dasteht, ob es gestimmt hat und gleich die nächste Aufgabe
     private func say(_ text: String) { UIAccessibility.post(notification: .announcement, argument: text) }
 
     // MARK: Teile
+
+    private var typed: String { quiz.typed.isEmpty ? "leer" : quiz.typed }
 
     private var left: String {
         let n = goal - quiz.solved
@@ -142,7 +142,7 @@ struct MathStep: View {
         .frame(height: room.line, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Deine Antwort")
-        .accessibilityValue(quiz.typed.isEmpty ? "noch leer" : quiz.typed)
+        .accessibilityValue(typed)
     }
 }
 
