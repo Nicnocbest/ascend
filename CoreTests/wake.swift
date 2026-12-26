@@ -70,7 +70,7 @@ func testWake() {
     check(times(match, at(sat, 8)).first == "25 6:30", "Danach zählt es nicht mehr")
 
     // Kennungen: hin und zurück, fremde bleiben fremd
-    for k in [Wake.Ring.Kind.wake, .nap, .test, .again] {
+    for k in [Wake.Ring.Kind.wake, .nap, .test, .again, .must] {
         let r = Wake.Ring(k, at(wed, 6, 30, 12))
         check(Wake.Ring(r.id) == r, "Rundreise \(k): \(r.id)")
     }
@@ -111,7 +111,7 @@ func testWake() {
     var push = d
     push.settings.wake?.task = 10
     func tasks(_ d: AppData, _ now: Date, _ heard: Bool? = nil) -> [String] { Wake.rings(d, now: now, heard: heard, cal).filter { $0.kind == .again }.map { r in let c = cal.dateComponents([.day, .hour, .minute], from: r.at); return "\(c.day!) \(c.hour!):\(c.minute!)" } }
-    check(tasks(d, noon).isEmpty && times(d, noon).count == 5, "Ohne Aufgabe bleibt alles wie vorher")
+    check(tasks(d, noon).isEmpty && times(d, noon).count == 5 && Wake.rings(d, now: noon, cal).allSatisfy { $0.kind == .wake } && Wake.rings(push, now: noon, cal).first?.kind == .must, "Ohne Aufgabe bleibt alles wie vorher")
     check(tasks(push, noon) == ["21 6:35"] && tasks(push, noon, true) == ["21 6:35"], "Eine Reserve, nur für den nächsten Morgen: \(tasks(push, noon))")
     check(tasks(push, noon, false) == ["21 6:35", "21 6:40", "21 6:45"], "Sagt iOS nie Bescheid, steht mehr bereit: \(tasks(push, noon, false))")
     let ring = at(wed, 6, 30)
@@ -137,7 +137,7 @@ func testWake() {
     c = Wake.change(want: Wake.rings(fit, now: at(wed, 6, 34), cal), have: [soon, spare] + after, on: true)
     check(c.drop == [soon, spare] && c.add.isEmpty, "Geschafft: Nur das von heute fällt weg")
     c = Wake.change(want: Wake.rings(d, now: noon, cal), have: Wake.rings(push, now: noon, cal), on: true)
-    check(c.drop.map(\.kind) == [.again] && c.add.isEmpty, "Aufgabe ausgeschaltet: Die Reserve geht mit")
+    check(c.drop.count == 6 && c.add == Wake.rings(d, now: noon, cal), "Aufgabe ausgeschaltet: Jeder Morgen bekommt wieder den normalen Wecker, die Reserve geht mit")
     check(News.clock(push, on: wed + 1) == (7, 15) && News.clock(d, on: wed + 1) == (7, 0), "Die Mitteilung wartet auf die Aufgabe: \(News.clock(push, on: wed + 1))")
     check(Wake.Duty(goal: 10, since: ring, kind: .drill).ends == at(wed, 6, 40) && Wake.Duty(goal: 10, since: ring, kind: .drill).again == 1, "Beim Ausprobieren geht alles schneller")
 

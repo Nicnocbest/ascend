@@ -56,8 +56,8 @@ extension Wake {
 
     /// Einmal Klingeln. Art und Zeitpunkt stecken in der Kennung bei iOS, so braucht es daneben keine eigene Liste, die nicht mehr stimmen könnte.
     struct Ring: Hashable {
-        /// again: Die Aufgabe ist noch offen
-        enum Kind: Int { case wake = 1, nap, test, again }
+        /// must: Der Wecker mit Aufgabe, er sieht anders aus als der ohne. again: Die Aufgabe ist noch offen.
+        enum Kind: Int { case wake = 1, nap, test, again, must }
 
         var kind: Kind
         var at: Date
@@ -96,8 +96,9 @@ extension Wake {
     static func rings(_ d: AppData, now: Date, heard: Bool? = nil, _ cal: Calendar = .current) -> [Ring] {
         let today = Day(now, calendar: cal)
         let all = (0..<ahead).compactMap { i in hour(d, on: today + i).map { Bedtime.date($0, today + i, cal) } }.filter { $0 > now }
-        let more = d.settings.wake?.task == nil ? nil : all.first.map { at in spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60)) } }
-        return all.map { Ring(.wake, $0) } + (more ?? [])
+        guard d.settings.wake?.task != nil else { return all.map { Ring(.wake, $0) } }
+        let more = all.first.map { at in spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60)) } } ?? []
+        return all.map { Ring(.must, $0) } + more
     }
 
     /// Es hat heute geklingelt, und die Aufgabe ist noch nicht geschafft
@@ -137,7 +138,7 @@ extension Wake {
         let drop = have.filter { r in
             guard !ringing.contains(r) else { return false }
             switch r.kind {
-            case .wake: return !want.contains(r)
+            case .wake, .must: return !want.contains(r)
             case .again: return !open && !want.contains(r)
             case .nap: return !on
             case .test: return false

@@ -595,5 +595,11 @@ final class FlowTests: XCTestCase {
         sleep(75)
         keep("aufgabe-ruhe")
         XCTAssertFalse(find("dann ist Ruhe").exists, "Und bleibt still")
+        // Hat iOS beim Ausmachen Bescheid gesagt? Steht nur im Protokoll, denn im Simulator klappt das nicht immer.
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-open", "posture-log", "-share", "0.64"])
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Probe' OR label CONTAINS 'Wecker' OR label CONTAINS 'Aufgabe'"))
+        _ = line.firstMatch.waitForExistence(timeout: 20)
+        print("Protokoll:", line.allElementsBoundByIndex.map(\.label))
     }
 }

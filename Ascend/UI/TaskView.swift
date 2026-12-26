@@ -1,20 +1,27 @@
+import Observation
 import SwiftUI
 import UIKit
 
 /// Die Aufgabe vom Wecker liegt in einem eigenen Fenster über allem, auch über offenen Blättern und der Sperre. Hier ist nichts Privates zu sehen.
 @MainActor
+@Observable
 final class TaskWindow {
     static let shared = TaskWindow()
-    private var window: UIWindow?
+    /// Ascend ist vorn. In diesem Fenster erfährt SwiftUI das nicht selbst.
+    var front = UIApplication.shared.applicationState == .active
+    @ObservationIgnored private var window: UIWindow?
+    @ObservationIgnored private var kind: Wake.Duty.Kind?
 
     func show(_ duty: Wake.Duty?, _ lock: LockService) {
         guard let duty else {
             guard let w = window else { return }
-            window = nil
+            (window, kind) = (nil, nil)
             // Das Licht geht in den Morgen über statt einfach weg zu sein
             UIView.animate(withDuration: 0.45, animations: { w.alpha = 0 }, completion: { _ in w.isHidden = true })
             return
         }
+        // Aus dem Ausprobieren wird Ernst: dann von vorn
+        if kind != duty.kind { window?.isHidden = true; window = nil }
         guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
         let host = UIHostingController(rootView: TaskView(duty: duty, lock: lock).preferredColorScheme(.dark).tint(.white))
         host.view.backgroundColor = .black
@@ -25,7 +32,7 @@ final class TaskWindow {
         w.accessibilityViewIsModal = true
         w.rootViewController = host
         w.isHidden = false
-        window = w
+        (window, kind) = (w, duty.kind)
     }
 }
 
@@ -35,10 +42,8 @@ struct TaskView: View {
     var lock: LockService
     @State private var push: PushModel
     @State private var held = Date.distantPast
-    @State private var away = false
-    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var calm
-    private let service = AlarmService.shared
+    private let service = AlarmService.shared, cover = TaskWindow.shared
 
     init(duty: Wake.Duty, lock: LockService) {
         self.duty = duty
@@ -79,8 +84,8 @@ struct TaskView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { push.end(); UIApplication.shared.isIdleTimerDisabled = false }
         // Face ID und das Zählen brauchen dieselbe Kamera, deshalb nacheinander
-        .task(id: phase == .active && !lock.asking) {
-            guard phase == .active || Demo.isOn, !lock.asking else { push.end(); return }
+        .task(id: cover.front && !lock.asking) {
+            guard cover.front || Demo.isOn, !lock.asking else { push.end(); return }
             push.begin()
             await quiet()
         }

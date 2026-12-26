@@ -87,7 +87,7 @@ final class AlarmService {
         guard app.loaded else { return }
         look()
         let want = Wake.rings(app.data, now: Demo.now, heard: heard)
-        guard Self.real else { rings = want.filter { $0.kind == .wake }; return }
+        guard Self.real else { rings = want.filter { $0.kind != .again }; return }
         let w = app.data.settings.wake, on = w.map { $0.work || $0.free || $0.once != nil } ?? false
         // Eingeschaltet, aber nie gefragt: zum Beispiel aus einer Sicherung auf einem neuen iPhone
         if on, access == .unasked, UIApplication.shared.applicationState == .active {
@@ -122,7 +122,7 @@ final class AlarmService {
 
     private func read() {
         guard Self.real else { return }
-        rings = ((try? AlarmManager.shared.alarms) ?? []).compactMap { Wake.Ring($0.id) }.filter { $0.kind == .wake || $0.kind == .nap }.sorted { $0.at < $1.at }
+        rings = ((try? AlarmManager.shared.alarms) ?? []).compactMap { Wake.Ring($0.id) }.filter { $0.kind != .test && $0.kind != .again }.sorted { $0.at < $1.at }
     }
 
     /// Solange die App offen ist: Klingelt er oder schläfst du nach, steht das gleich da
@@ -147,11 +147,10 @@ final class AlarmService {
     }
 
     private static func setup(_ r: Wake.Ring) -> AlarmManager.AlarmConfiguration<WakeInfo> {
-        let test = r.kind == .test, goal = AppStore.shared.data.settings.wake?.task
-        let title: LocalizedStringResource
-        if let goal, test || r.kind == .again { title = "\(goal) Liegestütze, dann ist Ruhe" } else { title = test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen" }
+        let test = r.kind == .test, task = r.kind == .must || r.kind == .again || test && AppStore.shared.data.settings.wake?.task != nil
+        let title: LocalizedStringResource = task && r.kind != .must ? "Erst die Liegestütze, dann ist Ruhe" : test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen"
         // Mit Aufgabe gibt es kein Weiterschlafen, dafür geht sie von hier aus gleich auf
-        let more: AlarmButton? = goal != nil ? AlarmButton(text: "Liegestütze", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
+        let more: AlarmButton? = task ? AlarmButton(text: "Liegestütze", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
             : test ? nil : AlarmButton(text: "Noch 9 Minuten", textColor: .white, systemImageName: "zzz")
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
@@ -159,7 +158,7 @@ final class AlarmService {
         } else {
             alert = AlarmPresentation.Alert(title: title, stopButton: AlarmButton(text: "Aus", textColor: .white, systemImageName: "stop.fill"), secondaryButton: more, secondaryButtonBehavior: more == nil ? nil : .custom)
         }
-        let second: (any LiveActivityIntent)? = goal != nil ? DoTask(r) : test ? nil : NapWake(r)
+        let second: (any LiveActivityIntent)? = task ? DoTask(r) : test ? nil : NapWake(r)
         return AlarmManager.AlarmConfiguration(
             countdownDuration: nil, schedule: .fixed(r.at),
             attributes: AlarmAttributes(presentation: AlarmPresentation(alert: alert), metadata: WakeInfo(), tintColor: Ink.gain),

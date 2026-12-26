@@ -83,13 +83,14 @@ struct RootView: View {
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
         .task { PostureService.shared.auto(); AlarmService.shared.sync() }
-        .task { await AlarmService.shared.follow() }
+        .task { alarm.check(); await alarm.follow() }
         .onChange(of: alarm.duty, initial: true) { _, u in TaskWindow.shared.show(u, lock) }
         .onChange(of: store.data.settings.wakeWork) { rang() }
         .onChange(of: store.data.settings.wakeFree) { rang() }
         .onChange(of: store.data.settings.wake) { rang() }
         .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store) } }
         .onChange(of: phase) { _, p in
+            TaskWindow.shared.front = p == .active
             switch p {
             case .active:
                 store.refreshDay()
