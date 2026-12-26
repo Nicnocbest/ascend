@@ -10,6 +10,8 @@ struct PantsModel {
 
     /// So viele Zahlen macht Vision aus einem Bild
     static let size = 768
+    /// Größer zählt keine davon. Beim Lernen waren sie genauso gedeckelt.
+    static let cap: Float = 0.25
 
     /// Erst die Gewichte, dann der Achsenabschnitt, alles Float32 little endian. nil heißt: Damit lässt sich nichts erkennen.
     static func load(_ data: Data) -> PantsModel? {
@@ -22,9 +24,9 @@ struct PantsModel {
 
     /// Über 0 heißt Hose. nil: Diese Zahlen passen nicht dazu
     func score(_ look: [Float]) -> Double? {
-        guard look.count == weights.count else { return nil }
+        guard look.count == weights.count, look.allSatisfy(\.isFinite) else { return nil }
         var sum = Double(bias)
-        for i in look.indices { sum += Double(look[i]) * Double(weights[i]) }
+        for i in look.indices { sum += Double(max(-Self.cap, min(Self.cap, look[i]))) * Double(weights[i]) }
         return sum.isFinite ? sum : nil
     }
 }
