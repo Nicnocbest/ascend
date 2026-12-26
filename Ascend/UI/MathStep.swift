@@ -104,14 +104,18 @@ struct MathStep: View {
         return n > 1 ? "Noch \(n) Aufgaben" : goal > 1 ? "Letzte Aufgabe" : "Eine Aufgabe"
     }
 
+    /// Die alte geht schnell, die neue kommt weich hinterher. Sonst lägen kurz zwei Aufgaben übereinander.
     private var slide: AnyTransition {
-        calm ? .opacity : .asymmetric(insertion: .offset(x: 80).combined(with: .opacity), removal: .offset(x: -80).combined(with: .opacity))
+        guard !calm else { return .opacity }
+        let come = AnyTransition.offset(x: 90).combined(with: .opacity).animation(.smooth(duration: 0.4).delay(0.1))
+        let go = AnyTransition.offset(x: -90).combined(with: .opacity).animation(.easeIn(duration: 0.18))
+        return .asymmetric(insertion: come, removal: go)
     }
 
     /// Aufgabe und Zahl gehören zusammen und gehen auch zusammen
     private func page(_ room: SumRoom) -> some View {
         VStack(spacing: 0) {
-            Text(quiz.sum.text).font(.tall(room.size)).lineLimit(quiz.sum.lines).minimumScaleFactor(0.4).multilineTextAlignment(.center)
+            Text(quiz.sum.text).font(.tall(room.size(quiz.sum.lines))).lineLimit(quiz.sum.lines).minimumScaleFactor(0.4).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: room.text, maxHeight: room.text)
                 .accessibilityLabel(quiz.sum.voice)
             answer(room).padding(.top, room.mid)
@@ -125,7 +129,6 @@ struct MathStep: View {
             if !s.lead.isEmpty { Text(s.lead).font(.tall(room.digits)).foregroundStyle(.white.opacity(0.5)).frame(height: room.line) }
             // Der Platz für zwei Ziffern ist immer da, sonst sähe man vorher nicht, wo etwas hinkommt
             Text(quiz.typed.isEmpty ? " " : quiz.typed).font(.tall(room.digits)).contentTransition(.numericText())
-                .animation(calm ? nil : .snappy(duration: 0.2), value: quiz.typed)
                 .frame(minWidth: room.digits * 0.86)
                 .frame(height: room.line)
                 .overlay(alignment: .bottom) { Capsule().fill(.white.opacity(0.4)).frame(height: 2) }
@@ -135,6 +138,7 @@ struct MathStep: View {
         }
         .lineLimit(1)
         .fixedSize()
+        .animation(calm ? nil : .snappy(duration: 0.2), value: quiz.typed)
         .frame(height: room.line, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Deine Antwort")

@@ -178,20 +178,20 @@ extension Sum {
             return find(.unknown, "x", "\(k)x + \(c) = \(m == 1 ? "" : "\(m)")x + \((k - m) * x + c)", x)
         default:
             // Ohne Malzeichen, das sähe dem x zu ähnlich
-            let more = pick(2...12, &g), rest = "(x + \(more)) = \(k * (x + more))"
+            let more = pick(max(2, 12 - x)...14, &g), rest = "(x + \(more)) = \(k * (x + more))"
             return find(.unknown, "x", "\(k)\(rest)", x, spoken: "\(k) × \(rest)")
         }
     }
 
     private static func square(_ g: inout some RandomNumberGenerator) -> Sum {
-        let a = pick(11...16, &g), b = pick(7...9, &g), c = rough(13...79, &g)
+        let a = pick(11...16, &g), b = pick(7...9, &g), c = rough(13...79, &g), root = pick(12...18, &g)
         switch pick(0...6, &g) {
         case 0: return plain(.square, "\(a)² + \(c)", a * a + c)
         case 1: return plain(.square, "\(a)² − \(c)", a * a - c)
-        // Die Wurzel steht immer hinten, sonst sieht es aus, als ginge der Strich darüber weiter
-        case 2: return plain(.square, "\(c) + √\(a * a)", c + a)
-        case 3: return plain(.square, "\(b) × √\(a * a)", b * a)
-        case 4: return plain(.square, "\(b)² + √\(a * a)", b * b + a)
+        // Die Wurzel steht immer hinten, sonst sieht es aus, als gehöre der Rest mit darunter
+        case 2: return plain(.square, "\(c) + √\(root * root)", c + root)
+        case 3: return plain(.square, "\(b) × √\(root * root)", b * root)
+        case 4: return plain(.square, "\(b)² + √\(root * root)", b * b + root)
         case 5:
             let d = pick(b + 1...13, &g)
             return plain(.square, "\(b)² + \(d)²", b * b + d * d)
@@ -219,8 +219,8 @@ extension Sum {
     }
 
     private static func right(_ g: inout some RandomNumberGenerator) -> Sum {
-        // Drei, vier, fünf selbst fehlt: Das kennt jeder auswendig
-        let small = [(6, 8, 10), (5, 12, 13), (9, 12, 15), (8, 15, 17), (12, 16, 20), (7, 24, 25), (15, 20, 25)], big = [(10, 24, 26), (20, 21, 29), (18, 24, 30), (30, 40, 50)]
+        // Drei, vier, fünf selbst fehlt: Das kennt jeder auswendig. Mit den großen geht es nur in die eine Richtung im Kopf.
+        let small = [(6, 8, 10), (5, 12, 13), (9, 12, 15), (8, 15, 17), (12, 16, 20), (15, 20, 25)], big = [(7, 24, 25), (10, 24, 26), (18, 24, 30), (30, 40, 50)]
         let way = pick(0...3, &g), all = way < 2 ? small + big : small, (p, q, c) = all[pick(0...all.count - 1, &g)], (a, b) = Bool.random(using: &g) ? (p, q) : (q, p)
         switch way {
         case 0, 1: return find(.right, "c", "\(a)² + \(b)² = c²", c)
@@ -231,10 +231,10 @@ extension Sum {
 
     private static func area(_ g: inout some RandomNumberGenerator) -> Sum {
         let three = Bool.random(using: &g)
-        var (w, h) = (rough(12...26, &g), pick(4...9, &g))
+        var (w, h) = (rough(13...27, &g), pick(4...9, &g))
         if three {
             // Eine Seite ist gerade, dann geht die Hälfte glatt auf
-            (w, h) = (2 * rough(4...12, &g), rough(5...16, &g))
+            (w, h) = (2 * rough(6...12, &g), rough(6...16, &g))
             if Bool.random(using: &g) { (w, h) = (h, w) }
         }
         let name = three ? "Dreieck" : "Rechteck"
@@ -347,8 +347,8 @@ struct SumRoom: Equatable {
 
     /// Alle vier Reihen mit der Luft dazwischen
     var pad: Double { 4 * (key + gap) }
-    /// Größte Schrift für die Aufgabe. Was dann nicht in die Zeile passt, wird kleiner.
-    var size: Double { min(76, text / 1.2) }
+    /// Größte Schrift für eine Aufgabe mit so vielen Zeilen. Ist eine davon zu breit, wird sie noch kleiner.
+    func size(_ lines: Int) -> Double { min(76, text / 1.2 / Double(max(1, lines))) }
     /// Schrift der getippten Zahl
     var digits: Double { line / 0.885 }
 }

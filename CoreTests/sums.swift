@@ -137,7 +137,7 @@ func testSums() {
             seen.insert(s.text)
             answers.insert(s.answer)
         }
-        check(seen.count >= (k == .right ? 45 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
+        check(seen.count >= (k == .right ? 40 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
     }
     check(wrong.isEmpty, "Nachgerechnet: \(wrong.prefix(4))")
     check(outside.isEmpty, "Ergebnis zwischen 2 und 999: \(outside.prefix(4))")
@@ -193,9 +193,11 @@ func testSums() {
     // Platz: Es geht immer genau auf, und die Tasten bleiben groß
     for h in stride(from: 380.0, through: 760, by: 0.5) {
         let r = SumRoom(h), used = r.pad + r.note + r.text + r.line + r.top + r.mid + r.low
-        if abs(used - h) > 0.001 || r.key < 64 || r.key > 80 || r.size * 1.2 > r.text + 0.001 || r.size < 40 || r.digits < 34 || min(r.top, r.mid, r.low) < 0 { check(false, "Platz bei \(h): \(r)"); break }
+        let fits = abs(used - h) < 0.001 && (1...3).allSatisfy { r.size($0) * 1.2 * Double($0) < r.text + 0.001 }
+        guard fits, r.key >= 64, r.key <= 80, r.size(1) > 40, r.digits > 34, min(r.top, r.mid, r.low) >= 0 else { check(false, "Platz bei \(h): \(r)"); break }
     }
     let mine = SumRoom(584), small = SumRoom(485)
-    check(mine.key > 70 && mine.size == 76 && mine.digits > 80, "Auf dem iPhone 15: \(mine)")
-    check(small.key == 64 && small.size > 70, "Auf dem kleinsten iPhone: \(small)")
+    check(mine.key > 70 && mine.size(1) == 76 && mine.size(2) > 46 && mine.digits > 80, "Auf dem iPhone 15: \(mine)")
+    check(small.key == 64 && small.size(1) > 70, "Auf einem kleinen iPhone: \(small)")
+    check(SumRoom(0).key == 64 && SumRoom(0).digits == 0, "Bevor der Platz feststeht")
 }
