@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.7", key = "newsSeen"
+    private static let version = "1.8", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,10 +44,12 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt. Die Warnung bleibt kurz liegen, und dein iPhone vibriert."),
-        ("Ein echter Wecker", "Er klingelt auch bei Stumm und „Nicht stören“. Machst du ihn aus, weiß Ascend, dass du wach bist. Du findest ihn unter Schlaf."),
-        ("Stimme im Training", "Mit Kopfhörern hörst du Übung, Gewicht und wann die Pause vorbei ist. Oben im Training schaltest du sie an und aus."),
-        ("Level und Serien", "Jeder Haken bringt Höhenmeter, vom Drachenfels bis zum Mount Everest. Ein Tag pro Woche darf fehlen."),
+        ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln heißt: einer weniger."),
+        ("Dein Kopf als Hologramm", "Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten. Du findest ihn unter Journey."),
+        ("Wecker mit Aufgabe", "Er klingelt auch bei Stumm und „Nicht stören“. Mit Aufgabe gibt er erst Ruhe, wenn die Kamera deine Liegestütze gezählt hat. Beides steht unter Schlaf."),
+        ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt."),
+        ("Stimme im Training", "Mit Kopfhörern hörst du Übung, Gewicht und wann die Pause vorbei ist."),
+        ("Level und Serien", "Jeder Haken bringt Höhenmeter, vom Drachenfels bis zum Mount Everest."),
     ]
 
     var body: some View {

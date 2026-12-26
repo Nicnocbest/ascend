@@ -7,10 +7,17 @@ import UIKit
 @Observable
 final class TaskWindow {
     static let shared = TaskWindow()
-    /// Ascend ist vorn. In diesem Fenster erfährt SwiftUI das nicht selbst.
-    var front = UIApplication.shared.applicationState == .active
+    /// Ascend ist vorn, und seit wann. In diesem Fenster erfährt SwiftUI das nicht selbst.
+    private(set) var front = false
+    @ObservationIgnored private(set) var since = Date.distantPast
     @ObservationIgnored private var window: UIWindow?
     @ObservationIgnored private var kind: Wake.Duty.Kind?
+
+    func turn(_ on: Bool) {
+        guard on != front else { return }
+        front = on
+        if on { since = Date() }
+    }
 
     func show(_ duty: Wake.Duty?, _ lock: LockService) {
         guard let duty else {
@@ -55,7 +62,7 @@ struct TaskView: View {
         GeometryReader { g in
             let ring = min(g.size.width - 72, g.size.height * 0.42)
             ZStack {
-                Horizon(rise: push.done ? 1.04 : 0.02 + 0.34 * Double(push.count) / Double(max(1, push.goal)))
+                Horizon(rise: push.done ? 1 : 0.02 + 0.2 * Double(push.count) / Double(max(1, push.goal)))
                     .animation(calm ? nil : .easeInOut(duration: push.done ? 1.8 : 0.9), value: push.count)
                     .ignoresSafeArea()
                 VStack(spacing: 0) {
@@ -69,7 +76,7 @@ struct TaskView: View {
                     Spacer(minLength: 0)
                     words.frame(minHeight: 92, alignment: .top)
                     Spacer(minLength: 0)
-                    foot.frame(height: 84)
+                    ZStack { foot }.frame(maxWidth: .infinity, minHeight: 84, maxHeight: 84)
                 }
                 .padding(.horizontal, 24)
                 .frame(width: g.size.width)
@@ -85,10 +92,12 @@ struct TaskView: View {
         .onDisappear { push.end(); UIApplication.shared.isIdleTimerDisabled = false }
         // Face ID und das Zählen brauchen dieselbe Kamera, deshalb nacheinander
         .task(id: cover.front && !lock.asking) {
-            guard cover.front || Demo.isOn, !lock.asking else { push.end(); return }
+            guard cover.front, !lock.asking else { push.end(); return }
             push.begin()
-            await quiet()
+            // Selbst geöffnet, seit es klingelt: Du bist dabei. War Ascend schon offen, klingelt es weiter, bis du wirklich anfängst.
+            if cover.since > duty.since { await quiet() }
         }
+        .onChange(of: push.step) { _, s in if s == .top || s == .bottom { Task { await quiet() } } }
         .onChange(of: push.count) { Task { await counted() } }
         // Nach einer Dreiviertelstunde ist der Morgen auch so vorbei
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); service.check() } }
@@ -178,8 +187,8 @@ struct TaskView: View {
     private var note: String? {
         if push.done { return duty.kind == .drill ? "Morgens ist der Wecker jetzt still." : nil }
         switch push.step {
-        case .lay: return "Display nach oben, da wo gleich dein Gesicht ist."
-        case .come: return "Gesicht über dem iPhone. Auf den Knien zählt genauso."
+        case .lay: return "Display nach oben, unter dein Gesicht."
+        case .come: return "Gesicht über dem iPhone.\nAuf den Knien zählt auch."
         case .touch: return push.count == 0 ? "Die Kamera geht gerade nicht. Tipp bei jedem Liegestütz einmal drauf." : nil
         default: return nil
         }

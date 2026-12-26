@@ -201,7 +201,7 @@ struct WakeView: View {
     /// Ausmachen allein reicht dann nicht
     private var chore: some View {
         line {
-            two("Aufgabe", wake.task == nil ? "Damit du wirklich aufstehst" : "Klingelt wieder, bis sie geschafft ist")
+            two("Aufgabe", wake.task == nil ? "Damit du wirklich aufstehst" : "Klingelt, bis sie geschafft ist")
         } value: {
             Menu {
                 Picker("Aufgabe", selection: Binding(get: { wake.task ?? 0 }, set: { n in
