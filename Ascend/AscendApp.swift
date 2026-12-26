@@ -156,6 +156,8 @@ struct RootView: View {
             if v == "gym" { c.sweat = Demo.now.addingTimeInterval(-300) }
             store.update { $0.care = c }
         }
+        // -gate blocked: Ascend steht vor einer gesperrten App, over: Die Zeit ist um
+        if let g = Demo.value("-gate") { PhoneGate.shared.block(g == "over" ? .over : .blocked) }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
         if Demo.value("-open") == "task" {
             let kind: [String: Wake.Duty.Kind] = ["early": .early, "drill": .drill]

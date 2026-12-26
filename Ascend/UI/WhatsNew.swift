@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Handyzeit", "TikTok und Co. gehen erst auf, wenn du Minuten zahlst: 90 am Tag, nach dem Training 60 mehr. Der neue Tab ist ganz rechts."),
         ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln zieht eine Wiederholung ab."),
         ("Dein Kopf als Hologramm", "Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten. Du findest ihn unter Journey."),
         ("Wecker ohne Schlummern", "Er klingelt auch bei Stumm und „Nicht stören“. Ruhe ist erst, wenn du deine Hose und im Bad den Reiniger gescannt hast. Du findest ihn unter Schlaf."),

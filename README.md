@@ -50,6 +50,14 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Services/PushCamera.swift`, `Core/Push.swift`: Das iPhone liegt auf dem Boden, die Face-ID-Kamera misst nur den Abstand nach oben, auch im Dunkeln. Kein Bild, nichts wird gespeichert. Geht die Kamera nicht, zählt ein Tipp aufs Display.
 - `ServiceTests/Wecker`: ein nachgebautes AlarmKit, das wirklich klingelt, und nachgebaute Lampen, die antworten wie echte. `ServiceTests/test.sh` spielt damit ganze Nächte durch.
 
+**Handyzeit**
+
+- Apples eigene Sperre (Family Controls) gibt es nur mit bezahltem Entwicklerkonto, auch zum Testen. Deshalb hält eine Automation in Kurzbefehle auf: „App wird geöffnet“ ruft `CheckPhone` auf. Ist gezahlt, passiert nichts, sonst kommt Ascend nach vorn.
+- `Core/Phone.swift`: Konto, Zahlen und Regeln. Ein Tag geht bis 4 Uhr, sonst gäbe es um Mitternacht neue Minuten. Strenger gilt sofort, lockerer erst nach 24 Stunden (`split`), ausschalten geht nach 24 Stunden drei Stunden lang und kostet 50 Liegestütze.
+- `Services/PhoneGate.swift`: Face ID, Öffnen, und was am Ende passiert. Ascend bleibt dafür wach (`EarTone.User.phone`). Ist die Zeit um und das iPhone entsperrt, klingelt es, und beide Knöpfe führen zu Ascend. Liegt es gesperrt da, bleibt es still. Fragt iOS nach dem Zahlen nicht, fehlt die Automation, und Ascend sagt Bescheid.
+- Kurzbefehle selbst lässt sich dort nicht als Auslöser wählen. Zusperren kann es nur die Bildschirmzeit von iOS mit einem Code von jemand anderem (`PhoneWallView`).
+- `UI/PayView.swift` liegt in einem eigenen Fenster über der Sperre von Ascend, aber unter dem Wecker.
+
 **Stimme im Training**
 
 - `Core/Coach.swift`: was sie wann sagt. `Services/CoachService.swift`: die Uhr dazu, läuft auch bei gesperrtem iPhone weiter. Von allein nur mit Kopfhörern.

@@ -29,6 +29,58 @@ final class FlowTests: XCTestCase {
         add(a)
     }
 
+    /// Handyzeit: einrichten, zahlen, offen. Und die Regeln lassen sich nur sofort strenger machen. Den Kurzbefehl selbst gibt es nur auf dem iPhone.
+    func testPhone() {
+        func says(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        launch(["-demo", "-tab", "4"])
+        tap("Einrichten")
+        tap("YouTube")
+        shot("handy-apps")
+        tap("Weiter")
+        XCTAssert(app.staticTexts["Wie viel am Tag?"].firstMatch.waitForExistence(timeout: 6), "Minuten")
+        shot("handy-minuten")
+        tap("Weiter")
+        XCTAssert(app.buttons["Kurzbefehle öffnen"].firstMatch.waitForExistence(timeout: 6), "Wie die Sperre geht")
+        tap("Fertig")
+        XCTAssert(says("Die Sperre fehlt noch").waitForExistence(timeout: 6), "Sagt, was noch fehlt")
+        shot("handy-konto")
+
+        // Zahlen
+        tap("Minuten zahlen")
+        for n in ["9", "9"] { tap(n) }
+        XCTAssert(says("So viel ist nicht mehr da").waitForExistence(timeout: 6) && !app.buttons["Bestätigen"].firstMatch.isEnabled, "Mehr als da ist, geht nicht")
+        tap("Löschen")
+        tap("Löschen")
+        for n in ["1", "5"] { tap(n) }
+        shot("handy-zahlen")
+        tap("Bestätigen")
+        XCTAssert(says("Bezahlt").waitForExistence(timeout: 6), "Bezahlt")
+        // TikTok gibt es im Simulator nicht
+        XCTAssert(says("Geh jetzt selbst rein").waitForExistence(timeout: 8), "Sagt, wenn es die App nicht öffnen kann")
+        shot("handy-bezahlt")
+        tap("Fertig")
+        XCTAssert(says("TikTok ist offen").waitForExistence(timeout: 6), "Läuft")
+        shot("handy-offen")
+        app.terminate()
+
+        // Seit einer Woche eingerichtet: Mehr Minuten gibt es erst morgen
+        launch(["-demo", "-tab", "4", "-phone", "on", "-page", "rules"])
+        tap("120")
+        XCTAssert(says("Gilt ab morgen").waitForExistence(timeout: 6), "Lockerer erst nach einem Tag")
+        shot("handy-regeln")
+        tap("60")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(says("von 60 Minuten").waitForExistence(timeout: 6), "Strenger sofort")
+        app.terminate()
+
+        // Konto leer
+        launch(["-demo", "-tab", "4", "-phone", "empty", "-gate", "blocked"])
+        XCTAssert(says("Für heute ist Schluss").waitForExistence(timeout: 10), "Leer ist leer")
+        shot("handy-leer")
+        app.buttons.matching(NSPredicate(format: "label IN {'Okay', 'Dann eben nicht'}")).firstMatch.tap()
+        XCTAssert(app.staticTexts["Handyzeit"].firstMatch.waitForExistence(timeout: 6), "Zurück im Tab")
+    }
+
     func testFirstDay() {
         launch()
         // Einführung

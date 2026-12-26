@@ -15,7 +15,7 @@
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>NSAlarmKitUsageDescription</key><string>Damit Ascend dich morgens weckt, auch wenn dein iPhone stumm ist oder „Nicht stören“ an ist.</string>
 	<key>NSCameraUsageDescription</key><string>Für deine Gesichtsfotos, den Körper-Scan, dein Hologramm und die Aufgabe vom Wecker. Alles bleibt auf dem iPhone.</string>
-	<key>NSFaceIDUsageDescription</key><string>Damit nur du deine Fotos und Werte siehst.</string>
+	<key>NSFaceIDUsageDescription</key><string>Damit nur du deine Fotos und Werte siehst und nur du Handyzeit zahlst.</string>
 	<key>NSHealthShareUsageDescription</key><string>Ascend liest Schlaf, Ruhepuls und Atmung deiner Fitbit, um deinen Report zu schreiben.</string>
 	<key>NSHealthUpdateUsageDescription</key><string>Ascend schreibt nichts in Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Damit Ascend deine Lampe im WLAN findet und sie mit dem Wecker angeht.</string>

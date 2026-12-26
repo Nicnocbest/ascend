@@ -81,6 +81,16 @@ enum Demo {
         }
         // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }
+        // -phone on: Handyzeit ist eingerichtet. one: nur TikTok, open: ist gerade offen, empty: Konto leer, fresh: ohne Kurzbefehl, wait: Ausschalten angemeldet
+        if let v = value("-phone"), v != "setup" {
+            var p = Phone(rules: .init(apps: Array(Phone.known.prefix(v == "one" ? 1 : 3)), toll: value("-pay") == "toll" ? .push : nil), since: now.addingTimeInterval(-9 * 86_400))
+            for (i, m) in [55, 90, 40, 75, 60, 30].enumerated() { p.paid.append(.init(at: now.addingTimeInterval(Double(i - 6) * 86_400), minutes: m, app: "TikTok")) }
+            p.paid.append(.init(at: now.addingTimeInterval(-3 * 3600), minutes: v == "empty" ? 90 : 15, app: "TikTok"))
+            if v == "open" { p.paid.append(.init(at: now.addingTimeInterval(-151), minutes: 15, app: "TikTok")) }
+            p.asked = v == "fresh" ? nil : now
+            if v == "wait" { p.change = .init(rules: nil, from: now.addingTimeInterval(19.5 * 3600)) }
+            d.phone = p
+        }
         d.settings.onboarded = true
         d.heads = DemoHead.scans(today)
         d.settings.lastCut = today - 34
