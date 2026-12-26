@@ -109,7 +109,7 @@ struct HeadScanView: View {
         case .thin: return ("Das war zu wenig", "Geh etwas näher ran und dreh den Kopf langsamer.")
         case nil: break
         }
-        if shown { return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "In einem Monat scannst du nochmal. Dann siehst du von allen Seiten, was sich verändert hat.") }
+        if shown { return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "In einem Monat scannst du nochmal und siehst, was sich verändert hat.") }
         switch s.snag {
         case .face: return s.step == .look ? ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.") : ("Etwas zurückdrehen", "Die Kamera sieht dein Gesicht gerade nicht.")
         case .near: return ("Etwas weiter weg", "Etwa 30 Zentimeter sind gut.")

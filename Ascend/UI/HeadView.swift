@@ -128,7 +128,7 @@ struct HeadView: View {
         }.value
         guard !Task.isCancelled else { return }
         film?.cancel()
-        (model.look, model.bright, scans, moved) = (look, known.isEmpty ? 0.9 : 1, known, far)
+        (model.look, model.bright, scans, moved) = (look, known.isEmpty ? 1.5 : 1, known, far)
         model.turns = !calm && !Demo.isOn
         if first { model.stand(Demo.value("-face").flatMap(Float.init) ?? 24, 4) }
         play(first)
@@ -196,7 +196,7 @@ struct HoloCard: View {
     private func load(_ last: HeadScan?) async {
         let look = await Task.detached(priority: .utility) { HoloModel.Look([last.flatMap { HeadVault.map($0.file) } ?? HeadVault.neutral], every: 2, gap: 3) }.value
         guard !Task.isCancelled else { return }
-        (model.look, model.bright) = (look, last == nil ? 0.9 : 1)
+        (model.look, model.bright) = (look, last == nil ? 1.5 : 1)
         model.turns = !calm && !Demo.isOn
         if calm || Demo.isOn { model.stand(28, 4) }
     }

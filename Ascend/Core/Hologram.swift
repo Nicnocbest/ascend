@@ -233,7 +233,7 @@ final class HoloPaint {
             l *= a[f + 4] + (b[f + 4] - a[f + 4]) * mix
             // Ergänztes schwächer, und nach unten läuft alles aus
             let guess = a[f + 5] + (b[f + 5] - a[f + 5]) * mix
-            if guess > 0 { l *= high > reveal ? one - 0.55 * guess : one - guess }
+            if guess > 0 { l *= high > reveal ? one - 0.36 * guess : one - guess }
             let low = (high + 138) / 58
             if low < 1 { l *= low > 0 ? low * low * (3 - 2 * low) : 0 }
             let front = fz > 0 ? fz : 0

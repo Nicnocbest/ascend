@@ -25,20 +25,20 @@ extension Demo {
 @MainActor
 private final class NodActor {
     private let way: String
-    /// Seit wann die Frage offen ist, und die wievielte es ist
-    private var asked: Double?, number = 0, last: NodFlow.Ask?
+    /// Seit wann die Frage offen ist, und mit welcher Zahl sie anfing
+    private var asked: Double?, last: NodFlow.Ask?, first: Int?
 
     init(_ way: String) { self.way = way }
 
-    /// Sekunden seit der Frage
+    /// Sekunden seit der Frage. Bleibt sie offen, fängt er nach fünf Sekunden nochmal an.
     private func since(_ t: Double) -> Double? {
         let a = NodService.shared.ask
         if a != last {
             last = a
             asked = a == nil ? nil : t
-            if a != nil { number += 1 }
+            first = first ?? a?.count
         }
-        return asked.map { t - $0 }
+        return asked.map { (t - $0).truncatingRemainder(dividingBy: 5) }
     }
 
     func tilt(_ t: Double) -> Double {
@@ -51,7 +51,7 @@ private final class NodActor {
     func turn(_ t: Double) -> Double {
         if way == "try" { return Self.wag(t, 6) }
         // Danach steht die Frage mit einer weniger da, und die lässt er offen
-        guard way == "less", let s = since(t), number == 1 else { return 0 }
+        guard way == "less", let s = since(t), last?.count == first else { return 0 }
         return Self.wag(s, 1.2)
     }
 

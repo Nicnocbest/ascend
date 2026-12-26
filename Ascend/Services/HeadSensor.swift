@@ -75,7 +75,7 @@ final class FakeHead: HeadSensor {
     private let angle: (Double) -> Double?
     private let turn: (Double) -> Double
     private var clock: Timer?
-    private var first: Double?
+    private var first: Double?, next: Double?
     private var last: (t: Double, a: Double, yaw: Double)?
 
     init(denied: Bool = false, turn: @escaping (Double) -> Double = { _ in 0 }, _ angle: @escaping (Double) -> Double?) {
@@ -89,8 +89,16 @@ final class FakeHead: HeadSensor {
         clock = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.beat() } }
     }
 
+    /// Hängt der Simulator kurz, kommt danach alles auf einmal, so wie bei echten AirPods
     private func beat() {
-        let t = ProcessInfo.processInfo.systemUptime, from = first ?? t
+        let now = ProcessInfo.processInfo.systemUptime
+        var t = max(next ?? now, now - 4)
+        while clock != nil, t <= now { one(t); t += 0.04 }
+        next = t
+    }
+
+    private func one(_ t: Double) {
+        let from = first ?? t
         first = from
         guard let degrees = angle(t - from) else { return }
         let a = degrees * .pi / 180, yaw = 0.12 * sin(t * 0.5) + turn(t - from) * .pi / 180
@@ -103,6 +111,6 @@ final class FakeHead: HeadSensor {
     func stop() {
         clock?.invalidate()
         clock = nil
-        last = nil
+        (last, next) = (nil, nil)
     }
 }
