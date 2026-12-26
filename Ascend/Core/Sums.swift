@@ -34,7 +34,7 @@ struct Sum: Equatable {
     var voice: String
     var answer: Int
 
-    var lines: Int { text.split(separator: "\n").count }
+    var lines: [String] { text.components(separatedBy: "\n") }
 }
 
 // MARK: Würfeln

@@ -114,10 +114,14 @@ struct MathStep: View {
 
     /// Aufgabe und Zahl gehören zusammen und gehen auch zusammen
     private func page(_ room: SumRoom) -> some View {
-        VStack(spacing: 0) {
-            Text(quiz.sum.text).font(.tall(room.size(quiz.sum.lines))).lineLimit(quiz.sum.lines).minimumScaleFactor(0.4).multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: room.text, maxHeight: room.text)
-                .accessibilityLabel(quiz.sum.voice)
+        let lines = quiz.sum.lines
+        return VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ForEach(lines, id: \.self) { Text($0).font(.tall(room.size(lines.count))).lineLimit(1).minimumScaleFactor(0.4) }
+            }
+            .frame(maxWidth: .infinity, minHeight: room.text, maxHeight: room.text)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(quiz.sum.voice)
             answer(room).padding(.top, room.mid)
         }
         .modifier(Readable())
