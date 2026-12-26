@@ -56,11 +56,11 @@ jobs:
   hose:
     if: contains(github.event.head_commit.message, '[hose]')
     runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Hosen
-        run: swiftc -O -swift-version 5 -target $(uname -m)-apple-macos26.0 -parse-as-library ci/vision/hose.swift -o h 2>/dev/null || cp ci/vision/hose.swift main.swift && swiftc -O -swift-version 5 -target $(uname -m)-apple-macos26.0 -o h main.swift 2>&1 | grep error | head; ./h
+        run: mkdir -p h && cp ci/vision/hose.swift h/main.swift && swiftc -O -swift-version 5 -target $(uname -m)-apple-macos26.0 -o hosen h/main.swift 2>&1 | grep error | head; ./hosen
       - uses: actions/upload-artifact@v4
         with: { name: hose, path: "out", if-no-files-found: ignore }
   flow:

@@ -1,46 +1,92 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import Vision
 
-// Einmaliger Versuch auf dem Mac: Erkennt Apples Bilderkennung Hosen, und wie sicher? Die Bilder kommen aus Wikimedia Commons und werden nicht gespeichert.
-struct Shot: Codable { var group: String, title: String, labels: [String: Double], print: [Float] }
+// Lernt auf dem Mac, woran man Hosen erkennt: Bildmerkmale von Apples Vision für ein paar tausend Ausschnitte aus Open Images. Es bleiben nur Zahlen, keine Bilder.
 setbuf(stdout, nil)
-let all = try VNClassifyImageRequest().supportedIdentifiers()
-print("Begriffe:", all.count)
-let words = ["jean", "pant", "trouser", "cloth", "denim", "short", "leg", "garment", "textile", "fabric", "skirt", "sweat", "sock", "towel", "bed", "pajama", "legging", "suit", "uniform", "wear", "shirt", "jacket", "coat", "shoe", "carpet", "rug", "curtain", "blanket", "laundry", "wardrobe", "closet", "dress"]
-print(all.filter { l in words.contains { l.contains($0) } }.sorted().joined(separator: ", "))
-
+struct Rng: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; let x = (s ^ (s >> 33)) &* 0xff51afd7ed558ccd; return x ^ (x >> 29) } }
+struct Box { var id: String, set: String, cls: String, r: CGRect }
 func get(_ s: String) async -> Data? {
     guard let u = URL(string: s) else { return nil }
-    var r = URLRequest(url: u); r.setValue("AscendTest/1.0 (github.com/Nicnocbest/ascend)", forHTTPHeaderField: "User-Agent"); r.timeoutInterval = 20
-    return try? await URLSession.shared.data(for: r).0
+    var r = URLRequest(url: u); r.timeoutInterval = 60
+    for _ in 0..<3 { if let (d, a) = try? await URLSession.shared.data(for: r), (a as? HTTPURLResponse)?.statusCode == 200 { return d } }
+    return nil
 }
-let groups: [(String, [String])] = [
-    ("hose", ["Jeans", "Trousers", "Blue jeans", "Sweatpants", "Cargo pants", "Black trousers", "Chinos", "Track pants", "Jogging pants", "Trousers for men", "Levi's jeans", "Denim trousers", "Pants", "People wearing jeans"]),
-    ("shorts", ["Shorts", "Denim shorts", "Bermuda shorts"]),
-    ("nichts", ["T-shirts", "Shirts", "Sweaters", "Hoodies", "Jackets", "Towels", "Blankets", "Unmade beds", "Beds", "Pillows", "Carpets", "Curtains", "Bathrooms", "Bedrooms", "Backpacks", "Socks", "Shoes", "Wardrobes", "Laminate flooring", "Wooden floors", "Walls", "Desks", "Hands", "Computer keyboards", "Dumbbells", "Bookcases", "Laundry", "Scarves", "Skirts"]),
-]
-var out: [Shot] = []
-for (g, cats) in groups {
-    for c in cats {
-        let q = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=Category:\(c)&gcmtype=file&gcmlimit=30&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=640&format=json".replacingOccurrences(of: " ", with: "_")
-        guard let d = await get(q), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let pages = (j["query"] as? [String: Any])?["pages"] as? [String: [String: Any]] else { print("nichts:", c); continue }
-        var n = 0
-        for p in pages.values.sorted(by: { ($0["title"] as? String ?? "") < ($1["title"] as? String ?? "") }) where n < (g == "hose" ? 16 : 8) {
-            guard let i = (p["imageinfo"] as? [[String: Any]])?.first, i["mime"] as? String == "image/jpeg", let u = i["thumburl"] as? String, let data = await get(u),
-                  let s = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(s, 0, nil) else { continue }
-            let a = VNClassifyImageRequest(), f = VNGenerateImageFeaturePrintRequest()
-            guard (try? VNImageRequestHandler(cgImage: img, options: [:]).perform([a, f])) != nil else { continue }
-            var labels: [String: Double] = [:]
-            for o in (a.results ?? []) where o.confidence > 0.02 { labels[o.identifier] = Double(o.confidence) }
-            var v: [Float] = []
-            if let r = f.results?.first { v = r.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
-            out.append(Shot(group: g, title: c + " / " + (p["title"] as? String ?? ""), labels: labels, print: v)); n += 1
-        }
-        print(g, c, n)
+let start = Date()
+let names = String(decoding: await get("https://storage.googleapis.com/openimages/v5/class-descriptions-boxable.csv") ?? Data(), as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1).map(String.init) }.filter { $0.count == 2 }
+let name = Dictionary(names.map { ($0[0], $0[1]) }, uniquingKeysWith: { a, _ in a })
+print("Klassen:", name.count)
+let good: Set<String> = ["Trousers", "Jeans"], near: Set<String> = ["Shorts", "Suit", "Human leg", "Sports uniform", "Clothing"]
+let bad = ["Shirt", "Jacket", "Dress", "Skirt", "Miniskirt", "Coat", "Sock", "Boot", "Footwear", "High heels", "Towel", "Pillow", "Bed", "Infant bed", "Curtain", "Couch", "Studio couch", "Sofa bed", "Loveseat", "Backpack", "Handbag", "Suitcase", "Luggage and bags", "Plastic bag", "Toilet", "Bathtub", "Sink", "Shower", "Bathroom cabinet", "Toilet paper", "Chair", "Table", "Desk", "Door", "Window", "Cat", "Dog", "Human hand", "Human face", "Human hair", "Human arm", "Human foot", "Television", "Laptop", "Computer keyboard", "Computer mouse", "Bookcase", "Cupboard", "Chest of drawers", "Drawer", "Closet", "Shelf", "Lamp", "Mirror", "Teddy bear", "Hat", "Sun hat", "Fedora", "Scarf", "Glove", "Tie", "Belt", "Umbrella", "Swimwear", "Brassiere", "Mobile phone", "Book", "Houseplant", "Ceiling fan", "Dumbbell", "Bicycle", "Skateboard", "Football", "Tent", "Flag", "Window blind", "Tablecloth"]
+var boxes: [Box] = []
+for set in ["validation", "test"] {
+    let csv = await get("https://storage.googleapis.com/openimages/v5/\(set)-annotations-bbox.csv") ?? Data()
+    print(set, csv.count)
+    for l in String(decoding: csv, as: UTF8.self).split(separator: "\n").dropFirst() {
+        let f = l.split(separator: ",", omittingEmptySubsequences: false)
+        guard f.count >= 12, let c = name[String(f[2])], let a = Double(f[4]), let b = Double(f[5]), let t = Double(f[6]), let u = Double(f[7]) else { continue }
+        // Gruppen und Zeichnungen taugen nicht zum Lernen
+        if f[10] == "1" || f[11] == "1" { continue }
+        boxes.append(Box(id: String(f[0]), set: set, cls: c, r: CGRect(x: a, y: t, width: b - a, height: u - t)))
     }
 }
+print("Kästen:", boxes.count, Int(Date().timeIntervalSince(start)), "s")
+let legs = Dictionary(grouping: boxes.filter { good.contains($0.cls) || near.contains($0.cls) }, by: \.id)
+var g = Rng(s: 11), jobs: [(Box, Bool)] = []
+var seen = Set<String>()
+for b in boxes.filter({ good.contains($0.cls) && $0.r.width * $0.r.height > 0.05 }).sorted(by: { $0.r.width * $0.r.height > $1.r.width * $1.r.height }) where seen.insert(b.id).inserted && jobs.count < 2600 { jobs.append((b, true)) }
+print("Hosen:", jobs.count)
+for c in bad {
+    var n = 0
+    for b in boxes.filter({ $0.cls == c && $0.r.width * $0.r.height > 0.05 }).shuffled(using: &g) where n < 75 {
+        // Ist auf dem Ausschnitt eine Hose, wäre er falsch beschriftet
+        guard !(legs[b.id] ?? []).contains(where: { let i = $0.r.intersection(b.r); return !i.isNull && i.width * i.height > 0.12 * b.r.width * b.r.height }), seen.insert(b.id + c).inserted else { continue }
+        jobs.append((b, false)); n += 1
+    }
+}
+print("Ausschnitte:", jobs.count)
+let ci = CIContext()
+/// Der Ausschnitt mit etwas drumherum, beliebig gedreht, wie man das iPhone eben hält
+func cut(_ img: CGImage, _ r: CGRect, _ grow: Double, _ turn: Int, _ light: Double, _ warm: Double) -> CGImage? {
+    let w = Double(img.width), h = Double(img.height), side = max(r.width * w, r.height * h) * grow, cx = r.midX * w, cy = r.midY * h
+    // Wie der Kamerabildschirm, etwas höher als breit
+    let a = side * (grow > 1.2 ? 0.8 : max(0.55, min(1.4, r.width * w / (r.height * h)))), box = CGRect(x: cx - a / 2, y: cy - side / 2, width: a, height: side).intersection(CGRect(x: 0, y: 0, width: w, height: h))
+    guard box.width > 60, box.height > 60, let c = img.cropping(to: box) else { return nil }
+    var i = CIImage(cgImage: c).oriented([.up, .right, .down, .left][turn])
+    i = i.applyingFilter("CIColorControls", parameters: ["inputBrightness": light, "inputContrast": 1, "inputSaturation": 1]).applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: warm, y: 0)])
+    return ci.createCGImage(i, from: i.extent)
+}
+struct Row { var hose: Bool, cls: String, id: String, v: [Float] }
+actor Bag { var rows: [Row] = [], n = 0; func add(_ r: [Row]) { rows += r; n += 1; if n % 500 == 0 { print(n, rows.count, Int(Date().timeIntervalSince(start)), "s") } } }
+let bag = Bag()
+await withTaskGroup(of: Void.self) { tg in
+    var it = jobs.enumerated().makeIterator()
+    func one() {
+        guard let (i, (b, hose)) = it.next(), Date().timeIntervalSince(start) < 1900 else { return }
+        tg.addTask {
+            var g = Rng(s: UInt64(i) &* 977 &+ 5), out: [Row] = []
+            if let d = await get("https://s3.amazonaws.com/open-images-dataset/\(b.set)/\(b.id).jpg"), let s = CGImageSourceCreateWithData(d as CFData, nil),
+               let img = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 1024] as CFDictionary) {
+                for k in 0..<2 {
+                    guard let c = cut(img, b.r, k == 0 ? Double.random(in: 0.7...1.1, using: &g) : Double.random(in: 1.1...1.7, using: &g), k == 0 ? 0 : Int.random(in: 0...3, using: &g), Double.random(in: -0.12...0.08, using: &g), Double.random(in: 4300...7500, using: &g)) else { continue }
+                    let f = VNGenerateImageFeaturePrintRequest()
+                    f.revision = VNGenerateImageFeaturePrintRequestRevision2
+                    guard (try? VNImageRequestHandler(cgImage: c, options: [:]).perform([f])) != nil, let r = f.results?.first else { continue }
+                    out.append(Row(hose: hose, cls: b.cls, id: b.id, v: r.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }))
+                }
+            }
+            await bag.add(out)
+        }
+    }
+    for _ in 0..<12 { one() }
+    while await tg.next() != nil { one() }
+}
+let rows = await bag.rows
 try FileManager.default.createDirectory(atPath: "out", withIntermediateDirectories: true)
-try JSONEncoder().encode(out).write(to: URL(fileURLWithPath: "out/hose.json"))
-print("Bilder:", out.count)
+var raw = Data()
+for r in rows { r.v.map { Int16(max(-1, min(1, $0 * 4)) * 32767) }.withUnsafeBytes { raw.append(contentsOf: $0) } }
+try raw.write(to: URL(fileURLWithPath: "out/x.i16"))
+try rows.map { "\($0.hose ? 1 : 0)\t\($0.cls)\t\($0.id)" }.joined(separator: "\n").write(toFile: "out/y.tsv", atomically: true, encoding: .utf8)
+print("Fertig:", rows.count, rows.first?.v.count ?? 0, rows.first.map { $0.v.map(abs).max()! } ?? 0, Int(Date().timeIntervalSince(start)), "s")
