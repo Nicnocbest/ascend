@@ -199,9 +199,11 @@ func testNod() {
     for hz in [25.0, 50] { for body in [0.0, 85, -88] { for deg in [11.0, 16, 25, 35] { for beat in [0.42, 0.55, 0.75, 0.95] where deg / beat < 62 { for cycles in [1.0, 1.5, 2.5] {
         k += 1
         let m = P(hz: hz, body: { _ in body }, yaw: { P.wag($0, 1.5, deg, beat, cycles) }, seed: UInt64(k)).read(5)
-        if m.shakes < 1 || m.nods > 0 { no.append("\(deg)° alle \(beat) s, \(cycles) mal, \(body)°, \(hz) Hz: \(m.words)") }
+        if m.shakes != 1 || m.nods > 0 { no.append("\(deg)° alle \(beat) s, \(cycles) mal, \(body)°, \(hz) Hz: \(m.words)") }
     } } } } }
     check(no.isEmpty, "Kopfschütteln: \(no.count) von \(k) falsch, \(no.prefix(6))")
+    let both = P(pitch: { P.dip($0, 2.7, 14, 0.5) }, yaw: { P.wag($0, 1.5, 20, 0.55) + P.wag($0, 4.2, 20, 0.55) + P.wag($0, 6.0, 20, 0.55, 2.5) }).read(9)
+    check(both.shakes == 3 && both.nods == 1, "Schütteln, gleich danach nicken, dann zweimal schütteln: \(both.words)")
 
     // Was nichts heißt
     func none(_ what: String, _ seconds: Double, _ p: P, line: Int = #line) {

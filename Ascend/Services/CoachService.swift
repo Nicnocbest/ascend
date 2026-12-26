@@ -28,6 +28,12 @@ final class CoachService {
     /// Dieser Satz ist schon angesagt, zum Beispiel bei gesperrtem iPhone am Ende der Pause
     @ObservationIgnored private var told: Coach.Beat.Place?
     @ObservationIgnored private var greeted = false
+    /// Zuletzt gemeldet. Die Ansicht und das Nicken melden beide, gesagt wird es einmal.
+    @ObservationIgnored private var seen: Coach.Beat?
+    /// Eben erst hat sie von allein einen Satz angesagt
+    @ObservationIgnored private var called = Date.distantPast
+    /// Stimme an, aus, oder andere Kopfhörer. Das Nicken richtet sich danach.
+    @ObservationIgnored var changed: () -> Void = {}
 
     private init() {
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { _ in
@@ -39,7 +45,7 @@ final class CoachService {
 
     func begin() {
         guard !running else { return }
-        (running, greeted, told) = (true, false, nil)
+        (running, greeted, told, seen) = (true, false, nil, nil)
         plugged()
     }
 
@@ -70,19 +76,24 @@ final class CoachService {
     /// Die leise Spur braucht es nur, solange auch jemand spricht
     private func ready() {
         if running, speaks { tone.start(.coach) } else { tone.stop(.coach) }
+        changed()
     }
 
     // MARK: Was gerade dran ist
 
-    /// Bei jedem neuen Satz und jeder Pause
-    func follow(_ w: Workout) {
+    /// Bei jedem neuen Satz und jeder Pause. first: kommt vor allem anderen, zum Beispiel "Acht notiert."
+    func follow(_ w: Workout, first: String? = nil) {
         begin()
         ready()
+        let now = Date(), beat = Coach.Beat(w), place = beat.place
+        guard beat != seen else { return }
+        seen = beat
         // Was genau jetzt fällig war, kommt noch. Alles andere gehört zu dem, was vorbei ist, auch wenn sie noch mitten im Satz steckt.
-        if let d = plan.first, d.at.timeIntervalSinceNow < 1 { say(d.text, after: 0.4); told = d.set ?? told } else { tone.quiet() }
+        // Nur den Satz, den sie gerade von allein ansagt, darf die Ansicht nicht abschneiden. Sie kommt immer einen Moment später.
+        if let d = plan.first, d.at.timeIntervalSinceNow < 1 { say(d.text, after: 0.4); told = d.set ?? told } else if w.phase != .set || told != place || now.timeIntervalSince(called) > 6 { tone.quiet() }
         plan = []
         clock?.cancel()
-        let now = Date(), place = Coach.Beat(w).place
+        if let first { say(first) }
         switch w.phase {
         case .set:
             if told != place { say(greeted ? Coach.set(w) : Coach.hello(w)) }
@@ -100,6 +111,7 @@ final class CoachService {
     /// Beim Aufwärmen und bei den Übungen für die Haltung
     func step(_ s: Warmup.Step) {
         begin()
+        seen = nil
         tone.quiet()
         say(Coach.step(s), after: 0.3)
     }
@@ -115,13 +127,19 @@ final class CoachService {
                 guard !Task.isCancelled else { return }
                 plan.removeFirst()
                 // Hat iOS Ascend zwischendurch schlafen gelegt, ist der Satz längst vorbei
-                if next.at.timeIntervalSinceNow > -3 { say(next.text); told = next.set ?? told }
+                if next.at.timeIntervalSinceNow > -3 {
+                    say(next.text)
+                    if let s = next.set { told = s; called = Date() }
+                }
             }
             // Training vergessen: Dann soll es nicht die ganze Nacht laufen
             try? await Task.sleep(for: .seconds(900))
             if !Task.isCancelled, UIApplication.shared.applicationState == .background { tone.stop(.coach) }
         }
     }
+
+    /// Zwischendurch, zum Beispiel "Geschafft?"
+    func tell(_ text: String) { say(text) }
 
     private func say(_ text: String, after: Double = 0) {
         guard running, speaks, !text.isEmpty else { return }

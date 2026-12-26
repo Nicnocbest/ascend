@@ -57,6 +57,8 @@ struct NodReader {
     private var quietSince: Double?
     /// Der Umkehrpunkt, der schon gezählt hat
     private var used = -Double.infinity
+    /// Der letzte beim Kopfschütteln. Geht es gleich weiter, ist es noch dasselbe.
+    private var wagged = -Double.infinity
 
     // Haltung
     /// Winkel zwischen Kopf und senkrecht, in Grad
@@ -117,6 +119,7 @@ struct NodReader {
         noisy = false
         quietSince = nil
         used = -.infinity
+        wagged = -.infinity
         stillSince = nil
     }
 
@@ -153,7 +156,7 @@ struct NodReader {
 
         if let s = shake(now) {
             burst = nil
-            noisy = true
+            noisy = false
             out.append(.shake(ago: s))
         } else if let n = nod(now) {
             if let b = burst, n.from - b.at < Self.gap {
@@ -254,7 +257,8 @@ struct NodReader {
             if Double(stay) * each > 0.42 { return nil }
         }
         used = b.t
-        return now.t - start
+        defer { wagged = b.t }
+        return b.t - wagged < 0.95 ? nil : now.t - start
     }
 
     private func wide(_ e: Trail.Edge) -> Double {

@@ -198,7 +198,7 @@ struct NodFlow {
         ask = a
         nodded = nil
         spent = true
-        from = now + 0.35
+        from = now + 0.2
         // Falls niemand sagt, wann sie fertig ist
         until = now + 2.5 + Self.patience
         return [.say(text)]

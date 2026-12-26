@@ -12,6 +12,8 @@ typealias GetClock = @convention(c) () -> Int64
 let setClock = unsafeBitCast(dlsym(nil, "zeit_set")!, to: SetClock.self), getClock = unsafeBitCast(dlsym(nil, "zeit_get")!, to: GetClock.self)
 func jump(_ s: Double) { setClock(getClock() + Int64(s)) }
 func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+/// Wartet, bis es so weit ist, höchstens acht Sekunden
+@MainActor func until(_ ok: () -> Bool) async { for _ in 0..<800 where !ok() { await wait(0.01) } }
 
 @MainActor func file() -> AppData? { (try? Data(contentsOf: AppStore.folder.appendingPathComponent("data.json"))).flatMap { try? Storage.decode($0) } }
 @MainActor func out() { UIApplication.shared.applicationState = .background; NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }
@@ -329,7 +331,93 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(!AVAudioPlayer.silence && !session.active, "Erst jetzt ist Ruhe")
   _ = said()
 
-  print("18. Wecker ausgemacht")
+  print("18. Training mit Nicken")
+  let nods = NodService.shared, ears = Script.nod, worn = store.data.fit
+  nods.time = { ears.t }
+  AVSpeechSynthesizer.pace = 0.004
+  store.update { $0.fit = PostureFit(); $0.draft = nil; $0.settings.nod = false }
+  let set = Workout(store.data, day: Day.today, focus: .pull, place: .home)
+  /// Wie die Ansicht: meldet jede Änderung, solange Ascend offen ist
+  func view() { coach.follow(set); nods.follow(set) }
+  ears.angle = 0
+  coach.begin(); nods.begin(); view(); await wait(0.3)
+  check(!ears.running && !nods.ready, "Ausgeschaltet bleibt alles wie vorher")
+  store.update { $0.settings.nod = nil }; coach.end(); nods.end(); _ = said()
+  coach.begin(); nods.begin(); view(); await wait(0.3)
+  check(ears.running && nods.ready && said().first?.hasPrefix("Los geht's. Klimmzüge.") == true, "Hört zu, sobald die Stimme an ist")
+  let plan = set.reps
+  await until { nods.ask != nil }
+  check(nods.ask == .init(kind: .done, count: plan) && said() == ["Geschafft?"], "Fragt nach der üblichen Zeit: \(String(describing: nods.ask))")
+  ears.shake(); await until { nods.ask?.count != plan }
+  check(nods.ask?.count == plan - 1 && set.reps == plan - 1, "Kopfschütteln: einer weniger, auch am Bildschirm, \(set.reps)")
+  await wait(0.08); ears.nod(); await until { !set.logs[0].sets.isEmpty }; view()
+  check(set.logs[0].sets.map(\.reps) == [plan - 1] && nods.ask == nil && nods.noted?.count == plan - 1, "Eingetragen: \(set.logs[0].sets)")
+  check(store.data.draft?.logs[0].sets.count == 1, "Und als Entwurf gesichert")
+  var line = said()
+  check(line.count >= 2 && line.contains(Coach.noted(plan - 1)) && line.filter { $0.contains("notiert") }.count == 1, "Sagt es einmal: \(line)")
+
+  // iPhone gesperrt: Pause, nächster Satz und Eintragen laufen ohne die Ansicht weiter
+  _ = said(); out(); set.hurry(118); view()
+  await until { set.phase == .set }; await wait(0.3)
+  line = said()
+  check(set.phase == .set && set.setNumber == 2, "Pause endet von allein: \(set.phase)")
+  check(line.filter { $0.hasPrefix("Los. Satz 2") }.count == 1, "Angesagt genau einmal: \(line)")
+  await wait(0.6); ears.nod(2); await until { nods.ask != nil }
+  check(said() == ["Geschafft?"] && nods.ask != nil, "Zweimal nicken heißt fertig")
+  ears.nod(); await until { set.logs[0].sets.count == 2 }
+  check(set.logs[0].sets.count == 2 && file()?.draft?.logs[0].sets.count == 2, "Im Hintergrund eingetragen und gleich gespeichert")
+  _ = said(); into(); view(); await wait(0.2)
+  check(said().isEmpty && set.logs[0].sets.count == 2, "Beim Entsperren kommt nichts doppelt")
+
+  // Pause abkürzen, und selbst tippen geht weiter
+  ears.nod(2); await until { nods.ask != nil }; check(said() == ["Weiter?"], "Fragt vorher")
+  ears.nod(); await until { set.phase == .set }; view()
+  check(set.phase == .set && set.setNumber == 3 && said().filter { $0.contains("Satz 3") }.count == 1, "Weiter ohne Tippen: \(set.phase)")
+  await wait(0.7); ears.nod(2); await until { nods.ask != nil }; check(nods.ask != nil, "Fragt wieder")
+  set.completeSet(4); view(); await wait(0.2)
+  check(nods.ask == nil && set.logs[0].sets.last?.reps == 4, "Tippen hat Vorrang")
+  ears.nod(); await wait(0.4)
+  check(set.logs[0].sets.count == 3, "Danach zählt das Nicken nicht mehr")
+  _ = said()
+
+  // Ohne Antwort steht wieder die geplante Zahl da
+  set.endRest(); view(); await wait(0.9); let want = set.reps
+  ears.nod(2); await until { nods.ask != nil }; ears.shake(); await until { set.reps != want }
+  check(set.reps == want - 1, "Einer weniger")
+  await until { nods.ask == nil }; check(set.reps == want && nods.ask == nil, "Keine Antwort, alles wie geplant: \(set.reps)")
+
+  // AirPods raus: Es bleibt beim Tippen
+  ears.angle = nil; await until { !nods.ready }
+  check(!nods.ready, "Ohne Bewegung keine Fragen")
+  ears.angle = 0; await until { nods.ready }; check(nods.ready, "Und wieder da")
+  coach.toggle(); await wait(0.1); check(!nods.ready && !ears.running, "Stimme aus, Nicken aus")
+  coach.toggle(); await until { nods.ready }; check(nods.ready, "Stimme an, Nicken an")
+  store.update { $0.settings.coach = nil }
+
+  // Halten: Nicken startet die Uhr, das Ende trägt sie selbst ein
+  while set.exercise.kind != .hold, set.phase != .finish { set.skip() }
+  _ = said(); view(); await wait(0.6)
+  check(said().last == Coach.ready, "Sagt, wie es losgeht")
+  ears.nod(2); await until { if case .holding = set.phase { return true }; return false }
+  if case .holding = set.phase { check(said() == [Coach.count], "Läuft") } else { check(false, "Halten startet: \(set.phase)") }
+  nods.end(); coach.end()
+  check(!ears.running && nods.ask == nil, "Nach dem Training ist Schluss")
+  store.update { $0.draft = nil; $0.fit = worn }
+  AVSpeechSynthesizer.pace = 0
+  _ = said()
+
+  print("19. Sie wird nicht abgeschnitten")
+  let cutter = Workout(store.data, day: Day.today, focus: .push, place: .home)
+  AVSpeechSynthesizer.pace = 0.03
+  coach.begin(); coach.follow(cutter); cutter.completeSet(); cutter.hurry(119.6); coach.follow(cutter)
+  _ = said(); AVSpeechSynthesizer.cut = []
+  await wait(0.55); cutter.endRest(); coach.follow(cutter); await wait(0.1)
+  check(said() == ["Los. Satz 2. 8 Mal."] && AVSpeechSynthesizer.cut.isEmpty, "Die Ansicht kommt etwas später und lässt sie ausreden: \(AVSpeechSynthesizer.cut)")
+  cutter.completeSet(); coach.follow(cutter)
+  check(!AVSpeechSynthesizer.cut.isEmpty, "Was vorbei ist, bricht sie ab")
+  coach.end(); AVSpeechSynthesizer.pace = 0; _ = said()
+
+  print("20. Wecker ausgemacht")
   Notifier.listen()
   store.update { $0.settings.morningReminder = true; $0.up = nil; $0.checks[Day.today.iso] = nil }
   out()
