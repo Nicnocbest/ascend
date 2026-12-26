@@ -472,4 +472,5 @@ extension View {
   public func onSubmit(_ run: @escaping () -> Void) -> some View { self }
   public func navigationBarBackButtonHidden(_ on: Bool = true) -> some View { self }
   public func scrollClipDisabled(_ on: Bool = true) -> some View { self }
+  public func presentationBackground(_ c: Color) -> some View { self }
 }

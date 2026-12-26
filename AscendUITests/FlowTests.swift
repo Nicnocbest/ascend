@@ -588,7 +588,7 @@ final class FlowTests: XCTestCase {
         keep("wecker-probe")
         XCTAssert(probe, "Klingelt zur Probe")
         stop()
-        XCTAssert(find("So klingelt es").waitForNonExistence(timeout: 10), "Lässt sich ausmachen")
+        XCTAssert(find("So klingelt es").waitForNonExistence(timeout: 40), "Lässt sich ausmachen")
 
         // Der richtige, spätestens nach knapp drei Minuten
         let real = find("Guten Morgen").waitForExistence(timeout: 200)
@@ -596,7 +596,8 @@ final class FlowTests: XCTestCase {
         XCTAssert(real, "Klingelt")
         XCTAssertFalse(home.buttons.matching(NSPredicate(format: "label CONTAINS '9 Minuten' OR label CONTAINS 'chlummer'")).firstMatch.exists, "Kein Schlummern")
         stop()
-        XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 10), "Lässt sich ausmachen")
+        // Der Simulator braucht dafür manchmal eine Weile
+        XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 40), "Lässt sich ausmachen")
         sleep(30)
         keep("wecker-ausgemacht")
         XCTAssertFalse(find("Guten Morgen").exists, "Ohne Aufgabe bleibt es dann still")

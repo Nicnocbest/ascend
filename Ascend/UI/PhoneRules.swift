@@ -373,7 +373,7 @@ struct PhoneSetup: View {
                 }
             }
         }
-        .environment(\.onGlass, true)
+        .presentationBackground(.black)
     }
 
     private func start() {
