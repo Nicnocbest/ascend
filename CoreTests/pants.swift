@@ -8,6 +8,10 @@ func testPants() {
     barCode()
     barZoom()
     handWatch()
+    scanFlow()
+    scanWords()
+    scanRim()
+    scanDrawing()
 }
 
 private func bytes(_ v: [Float]) -> Data {
@@ -140,6 +144,7 @@ private func scanFrame() {
     check(near(Double(wide.height), 0.75, 1e-9) && near(Double(wide.minY), 0.125, 1e-9) && wide.width == 1, "Breites Feld: oben und unten fehlt etwas")
     for bad in [(0.0, 1.0), (1, 0), (.nan, 1), (1, .infinity)] { check(ScanFrame.seen(image: bad.0, box: bad.1).width == 1, "Ohne Maße alles") }
     check(ScanFrame.black < ScanFrame.dim, "Schwarz ist dunkler als dunkel")
+    check(ScanFrame.aimed(0.5, 0.5) && ScanFrame.aimed(0.7, 0.2) && !ScanFrame.aimed(0.8, 0.5) && !ScanFrame.aimed(0.5, 0.9), "Der Strichcode muss ungefähr in der Mitte sein")
 }
 
 // MARK: Strichcode
@@ -214,4 +219,165 @@ private func handWatch() {
     _ = w.add(Vec(z: -1), at: 0)
     check(!w.add(Vec(y: -1), at: 30) && w.pace == 0, "Nach einer Pause fängt es neu an")
     check(!w.add(Vec(), at: 30.1) || w.pace < 1000, "Ohne Messung kein Absturz")
+}
+
+// MARK: Ablauf
+
+/// Ein Schritt mit gespielter Kamera: sieben Bilder und zehn Messungen pro Sekunde
+private struct Stage {
+    var flow: ScanFlow, t = 100.0
+    init(_ goal: ScanGoal, torch: Bool = true) { flow = ScanFlow(goal); flow.open(torch: torch) }
+
+    /// score und code gelten für jedes Bild, shaky heißt: in der Hand beim Gehen
+    mutating func run(_ seconds: Double, light: Double = 120, score: Double? = nil, code: [String] = [], shaky: Bool = false, pictures: Bool = true) {
+        let end = t + seconds
+        var next = t
+        while t < end {
+            if pictures, t >= next {
+                next += 1 / 7
+                flow.look(light: light, score: flow.goal == .pants ? score ?? -1 : nil, at: t)
+                if !code.isEmpty { flow.read(code, at: t) }
+            }
+            let a = shaky ? 0.05 * sin(2 * .pi * 1.9 * t) : 0
+            flow.tick(down: Vec(y: -sin(0.8 + a), z: -cos(0.8 + a)), at: t)
+            t += 0.1
+        }
+    }
+}
+
+private func scanFlow() {
+    // Hose
+    var s = Stage(.pants)
+    check(s.flow.now == ScanFlow.Look(live: true, torch: false), "Fängt leer an")
+    s.run(5)
+    check(s.flow.now.sure == 0 && s.flow.now.pulse == 0 && s.flow.now.hit == nil, "Boden ist keine Hose, und still liegen heißt nicht wach")
+    s.run(0.7, score: 2)
+    check(s.flow.now.sure > 0.3 && s.flow.now.sure < 0.8 && s.flow.now.hit == nil, "Der Rahmen füllt sich: \(s.flow.now.sure)")
+    s.run(1, score: 2)
+    check(s.flow.now.hit == ScanFlow.Hit() && s.flow.now.sure == 1 && s.flow.now.pulse == 1, "Gefunden, und du bist dabei")
+    s.flow.fail(.taken); s.flow.look(light: 0, score: -1, at: s.t); s.flow.pause()
+    check(s.flow.now.hit != nil && s.flow.now.sure == 1 && s.flow.now.trouble == nil, "Danach stört nichts mehr")
+
+    // Es dauert
+    s = Stage(.pants)
+    s.run(19.5); check(!s.flow.now.late, "Noch kein Tipp")
+    s.run(1.5); check(s.flow.now.late && s.flow.now.pulse == 0, "Nach zwanzig Sekunden schon")
+    s.run(2, score: 1); check(s.flow.now.hit != nil, "Klappt danach trotzdem")
+
+    // In der Hand
+    s = Stage(.pants)
+    s.run(21, shaky: true)
+    check((4...6).contains(s.flow.now.pulse), "Alle paar Sekunden, nicht öfter: \(s.flow.now.pulse)")
+    // Keine Kamera: Bewegung zählt trotzdem
+    s = Stage(.code("1")); s.flow.fail(.denied); s.run(30, pictures: false)
+    let still = s.flow.now.pulse
+    s.run(20, shaky: true, pictures: false)
+    check(s.flow.now.pulse > still + 2, "Auch ohne Erlaubnis für die Kamera")
+
+    // Strichcode: Erst zieht er die Hose an, dabei liegt das iPhone
+    s = Stage(.code("4012345678901"))
+    s.run(ScanFlow.dressing); let dressed = s.flow.now.pulse
+    s.run(60); check(dressed >= 4 && s.flow.now.pulse == dressed, "Zum Anziehen darf es liegen, danach nicht mehr: \(dressed)")
+    check(s.flow.now.late, "Und nach einer Weile kommt der Tipp")
+    s.run(0.5, code: ["9999"])
+    check(s.flow.now.wrong && s.flow.now.hit == nil, "Ein anderer Strichcode")
+    s.run(2, code: ["9999"]); check(s.flow.now.wrong, "Steht da, solange er im Bild ist")
+    s.run(2.3); check(s.flow.now.wrong, "Und noch einen Moment länger")
+    s.run(0.6); check(!s.flow.now.wrong, "Dann geht die Suche weiter")
+    s.run(0.5, code: ["9999", "4012345678901"])
+    check(s.flow.now.hit?.code == "4012345678901" && !s.flow.now.wrong && s.flow.now.sure == 1, "Der richtige zählt, auch wenn daneben ein anderer steht")
+    s = Stage(.code(nil))
+    s.run(0.1, code: ["036000291452"]); check(s.flow.now.hit == nil, "Einmal gelesen ist noch nichts")
+    s.run(0.4, code: ["036000291452"]); check(s.flow.now.hit?.code == "036000291452", "Ohne gemerkten zählt der erste")
+    s = Stage(.pants); s.run(1, code: ["1"]); check(s.flow.now.hit == nil && !s.flow.now.wrong, "Bei der Hose zählt kein Strichcode")
+
+    // Ohne Kamera
+    s = Stage(.pants)
+    s.run(10); s.flow.fail(.denied); s.run(19.5, pictures: false)
+    check(!s.flow.now.live && !s.flow.now.stuck && !s.flow.now.late, "Kurz warten")
+    s.run(1, pictures: false); check(s.flow.now.stuck, "Nach zwanzig Sekunden geht es auch ohne")
+    s.flow.open(torch: true); s.run(0.2)
+    check(!s.flow.now.stuck && s.flow.now.trouble == nil && s.flow.now.live, "Kommt sie wieder, dann doch mit")
+    s.flow.fail(.taken); s.run(15, pictures: false); s.flow.pause(); s.flow.fail(.taken); s.run(15, pictures: false)
+    check(!s.flow.now.stuck, "Nach einer Pause zählt es neu")
+    // Mitten im Füllen fällt sie aus
+    s = Stage(.pants); s.run(0.9, score: 1); s.flow.fail(.hot); check(s.flow.now.sure == 0, "Der Rahmen ist wieder leer")
+
+    // Dunkel
+    s = Stage(.pants)
+    s.run(1.2, light: 3); check(!s.flow.now.dark, "Am Anfang stellt sie sich noch ein")
+    s.run(1, light: 3); check(s.flow.now.dark, "Bleibt es dunkel, steht es da")
+    s.flow.shine(true); s.run(3, light: 12); check(!s.flow.now.dark && s.flow.now.torch == true, "Mit Taschenlampe nicht mehr")
+    s = Stage(.pants, torch: false); s.run(6, light: 3); check(!s.flow.now.dark && s.flow.now.torch == nil, "Ohne Taschenlampe hilft der Tipp nichts")
+    s = Stage(.code(nil)); s.run(5, light: 3); s.run(2, light: 30); let edge = s.flow.now.dark; s.run(4, light: 60)
+    check(edge && !s.flow.now.dark, "An der Grenze flackert es nicht")
+
+    s = Stage(.pants); s.run(21); s.flow.pause()
+    check(s.flow.now.late && !s.flow.now.live && s.flow.now.torch == nil, "Kurz aus Ascend raus: Den Tipp gibt es danach gleich wieder")
+}
+
+private func scanWords() {
+    typealias Look = ScanFlow.Look
+    var looks: [Look] = [Look(live: true), Look(late: true), Look(torch: false, dark: true), Look(wrong: true), Look(hit: ScanFlow.Hit())]
+    looks += ScanFlow.Trouble.allCases.map { Look(trouble: $0) }
+    for goal in [ScanGoal.pants, .code(nil), .code("1")] {
+        for setup in [false, true] {
+            var all: [String] = []
+            for l in looks {
+                var f = ScanFlow(goal)
+                f.pose { $0 = l }
+                let w = f.words(setup: setup)
+                check(!w.title.isEmpty && w.title.count <= 35 && !w.title.hasSuffix("."), "Überschrift: \(w.title)")
+                if let n = w.note { check(n.count <= 78 && n.hasSuffix(".") && !n.contains("!") && !n.contains("–"), "Satz: \(n) \(n.count)") }
+                if l.trouble == nil, l.hit == nil, !l.wrong { all.append(w.note ?? "") }
+            }
+            check(all.allSatisfy { $0.count <= ScanFlow.longest(goal, setup: setup).count }, "Der längste Satz ist wirklich der längste")
+        }
+    }
+    func note(_ g: ScanGoal, _ l: Look) -> String { var f = ScanFlow(g); f.pose { $0 = l }; return f.words().note ?? "" }
+    check(note(.code(nil), Look()).contains("Der erste") && !note(.code("1"), Look()).contains("Der erste"), "Ohne gemerkten zählt der erste")
+    check(note(.pants, Look(dark: true, late: true)).contains("dunkel"), "Dunkel ist wichtiger als der Tipp")
+}
+
+// MARK: Gezeichnetes
+
+private func scanRim() {
+    func long(_ p: [Pt]) -> Double { zip(p, p.dropFirst()).reduce(0) { $0 + ($1.1 - $1.0).length } }
+    let w = 339.0, h = 440.0, r = 41.0, all = ScanRim.half(width: w, height: h, radius: r, amount: 1)
+    check(all.first == Pt(x: w / 2, y: h) && all.last == Pt(x: w / 2, y: 0), "Von unten in der Mitte bis oben in der Mitte")
+    check(near(long(all), w + h - 4 * r + .pi * r, 0.3), "Mit runden Ecken: \(long(all))")
+    check(all.allSatisfy { $0.x >= w / 2 - 1e-9 && $0.x <= w + 1e-9 && $0.y >= -1e-9 && $0.y <= h + 1e-9 }, "Bleibt am Rand")
+    var last = 0.0, even = true
+    for i in 1...100 {
+        let l = long(ScanRim.half(width: w, height: h, radius: r, amount: Double(i) / 100))
+        if !near(l, long(all) * Double(i) / 100, 1e-6) || l <= last { even = false }
+        last = l
+    }
+    check(even, "Wächst gleichmäßig")
+    let part = ScanRim.half(width: w, height: h, radius: r, amount: 0.5)
+    check(near(part.last?.y, h / 2, 0.5) && near(part.last?.x, w, 1e-6), "Halb voll ist er in halber Höhe")
+    check(ScanRim.half(width: w, height: h, radius: r, amount: 0).isEmpty && ScanRim.half(width: 0, height: 0, radius: 9, amount: 1).isEmpty, "Nichts bleibt nichts")
+    check(ScanRim.half(width: 40, height: 60, radius: 500, amount: 3).allSatisfy { $0.x <= 40.001 && $0.y <= 60.001 && $0.y >= -0.001 }, "Zu große Ecken und zu viel stören nicht")
+
+    let c = ScanRim.corners(width: 240, height: 150, radius: 16, leg: 16)
+    check(c.count == 4 && c.allSatisfy { $0.allSatisfy { $0.x >= -1e-9 && $0.x <= 240.001 && $0.y >= -1e-9 && $0.y <= 150.001 } }, "Vier Ecken im Feld")
+    check(c[0].first == Pt(x: 0, y: 32) && c[0].last == Pt(x: 32, y: 0) && c[2].first == Pt(x: 240, y: 118), "Gespiegelt")
+}
+
+private func scanDrawing() {
+    let b = ScanDrawing.stripes(ScanDrawing.number), s = b.map { $0 ? "1" : "0" }.joined()
+    check(b.count == 95 && s.hasPrefix("101") && s.hasSuffix("101") && s.dropFirst(45).hasPrefix("01010"), "Rand und Mitte: \(s)")
+    // Wieder zurücklesen: rechts steht jede Ziffer schwarz und weiß vertauscht
+    let odd = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"], c = Array(s)
+    let right = (0..<6).compactMap { i in odd.firstIndex(of: String(c[(50 + 7 * i)..<(57 + 7 * i)].map { $0 == "0" ? "1" : "0" })) }
+    let left = (0..<6).compactMap { i -> Int? in
+        let k = String(c[(3 + 7 * i)..<(10 + 7 * i)])
+        return odd.firstIndex(of: k) ?? odd.firstIndex(of: String(k.reversed().map { $0 == "0" ? "1" : "0" }))
+    }
+    check((left + right).map(String.init).joined() == ScanDrawing.number.dropFirst(), "Lässt sich wieder lesen: \(left + right)")
+    // Prüfziffer
+    let d = ScanDrawing.number.compactMap(\.wholeNumberValue)
+    check(d.enumerated().reduce(0) { $0 + $1.element * ($1.offset % 2 == 0 ? 1 : 3) } % 10 == 0, "Gültige Nummer")
+    check(ScanDrawing.stripes("123").isEmpty, "Falsche Länge")
+    for p in [ScanDrawing.pants, .bottle] { check(p.steps.count > 40, "Etwas zu sehen") }
 }

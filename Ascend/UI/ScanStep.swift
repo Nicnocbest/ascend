@@ -3,11 +3,7 @@ import UIKit
 
 /// Ein Schritt mit der Kamera: erst die Hose, dann der Strichcode im Bad
 struct ScanStep: View {
-    enum Target: Equatable {
-        case pants
-        /// nil heißt: irgendein Strichcode
-        case code(String?)
-    }
+    typealias Target = ScanGoal
 
     var target: Target
     /// Ascend ist vorn und die Kamera frei
@@ -17,7 +13,6 @@ struct ScanStep: View {
     /// Geschafft. Beim Strichcode steht drin, welcher es war.
     var done: (String?) -> Void
     @State private var scan: ScanModel
-    @Environment(\.openURL) private var openURL
 
     init(target: Target, live: Bool, alive: @escaping () -> Void, done: @escaping (String?) -> Void) {
         (self.target, self.live, self.alive, self.done) = (target, live, alive, done)
@@ -25,71 +20,52 @@ struct ScanStep: View {
     }
 
     var body: some View {
+        let w = scan.words()
         VStack(spacing: 0) {
-            ScanBox(scan: scan).padding(.top, 18).padding(.bottom, 16)
+            ScanBox(scan: scan, words: [w.title, w.note].compactMap { $0 }.joined(separator: ". ")).padding(.top, 18).padding(.bottom, 16)
             // Der Platz richtet sich nach dem längsten Satz. Sonst springt das Bild, wenn sich der Text ändert.
             ZStack(alignment: .top) {
-                StepWords(title: "Hose", note: room).hidden()
-                StepWords(title: title, note: note)
+                StepWords(title: "Hose", note: ScanFlow.longest(target)).hidden()
+                StepWords(title: w.title, note: w.note)
             }
-            if scan.trouble == .denied {
-                Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 4)
-            }
-            if scan.stuck { HoldButton(title: "Ohne Kamera weiter", note: "Drei Sekunden halten", seconds: 3) { done(nil) }.padding(.top, 6).transition(.opacity) }
+            if scan.now.trouble == .denied { ScanAllow().padding(.top, 4) }
+            if scan.now.stuck { HoldButton(title: "Ohne Kamera weiter", note: "Drei Sekunden halten", seconds: 3) { done(nil) }.padding(.top, 6).transition(.opacity) }
         }
         .padding(.bottom, 22)
-        .animation(.easeInOut(duration: 0.25), value: scan.stuck)
+        .animation(.easeInOut(duration: 0.25), value: scan.now.stuck)
         .task(id: live) { if live { scan.begin() } else { scan.end() } }
         // Die Kamera bleibt noch einen Moment an, falls gleich der Strichcode kommt
         .onDisappear { scan.end(soon: true) }
-        .onChange(of: scan.pulse) { alive() }
-        .onChange(of: title) { ScanBox.say(title, note) }
-        .task(id: scan.hit) {
+        .onChange(of: scan.now.pulse) { alive() }
+        .task(id: scan.now.hit) {
             // Für die Bilder bleibt es stehen
-            guard let h = scan.hit, !Demo.isOn || Demo.value("-scan") == "go" else { return }
+            guard let h = scan.now.hit, !Demo.isOn || Demo.value("-scan") == "go" else { return }
             try? await Task.sleep(for: .seconds(0.8))
             if !Task.isCancelled { done(h.code) }
         }
     }
+}
 
-    // MARK: Worte
+/// Ohne Erlaubnis für die Kamera geht es nur über die Einstellungen
+private struct ScanAllow: View {
+    @Environment(\.openURL) private var openURL
 
-    private var title: String {
-        if scan.hit != nil { return target == .pants ? "Da ist sie" : "Passt" }
-        if let t = scan.trouble { return ScanBox.words(t).title }
-        if scan.wrong { return "Das ist ein anderer" }
-        return target == .pants ? "Scann deine Hose" : "Ab ins Bad"
+    var body: some View {
+        Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton())
     }
-
-    private var note: String? {
-        if scan.hit != nil { return target == .pants ? "Zieh sie gleich an." : nil }
-        if let t = scan.trouble { return ScanBox.words(t).note }
-        if scan.wrong { return "Gesucht ist der Strichcode von deinem Reiniger." }
-        if scan.dark { return ScanBox.dark }
-        return scan.late ? help : task
-    }
-
-    private var task: String {
-        switch target {
-        case .pants: return "Am besten ziehst du sie danach gleich an."
-        case .code(nil): return "Scann den Strichcode von deinem Reiniger. Der erste, den du scannst, zählt."
-        case .code: return "Scann den Strichcode von deinem Reiniger."
-        }
-    }
-
-    private var help: String { target == .pants ? "Nimm sie ganz ins Bild. Mit mehr Licht geht es leichter." : ScanBox.blurred }
-
-    private var room: String { [task, help, ScanBox.dark].max { $0.count < $1.count } ?? task }
 }
 
 /// Das Kamerabild. Der Rahmen darum füllt sich, je sicherer Ascend ist.
 private struct ScanBox: View {
     var scan: ScanModel
+    /// Was darunter steht
+    var words: String
     @Environment(\.accessibilityReduceMotion) private var calm
 
     private static let line: CGFloat = 6, gap: CGFloat = 5, radius: CGFloat = 44
-    private var found: Bool { scan.hit != nil }
-    private var reads: Bool { scan.target != .pants }
+    private var now: ScanFlow.Look { scan.now }
+    private var found: Bool { now.hit != nil }
+    private var reads: Bool { scan.goal != .pants }
 
     var body: some View {
         picture
@@ -97,8 +73,10 @@ private struct ScanBox: View {
             .padding(Self.line + Self.gap)
             .overlay { rim }
             .sensoryFeedback(.impact(weight: .heavy), trigger: found) { _, now in now }
-            .sensoryFeedback(.warning, trigger: scan.wrong) { _, now in now }
-            .sensoryFeedback(.selection, trigger: scan.torch) { a, b in a != nil && b != nil }
+            .sensoryFeedback(.warning, trigger: now.wrong) { _, now in now }
+            .sensoryFeedback(.selection, trigger: now.torch) { a, b in a != nil && b != nil }
+            // Wer den Bildschirm nicht sieht, hört, was sich ändert
+            .onChange(of: words) { UIAccessibility.post(notification: .announcement, argument: words) }
     }
 
     private var picture: some View {
@@ -106,7 +84,7 @@ private struct ScanBox: View {
             Color.white.opacity(0.07)
             sight
             Color.black.opacity(found ? 0.45 : 0)
-            if reads, scan.trouble == nil { aim }
+            if reads, now.trouble == nil { aim }
             check
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -121,12 +99,12 @@ private struct ScanBox: View {
 
     @ViewBuilder
     private var sight: some View {
-        if scan.trouble != nil {
+        if now.trouble != nil {
             Image(systemName: "video.slash").font(.system(size: 64, weight: .thin)).foregroundStyle(Ink.soft)
         } else if Demo.isOn {
             ScanPicture(drawing: reads ? .bottle : .pants)
         } else {
-            ScanPreview().opacity(scan.live ? 1 : 0).animation(.easeOut(duration: 0.25), value: scan.live)
+            ScanPreview().opacity(now.live ? 1 : 0).animation(.easeOut(duration: 0.25), value: now.live)
         }
     }
 
@@ -148,9 +126,9 @@ private struct ScanBox: View {
         let half = Self.line / 2
         return ZStack {
             RoundedRectangle(cornerRadius: Self.radius - half, style: .circular).stroke(.white.opacity(0.2), lineWidth: Self.line)
-            Rim(amount: scan.sure, radius: Double(Self.radius - half)).stroke(Ink.gain, style: StrokeStyle(lineWidth: Self.line, lineCap: .round, lineJoin: .round))
+            Rim(amount: now.sure, radius: Double(Self.radius - half)).stroke(Ink.gain, style: StrokeStyle(lineWidth: Self.line, lineCap: .round, lineJoin: .round))
                 .shadow(color: Ink.glow.opacity(0.8), radius: 9)
-                .animation(calm ? nil : .linear(duration: found ? 0.3 : 0.16), value: scan.sure)
+                .animation(calm ? nil : .linear(duration: found ? 0.3 : 0.16), value: now.sure)
         }
         .padding(half)
         .allowsHitTesting(false)
@@ -159,7 +137,7 @@ private struct ScanBox: View {
 
     @ViewBuilder
     private var torch: some View {
-        if let on = scan.torch, !found, scan.trouble == nil {
+        if let on = now.torch, !found, now.trouble == nil {
             Button { scan.shine() } label: {
                 Image(systemName: on ? "flashlight.on.fill" : "flashlight.off.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(on ? .black : .white)
                     .frame(width: 60, height: 60).modifier(Pill(solid: on)).contentShape(.circle)
@@ -168,25 +146,6 @@ private struct ScanBox: View {
             .accessibilityLabel("Taschenlampe")
             .accessibilityValue(on ? "An" : "Aus")
         }
-    }
-
-    // MARK: Worte, die immer gelten
-
-    static let dark = "Es ist zu dunkel. Unten rechts ist die Taschenlampe."
-    static let blurred = "Geh etwas weiter weg, bis die Striche scharf sind."
-
-    static func words(_ t: ScanCamera.Trouble) -> (title: String, note: String) {
-        switch t {
-        case .denied: return ("Ascend darf die Kamera nicht nutzen", "Erlaub sie in den Einstellungen, dann geht es hier weiter.")
-        case .taken: return ("Die Kamera ist gerade belegt", "Beende den Anruf oder die andere App, dann geht es weiter.")
-        case .hot: return ("Dein iPhone ist zu warm", "Warte einen Moment, dann geht es weiter.")
-        case .broken: return ("Die Kamera geht gerade nicht", "Warte einen Moment, dann geht es auch ohne sie.")
-        }
-    }
-
-    /// Wer den Bildschirm nicht sieht, hört, was sich ändert
-    static func say(_ title: String, _ note: String?) {
-        UIAccessibility.post(notification: .announcement, argument: [title, note].compactMap { $0 }.joined(separator: ". "))
     }
 }
 
@@ -316,18 +275,16 @@ struct ScanSetup: View {
 private struct ScanSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
     @State private var scan = ScanModel(.code(nil))
 
     var body: some View {
+        let w = scan.words(setup: true)
         NavigationStack {
             VStack(spacing: 0) {
-                ScanBox(scan: scan).padding(.top, 6).padding(.bottom, 18)
-                StepWords(title: title, note: note)
-                if scan.trouble == .denied {
-                    Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton()).padding(.top, 4)
-                }
+                ScanBox(scan: scan, words: [w.title, w.note].compactMap { $0 }.joined(separator: ". ")).padding(.top, 6).padding(.bottom, 18)
+                StepWords(title: w.title, note: w.note)
+                if scan.now.trouble == .denied { ScanAllow().padding(.top, 4) }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
@@ -340,20 +297,11 @@ private struct ScanSheet: View {
         }
         .task(id: phase == .active) { if phase == .active { scan.begin() } else { scan.end() } }
         .onDisappear { scan.end() }
-        .onChange(of: title) { ScanBox.say(title, note) }
-        .task(id: scan.hit) {
-            guard let code = scan.hit?.code else { return }
+        .task(id: scan.now.hit) {
+            guard let code = scan.now.hit?.code else { return }
             store.update { $0.settings.wake?.code = code }
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { dismiss() }
         }
-    }
-
-    private var title: String { scan.hit != nil ? "Gemerkt" : scan.trouble.map { ScanBox.words($0).title } ?? "Scann den Strichcode" }
-
-    private var note: String? {
-        if scan.hit != nil { return "Morgens zählt nur dieser." }
-        if let t = scan.trouble { return t == .broken ? "Schließ das hier und versuch es nochmal." : ScanBox.words(t).note }
-        return scan.dark ? ScanBox.dark : scan.late ? ScanBox.blurred : "Meistens ist er hinten auf der Flasche."
     }
 }

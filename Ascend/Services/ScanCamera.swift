@@ -10,20 +10,15 @@ import Vision
 final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
     static let shared = ScanCamera()
 
-    enum Goal { case pants, code }
-
-    /// Warum gerade nichts zu sehen ist
-    enum Trouble { case denied, broken, taken, hot }
-
     enum News {
         /// Ab jetzt kommen Bilder. torch: Hat sie eine Taschenlampe?
         case live(torch: Bool)
-        /// Wie hell das Bild ist (0 bis 255) und wie sehr es nach Hose aussieht. Über 0 heißt Hose, nil: nicht geprüft
+        /// Wie hell das Bild ist und wie sehr es nach Hose aussieht, siehe `ScanFlow.look`
         case look(light: Double, score: Double?, at: Double)
-        /// Was gerade zu lesen ist, die Nummern von Waren zuerst
+        /// Was gerade zu lesen ist, das Wichtigste zuerst
         case codes([String], at: Double)
         case torch(Bool)
-        case trouble(Trouble)
+        case trouble(ScanFlow.Trouble)
     }
 
     /// Hängt von Anfang an fest an der Kamera. Hätte jede Ansicht ihre eigene, baute der Hauptthread mitten im Starten daran herum, und das lässt die App abstürzen.
@@ -46,7 +41,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var restarts = 0
     private var watchers: [NSObjectProtocol] = []
     // Nur auf frames
-    private var goal: Goal?
+    private var goal: ScanGoal?
     private var mine = 0
     private var fresh = false
     private var lamp = false
@@ -71,7 +66,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     /// Gibt eine Nummer zurück, die braucht es zum Zumachen
     @MainActor
-    func open(_ goal: Goal, _ hear: @escaping @MainActor (News) -> Void) -> Int {
+    func open(_ goal: ScanGoal, _ hear: @escaping @MainActor (News) -> Void) -> Int {
         let n = lock.withLock { turn += 1; return turn }
         self.hear = hear
         Task {
@@ -108,7 +103,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     // MARK: Ab hier auf work
 
-    private func run(_ goal: Goal, _ n: Int) {
+    private func run(_ goal: ScanGoal, _ n: Int) {
         // Schon wieder zu, bevor sie an war
         guard holds(n) else { return }
         if !ready { ready = configure() }
@@ -118,9 +113,14 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         restarts = 0
         let torch = d.hasTorch
         frames.async { (self.goal, self.mine, self.lamp, self.fresh, self.last, self.blank) = (goal, n, torch, true, 0, 0) }
-        if !session.isRunning { session.startRunning() }
-        if lit { glow() }
+        start()
         check(n, last: false)
+    }
+
+    private func start() {
+        if !session.isRunning { session.startRunning() }
+        // Mit der Kamera war auch die Taschenlampe aus
+        if lit { glow() }
     }
 
     private func halt() {
@@ -156,8 +156,8 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private static let kinds: [(AVMetadataObject.ObjectType, Int)] = [(.ean13, 0), (.ean8, 0), (.upce, 0), (.itf14, 1), (.code128, 1), (.code39, 1), (.dataMatrix, 2), (.qr, 2)]
 
     /// Stellt sie auf Hose oder Strichcode ein
-    private func aim(_ goal: Goal, _ d: AVCaptureDevice) {
-        near = goal == .code
+    private func aim(_ goal: ScanGoal, _ d: AVCaptureDevice) {
+        near = goal != .pants
         // Für die Hose das ganze Bild vom Sensor, dann muss man nicht so weit weg. Für die Striche das schärfere Video.
         let size: AVCaptureSession.Preset = near ? .hd1920x1080 : .photo
         session.beginConfiguration()
@@ -224,7 +224,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                     guard self.holds(n) else { return }
                     if failed { self.restarts += 1 }
                     guard self.restarts <= 4 else { self.tell(.trouble(.broken), n); return }
-                    if !self.session.isInterrupted, !self.session.isRunning { self.session.startRunning() }
+                    if !self.session.isInterrupted { self.start() }
                 }
             }
         }
@@ -238,7 +238,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 guard self.holds(n), !self.session.isInterrupted else { return }
                 if last { self.tell(.trouble(.broken), n); return }
                 self.session.stopRunning()
-                self.session.startRunning()
+                self.start()
                 self.check(n, last: true)
             }
         }
@@ -262,13 +262,14 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        guard goal == .code else { return }
+        guard let goal, goal != .pants else { return }
         // Stehen mehrere da, zählt zuerst die Art und dann, was näher an der Mitte ist
         func far(_ o: AVMetadataObject) -> Double {
             let rank = Self.kinds.first { $0.0 == o.type }?.1 ?? 3
             return Double(rank) * 10 + hypot(Double(o.bounds.midX) - 0.5, Double(o.bounds.midY) - 0.5)
         }
-        let all = metadataObjects.compactMap { $0 as? AVMetadataMachineReadableCodeObject }.sorted { far($0) < far($1) }.compactMap(\.stringValue)
+        let seen = metadataObjects.compactMap { $0 as? AVMetadataMachineReadableCodeObject }.filter { ScanFrame.aimed(Double($0.bounds.midX), Double($0.bounds.midY)) }
+        let all = seen.sorted { far($0) < far($1) }.compactMap(\.stringValue)
         if !all.isEmpty { tell(.codes(all, at: CACurrentMediaTime()), mine) }
     }
 
@@ -301,70 +302,37 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     }
 }
 
-/// Was beim Scannen zu sehen ist, solange der Schritt läuft
+/// Hält Kamera, Bewegung und `ScanFlow` zusammen, solange etwas gescannt wird
 @MainActor
 @Observable
 final class ScanModel {
-    /// Gefunden. Beim Strichcode steht drin, welcher es war.
-    struct Hit: Equatable { var code: String? = nil }
+    let goal: ScanGoal
+    private(set) var now = ScanFlow.Look()
 
-    let target: ScanStep.Target
-    private(set) var hit: Hit?
-    /// So voll ist der Rahmen, 0 bis 1
-    private(set) var sure = 0.0
-    /// Es kommt ein Bild
-    private(set) var live = false
-    private(set) var trouble: ScanCamera.Trouble?
-    /// nil heißt: Es gibt keine Taschenlampe
-    private(set) var torch: Bool?
-    private(set) var dark = false
-    /// Eben kam ein anderer Strichcode
-    private(set) var wrong = false
-    /// Es dauert schon länger
-    private(set) var late = false
-    /// Die Kamera geht schon länger nicht. Dann soll es auch ohne sie weitergehen.
-    private(set) var stuck = false
-    /// Zählt hoch, solange du dabei bist, höchstens alle paar Sekunden
-    private(set) var pulse = 0
-
+    @ObservationIgnored private var flow: ScanFlow
     @ObservationIgnored private var pass: Int?
     @ObservationIgnored private var motion: CMMotionManager?
     @ObservationIgnored private var beat: Task<Void, Never>?
-    @ObservationIgnored private var hose = PantsWatch()
-    @ObservationIgnored private var reader: CodeWatch
-    @ObservationIgnored private var hand = HandWatch()
-    @ObservationIgnored private var light: Double?
-    // Sekunden: wie lange schon gesucht wird, wie lange es schon nicht geht
-    @ObservationIgnored private var seeking = 0.0
-    @ObservationIgnored private var waiting = 0.0
-    // Zeitpunkte auf der Uhr der Kamera
-    @ObservationIgnored private var ticked = 0.0
-    @ObservationIgnored private var stayed = 0.0
-    @ObservationIgnored private var missed = 0.0
 
-    /// So viele Sekunden, bis ein Tipp kommt. Ins Bad muss er erst noch gehen.
-    private var patience: Double { target == .pants ? 20 : 35 }
-    /// So lange geht es ohne Kamera nicht weiter. Sonst wäre das Ausschalten der bequemste Weg.
-    private static let fallback = 20.0
-
-    init(_ target: ScanStep.Target) {
-        self.target = target
-        if case let .code(want) = target { reader = CodeWatch(want: want) } else { reader = CodeWatch() }
+    init(_ goal: ScanGoal) {
+        self.goal = goal
+        flow = ScanFlow(goal)
     }
 
     // Verschwindet die Ansicht, ohne sich zu melden, geht die Kamera trotzdem aus
     deinit { if let pass { ScanCamera.shared.close(pass) } }
 
+    func words(setup: Bool = false) -> (title: String, note: String?) { flow.words(setup: setup) }
+
     func begin() {
-        guard pass == nil, beat == nil, hit == nil else { return }
+        guard beat == nil, now.hit == nil else { return }
         if Demo.isOn { beat = Task { await play() }; return }
-        pass = ScanCamera.shared.open(target == .pants ? .pants : .code) { [weak self] in self?.take($0) }
-        // Läuft auch ohne Erlaubnis für die Kamera
+        pass = ScanCamera.shared.open(goal) { [weak self] in self?.take($0) }
+        // Ob du dabei bist, zählt auch ohne Erlaubnis für die Kamera
         let m = motion ?? CMMotionManager()
         motion = m
         m.deviceMotionUpdateInterval = 0.1
         if m.isDeviceMotionAvailable { m.startDeviceMotionUpdates() }
-        ticked = CACurrentMediaTime()
         beat = Task { [weak self] in
             while !Task.isCancelled {
                 guard self?.tick() != nil else { return }
@@ -373,107 +341,76 @@ final class ScanModel {
         }
     }
 
-    /// soon: Gleich kommt der nächste Schritt, die Kamera bleibt noch einen Moment an
+    /// soon: Gleich kommt der nächste Schritt, dann bleibt die Kamera noch einen Moment an
     func end(soon: Bool = false) {
         if let pass { ScanCamera.shared.close(pass, soon: soon) }
         pass = nil
         beat?.cancel()
         beat = nil
         motion?.stopDeviceMotionUpdates()
-        guard hit == nil else { return }
-        (live, trouble, torch, wrong, sure) = (false, nil, nil, false, 0)
-        hose = PantsWatch()
+        change { $0.pause() }
     }
 
-    /// Breite durch Höhe vom Bild auf dem Display
+    /// So groß ist das Bild auf dem Display
     func fit(_ size: CGSize) {
-        if size.width > 0, size.height > 0 { ScanCamera.shared.fit(Double(size.width / size.height)) }
+        if !Demo.isOn, size.width > 0, size.height > 0 { ScanCamera.shared.fit(Double(size.width / size.height)) }
     }
 
+    /// Taschenlampe an oder aus. Klappt es nicht, meldet sich die Kamera.
     func shine() {
-        guard let on = torch else { return }
-        torch = !on
-        dark = false
+        guard let on = now.torch else { return }
+        change { $0.shine(!on) }
         if !Demo.isOn { ScanCamera.shared.light(!on) }
     }
 
-    /// Zehnmal pro Sekunde
-    private func tick() {
-        let t = CACurrentMediaTime(), dt = min(0.5, max(0, t - ticked))
-        ticked = t
-        if let g = motion?.deviceMotion?.gravity, hand.add(Vec(x: g.x, y: g.y, z: g.z), at: t) { stay(t) }
-        guard hit == nil else { return }
-        if wrong, t - missed > 2.5 { wrong = false }
-        if trouble == nil {
-            waiting = 0
-            if live { seeking += dt }
-            if seeking > patience, !late { late = true }
-        } else {
-            waiting += dt
-        }
-        let s = waiting > Self.fallback
-        if s != stuck { stuck = s }
+    /// Nur neu zeichnen, wenn sich wirklich etwas geändert hat
+    private func change(_ run: (inout ScanFlow) -> Void) {
+        run(&flow)
+        if flow.now != now { now = flow.now }
     }
 
-    private func stay(_ t: Double) {
-        guard t - stayed > 4 else { return }
-        stayed = t
-        pulse += 1
+    private func tick() {
+        let g = motion?.deviceMotion?.gravity
+        change { $0.tick(down: g.map { Vec(x: $0.x, y: $0.y, z: $0.z) }, at: CACurrentMediaTime()) }
     }
 
     private func take(_ n: ScanCamera.News) {
-        guard hit == nil else { return }
-        switch n {
-        case let .live(t): (live, trouble, torch) = (true, nil, t ? torch ?? false : nil)
-        case let .torch(on): torch = on
-        case let .trouble(why): (live, trouble, sure, hose) = (false, why, 0, PantsWatch())
-        case let .look(l, score, t):
-            shade(l)
-            guard let score else { return }
-            let done = hose.add(score, at: t)
-            sure = hose.sure
-            // Ein einzelner Treffer zählt nicht als dabei. Den gibt es auch auf der Bettdecke.
-            if sure > 0.4 { stay(t) }
-            if done { finish(Hit()) }
-        case let .codes(all, t):
-            guard let c = reader.add(all, at: t) else { return }
-            stay(t)
-            if case let .code(want?) = target, !BarCode.same(want, c) { (wrong, missed) = (true, t); return }
-            finish(Hit(code: c))
+        change { f in
+            switch n {
+            case let .live(torch): f.open(torch: torch)
+            case let .look(light, score, t): f.look(light: light, score: score, at: t)
+            case let .codes(all, t): f.read(all, at: t)
+            case let .torch(on): f.shine(on)
+            case let .trouble(why): f.fail(why)
+            }
         }
-    }
-
-    /// Zu dunkel erst, wenn es eine Weile so ist. An der Grenze soll es nicht flackern.
-    private func shade(_ l: Double) {
-        let m = light.map { $0 + (l - $0) * 0.12 } ?? max(l, ScanFrame.dim + 8)
-        light = m
-        let d = torch == false && m < ScanFrame.dim + (dark ? 8 : 0)
-        if d != dark { dark = d }
-    }
-
-    private func finish(_ h: Hit) {
-        (sure, wrong, dark, hit) = (1, false, false, h)
     }
 
     /// Für die Bilder: -sure 0.6 ist so voll, -sure 1 gefunden. -scan late, dark, wrong oder denied zeigt, was dann dasteht. -scan go macht alles von allein.
     private func play() async {
-        (live, torch) = (true, false)
-        sure = min(1, max(0, Demo.value("-sure").flatMap(Double.init) ?? 0))
-        switch Demo.value("-scan") {
-        case "late": late = true
-        case "dark": dark = true
-        case "wrong": wrong = true
-        case "denied": (live, torch, trouble, stuck) = (false, nil, .denied, true)
-        case "go":
-            for i in 1...24 {
-                try? await Task.sleep(for: .milliseconds(80))
-                if Task.isCancelled { return }
-                if target == .pants { sure = Double(i) / 24 }
+        let sure = Demo.value("-sure").flatMap(Double.init) ?? 0, way = Demo.value("-scan")
+        change { f in
+            f.open(torch: true)
+            f.pose { l in
+                l.sure = min(1, max(0, sure))
+                switch way {
+                case "late": l.late = true
+                case "dark": l.dark = true
+                case "wrong": l.wrong = true
+                case "denied": (l.live, l.trouble, l.stuck) = (false, .denied, true)
+                default: break
+                }
             }
-            var code: String?
-            if case let .code(want) = target { code = want ?? ScanDrawing.number }
-            finish(Hit(code: code))
-        default: if sure >= 1 { finish(Hit()) }
         }
+        if sure >= 1 { change { $0.finish(ScanFlow.Hit()) } }
+        guard way == "go" else { return }
+        for i in 1...24 {
+            try? await Task.sleep(for: .milliseconds(80))
+            if Task.isCancelled { return }
+            if goal == .pants { change { $0.pose { $0.sure = Double(i) / 24 } } }
+        }
+        var code: String?
+        if case let .code(want) = goal { code = want ?? ScanDrawing.number }
+        change { $0.finish(ScanFlow.Hit(code: code)) }
     }
 }

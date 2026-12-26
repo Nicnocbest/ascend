@@ -79,6 +79,10 @@ enum ScanFrame {
         let w = min(1, box / image), h = min(1, image / box)
         return CGRect(x: (1 - w) / 2, y: (1 - h) / 2, width: w, height: h)
     }
+
+    /// Ist der Strichcode dort, wo du hinzielst? Sonst zählte schon das Paket, an dem du auf dem Weg ins Bad vorbeigehst.
+    /// Seine Mitte im Bild, 0 bis 1, x längs und y quer zum aufrechten iPhone
+    static func aimed(_ x: Double, _ y: Double) -> Bool { abs(x - 0.5) < 0.25 && abs(y - 0.5) < 0.35 }
 }
 
 // MARK: Strichcode
