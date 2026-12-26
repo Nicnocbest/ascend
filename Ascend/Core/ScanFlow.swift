@@ -86,7 +86,7 @@ struct ScanFlow {
 
     /// Ein Bild: wie hell (0 bis 255) und wie sehr es nach Hose aussieht. Über 0 heißt Hose, nil heißt: nicht geprüft
     mutating func look(light l: Double, score: Double?, at t: Double) {
-        guard now.hit == nil else { return }
+        guard now.hit == nil, now.trouble == nil else { return }
         // Zu dunkel erst, wenn es eine Weile so ist, denn am Anfang stellt sich die Kamera noch ein. Und an der Grenze soll es nicht flackern.
         let dt = min(0.3, max(0, t - (seen ?? t)))
         seen = t
@@ -102,7 +102,7 @@ struct ScanFlow {
 
     /// Diese Strichcodes sind gerade zu lesen, der wichtigste zuerst
     mutating func read(_ all: [String], at t: Double) {
-        guard now.hit == nil, case let .code(want) = goal, let c = reader.add(all, at: t) else { return }
+        guard now.hit == nil, now.trouble == nil, case let .code(want) = goal, let c = reader.add(all, at: t) else { return }
         stay(t)
         if let want, !BarCode.same(want, c) { (now.wrong, missed) = (true, t) } else { finish(Hit(code: c)) }
     }

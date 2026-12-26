@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreMotion
 import Observation
-import UIKit
 import Vision
 
 /// Die Rückkamera zum Scannen: sucht eine Hose oder liest einen Strichcode. Es wird nie ein Bild gespeichert.
@@ -51,8 +50,10 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     /// Breite durch Höhe von dem Feld, in dem das Bild zu sehen ist
     private var shape = 0.75
 
-    /// Höchstens etwa sieben Bilder pro Sekunde
-    private static let pace = 0.14
+    /// Von dreißig Bildern pro Sekunde jedes vierte, also gut sieben
+    private static let pace = 0.125
+    /// Nach so vielen Bildern ohne Antwort ist es kein Zufall mehr
+    private static let enough = 20
     /// Das Gelernte für die Hose. Fehlt es, wird es wie eine kaputte Kamera behandelt, dann geht es auch ohne weiter.
     private static let model = Bundle.main.url(forResource: "Hose", withExtension: "bin").flatMap { try? Data(contentsOf: $0) }.flatMap(PantsModel.load)
 
@@ -85,6 +86,7 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             return turn
         }
         guard let idle else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { if self.holds(idle) { self.hear = nil } } }
         work.asyncAfter(deadline: .now() + (soon ? 0.6 : 0)) { if self.holds(idle) { self.halt() } }
     }
 
@@ -255,10 +257,14 @@ final class ScanCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
         let light = brightness(b)
         guard goal == .pants else { tell(.look(light: light, score: nil, at: now), mine); return }
         // Fast schwarz: Die Kamera liegt auf der Decke. Daraus wird keine Hose, egal was das Gelernte dazu sagt.
-        let s = light < ScanFrame.black ? -1 : score(b)
-        blank = s == nil ? blank + 1 : 0
-        if blank == 20 { tell(.trouble(.broken), mine) }
-        tell(.look(light: light, score: s ?? -1, at: now), mine)
+        guard let s = light < ScanFrame.black ? -1 : score(b) else {
+            blank += 1
+            if blank == Self.enough { tell(.trouble(.broken), mine) }
+            return
+        }
+        if blank >= Self.enough { tell(.live(torch: lamp), mine) }
+        blank = 0
+        tell(.look(light: light, score: s, at: now), mine)
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
