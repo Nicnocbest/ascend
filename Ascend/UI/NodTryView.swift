@@ -4,7 +4,7 @@ import SwiftUI
 struct NodTryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var stage = BustStage()
+    @State private var stage: BustStage?
     @State private var nodded = false
     @State private var shook = false
     @State private var feels = false
@@ -16,14 +16,15 @@ struct NodTryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.buttonStyle(.plain).accessibilityLabel("Schließen").padding(.top, 20)
+            Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }.buttonStyle(.plain).accessibilityLabel("Schließen").padding(.top, 6)
             // Das Licht darf unter dem Kreuz und dem Text auslaufen
-            BustView(stage: stage, look: done ? .good : .idle, limit: nil).padding(.horizontal, -24).frame(minHeight: 180, maxHeight: 400).frame(maxHeight: .infinity).zIndex(-1)
+            ZStack { if let stage { BustView(stage: stage, look: done ? .good : .idle, limit: nil) } }.padding(.horizontal, -24).frame(minHeight: 180, maxHeight: 400).frame(maxHeight: .infinity).zIndex(-1)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text(text).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            // Platz für drei Zeilen, damit darunter nichts rutscht
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             VStack(spacing: 0) {
                 Hairline()
                 task("Nick einmal", nodded)
@@ -41,10 +42,11 @@ struct NodTryView: View {
         .animation(.easeOut(duration: 0.2), value: title)
         .sensoryFeedback(.success, trigger: nodded)
         .sensoryFeedback(.success, trigger: shook)
-        .presentationDragIndicator(.hidden)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            service.onPose = { stage.pose($0, $1, $2) }
+            let s = stage ?? BustStage()
+            stage = s
+            service.onPose = { s.pose($0, $1, $2) }
             service.onMove = { hear($0) }
             service.attempt(true)
         }
@@ -80,7 +82,7 @@ struct NodTryView: View {
         if service.denied { return "Schalte in den iPhone-Einstellungen unter Ascend „Bewegung & Fitness“ ein." }
         if done { return "Im Training fragt dich die Stimme „Geschafft?“. Nicken trägt den Satz ein, Kopfschütteln zieht eine ab." }
         if feels { return "Der Kopf hier macht alles mit." }
-        return "Beide rein, und sie müssen mit diesem iPhone verbunden sein." + (quiet > 8 ? " Es klappt mit AirPods ab der 3. Generation, AirPods Pro und AirPods Max." : "")
+        return quiet > 8 ? "Es klappt mit AirPods ab der 3. Generation, AirPods Pro und AirPods Max. Sie müssen mit diesem iPhone verbunden sein." : "Beide rein, und sie müssen mit diesem iPhone verbunden sein."
     }
 
     private func task(_ name: String, _ ok: Bool) -> some View {

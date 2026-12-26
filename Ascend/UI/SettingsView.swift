@@ -18,7 +18,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var oldPhoto = false
     @State private var care = false
-    @State private var nodding = Demo.nods == "try"
+    @State private var nodding = false
     /// Nur für Bilder aus dem Simulator
     @State private var quiet = Demo.value("-quiet") != nil
 
@@ -66,7 +66,8 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $oldPhoto) { ImportView(angle: .front) }
         .sheet(isPresented: $care) { CareSetup() }
-        .sheet(isPresented: $nodding) { NodTryView() }
+        .fullScreenCover(isPresented: $nodding) { NodTryView() }
+        .onAppear { if Demo.nods == "try" { nodding = true } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [BackupFile.type, .data]) { r in
             guard case let .success(u) = r else { return }
             guard let c = try? BackupFile.read(u) else { say("Das ist keine Ascend-Sicherung."); return }
