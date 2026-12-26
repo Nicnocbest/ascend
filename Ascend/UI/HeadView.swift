@@ -120,6 +120,8 @@ struct HeadView: View {
 
     private func load() async {
         let list = HeadPlan.sorted(store.data), first = scans == nil
+        // Text und Knöpfe warten nicht auf die Punkte
+        if first { (scans, at) = (list, calm || Demo.isOn ? Double(max(0, list.count - 1)) : 0) }
         let (look, known, far) = await Task.detached(priority: .userInitiated) { () -> (HoloModel.Look, [HeadScan], Bool) in
             let all = list.compactMap { s in HeadVault.map(s.file).map { (scan: s, map: $0) } }
             let look = HoloModel.Look(all.isEmpty ? [HeadVault.neutral] : all.map(\.map))
