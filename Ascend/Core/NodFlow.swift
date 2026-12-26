@@ -49,7 +49,9 @@ struct NodFlow {
     }
 
     /// So lange wartet sie auf eine Antwort, wenn sie ausgeredet hat
-    static let patience = 5.0
+    var patience = 5.0
+    /// Im Simulator dauert ein Satz nicht so lange
+    var pace = 1.0
     /// Vorher war es kein Satz
     static let least = 6.0
     /// Nach dem Hinweis fragt sie von allein höchstens noch einmal, frühestens dann
@@ -122,7 +124,7 @@ struct NodFlow {
         if on { if talks == nil { talks = now } } else {
             talks = nil
             quiet = now
-            if ask != nil { until = now + (ask?.kind == .done ? Self.patience : Self.patience - 1) }
+            if ask != nil { until = now + (ask?.kind == .done ? patience : patience - 1) }
         }
     }
 
@@ -150,7 +152,7 @@ struct NodFlow {
             }
             if a.kind == .more {
                 ask?.count += 1
-                until = now + Self.patience
+                until = now + patience
             } else if n < 4 {
                 nodded = now
             } else {
@@ -200,7 +202,7 @@ struct NodFlow {
         spent = true
         from = now + 0.2
         // Falls niemand sagt, wann sie fertig ist
-        until = now + 2.5 + Self.patience
+        until = now + 2.5 + patience
         return [.say(text)]
     }
 
@@ -264,7 +266,7 @@ struct NodFlow {
 
     /// Ist der Satz wohl vorbei? Lieber etwas zu spät als mitten hinein.
     private func due(_ now: Double) -> Bool {
-        let ran = now - since, still = reader.still(clock)
+        let ran = (now - since) / pace, still = reader.still(clock)
         guard talks == nil, unheard < 2, now >= next, ran >= Self.least, now - quiet > 1 else { return false }
         if job.floor {
             if lay { return reader.upright(clock) >= 1.5 && (still > 0.6 || reader.upright(clock) > 5) || ran > job.seconds * 1.8 + 15 && still > 3 }

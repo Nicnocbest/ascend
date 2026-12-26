@@ -68,6 +68,7 @@ final class NodService {
         seen = nil
         noted = nil
         flow = NodFlow(store.data.fit)
+        Demo.hurry(&flow)
         check()
     }
 
@@ -239,6 +240,8 @@ final class NodService {
         guard trying != on else { return }
         trying = on
         PostureService.shared.hold(on)
+        // Die leise Spur holt die AirPods an dieses iPhone, und der Ton beim Haken stört deine Musik nicht
+        if on { EarTone.shared.start(.coach) } else { EarTone.shared.stop(.coach) }
         fit = store.data.fit ?? PostureFit()
         reader = NodReader(store.data.fit)
         gaze = (nil, 0)

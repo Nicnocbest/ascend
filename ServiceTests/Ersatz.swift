@@ -8,7 +8,8 @@ enum Install { static let ends: Date? = nil }
 enum BustStage { enum Look { case idle, good, bent, warned } }
 enum Demo { static let isOn = false; static let hears = true; static var today: Day? { nil }; static var now: Date { Date() }; static func value(_ k: String) -> String? { nil }; static func data(today: Day) -> AppData { AppData(startDay: today) }
   @MainActor static var head: HeadSensor? { Script.shared }
-  @MainActor static var nodder: HeadSensor? { Script.nod } }
+  @MainActor static var nodder: HeadSensor? { Script.nod }
+  @MainActor static func hurry(_ f: inout NodFlow) {} }
 
 /// Kopf nach Drehbuch. Zehnmal so schnell wie echt.
 @MainActor final class Script: HeadSensor {

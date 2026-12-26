@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var oldPhoto = false
     @State private var care = false
+    @State private var nodding = Demo.nods == "try"
     /// Nur für Bilder aus dem Simulator
     @State private var quiet = Demo.value("-quiet") != nil
 
@@ -65,6 +66,7 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $oldPhoto) { ImportView(angle: .front) }
         .sheet(isPresented: $care) { CareSetup() }
+        .sheet(isPresented: $nodding) { NodTryView() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [BackupFile.type, .data]) { r in
             guard case let .success(u) = r else { return }
             guard let c = try? BackupFile.read(u) else { say("Das ist keine Ascend-Sicherung."); return }
@@ -106,6 +108,12 @@ struct SettingsView: View {
             NavigationLink { PlatesPage() } label: { SettingsRow(title: "Deine Scheiben", value: "bis \(Num.with(Rack.full, "kg")) pro Seite") }
                 .accessibilityLabel("Deine Scheiben").accessibilityValue("Bis \(Num.with(Rack.full, "kg")) pro Seite")
             Toggle(isOn: Binding(get: { store.data.settings.coach != false }, set: { v in store.update { $0.settings.coach = v ? nil : false } })) { two("Stimme im Training", "Übung, Gewicht und Pausen im Ohr") }
+            if store.data.settings.coach != false {
+                Toggle(isOn: Binding(get: { store.data.settings.nod != false }, set: { v in store.update { $0.settings.nod = v ? nil : false } })) { two("Nicken statt tippen", "Die Stimme fragt, du nickst") }
+                if store.data.settings.nod != false {
+                    Button { nodding = true } label: { SettingsRow(title: "Nicken ausprobieren") }.accessibilityLabel("Nicken ausprobieren")
+                }
+            }
             NavigationLink { FitbitView() } label: { SettingsRow(title: linked ? "Fitbit" : "Fitbit verbinden", value: fitbit) }
                 .accessibilityLabel(linked ? "Fitbit" : "Fitbit verbinden").accessibilityValue(fitbit)
             Button { care = true } label: { SettingsRow(title: "Pflege", value: store.data.care == nil ? "einrichten" : "ändern") }
