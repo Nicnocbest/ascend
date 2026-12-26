@@ -265,7 +265,7 @@ enum CarePlan {
         }
         let creams = c.items.contains(.cream)
         var out: [CareStep] = []
-        if !again { out.append(wash(c, water(m, data, red, now: now, calendar), long: SkinPlan(data, today) != nil)) }
+        if !again { out.append(wash(c, water(m, data, SkinTips.sore(data, today), now: now, calendar), long: SkinPlan(data, today) != nil)) }
         if puff { out.append(cool(creams ? nil : less)) }
         if let first = drops, !red { out.append(eyes(first, c)) }
         if creams { out.append(cream(again, less, c)) }
@@ -278,8 +278,8 @@ enum CarePlan {
     private enum Water { case morning, used }
 
     /// Solange die Haut geschont wird: morgens nur Wasser und der Reiniger höchstens einmal am Tag. nil heißt: mit Reiniger
-    private static func water(_ m: CareMoment, _ data: AppData, _ red: Bool, now: Date, _ cal: Calendar) -> Water? {
-        guard let c = data.care, c.items.contains(.wash), red || c.isMild(Day(now, calendar: cal)) else { return nil }
+    private static func water(_ m: CareMoment, _ data: AppData, _ sore: Bool, now: Date, _ cal: Calendar) -> Water? {
+        guard let c = data.care, c.items.contains(.wash), sore || c.isMild(Day(now, calendar: cal)) else { return nil }
         if m == .morning { return .morning }
         let done = data.checks[day(m, now: now, calendar: cal).iso]?.care ?? []
         return done.contains(.workout) || done.contains(.evening) ? .used : nil

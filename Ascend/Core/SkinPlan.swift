@@ -53,9 +53,16 @@ struct SkinPlan: Equatable {
 
     // MARK: Schritte
 
+    /// Der Kissenbezug steht einmal pro Woche auf Home und bleibt da, bis du ihn abhakst. nil heißt: nicht dran, true: heute gewechselt
+    static func pillow(_ d: AppData, _ today: Day) -> Bool? {
+        if d.checks[today.iso]?.pillow == true { return true }
+        let done = (1...6).contains { d.checks[(today - $0).iso]?.pillow == true }
+        return !done && SkinPlan(d, today)?.steps.contains { $0.id == "pillow" } == true ? false : nil
+    }
+
     private static func steps(_ d: AppData, _ today: Day, _ s: SkinScan) -> [Step] {
         let c = d.care, gel = c?.items.contains(.wash) == true, name = c?.product(.wash), known = gel && name == Care.names[.wash]
-        let gentle = SkinTips.redder(d, today) || c?.isMild(today) == true
+        let gentle = SkinTips.sore(d, today) || c?.isMild(today) == true
         let places = [SkinZone.forehead, .nose, .chin].filter { s.clogged($0) > 2 }.map(\.label), at = places.isEmpty ? "Stirn und Nase" : Self.list(places)
         var out = [Step(
             id: "wash", title: gentle || !gel ? "Abends eine Minute waschen" : "Morgens und abends waschen",

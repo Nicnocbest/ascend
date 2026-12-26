@@ -85,6 +85,11 @@ enum SkinTips {
         return now.scan.red - mid >= max(1.5, 2.5 * 1.4826 * mad)
     }
 
+    /// Röter als sonst oder überhaupt stark rot: Dann soll der Reiniger nur abends dran sein. Tipps, Plan und Pflege fragen alle hier, sonst würden sie sich widersprechen.
+    static func sore(_ d: AppData, _ day: Day) -> Bool {
+        redder(d, day) || SkinTrend.latest(d, day).map { $0.scan.even && $0.scan.tone == .strong } == true
+    }
+
     /// Stimmt etwas seit so vielen Tagen auf den meisten Fotos, bis heute? Ein paar Lücken sind in Ordnung.
     private static func lasting(_ d: AppData, _ today: Day, days: Int, _ test: (SkinScan) -> Bool) -> Bool {
         let l = SkinTrend.entries(d).filter { $0.day <= today && today - $0.day < days }
@@ -126,13 +131,13 @@ enum SkinTips {
 
     /// Röter als sonst oder überhaupt stark rot: Der Reiniger trocknet aus, also nur einmal am Tag. Ein bisschen rot ist jede Haut.
     private static func red(_ f: Facts) -> SkinTip? {
-        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone == .strong else { return nil }
+        guard let p = f.photo, sore(f.d, f.today) else { return nil }
         let day = f.when.prefix(1).uppercased() + f.when.dropFirst(), spot = p.scan.reddest.map { ", vor allem \(the($0))" } ?? ""
         return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "stark rot")\(spot). Morgens nur Wasser, dann Lotion auf leicht feuchte Haut.", finding: "skin-few")
     }
 
     private static func warm(_ f: Facts) -> SkinTip? {
-        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone == .strong else { return nil }
+        guard sore(f.d, f.today) else { return nil }
         return SkinTip(id: "warm", title: "Lauwarm statt heiß", text: "\(f.redder && f.fresh == nil ? "Heute nichts Neues auf die Haut. " : "")Heißes Wasser macht rote Haut noch röter, auch unter der Dusche.", finding: "skin-wash")
     }
 

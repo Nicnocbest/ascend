@@ -368,6 +368,12 @@ final class FlowTests: XCTestCase {
         tap("Abbrechen")
         tap("Fertig")
         XCTAssert(row.waitForExistence(timeout: 5), "Zurück auf Home")
+        let pillow = app.buttons.matching(starts("Kissenbezug wechseln")).firstMatch
+        reach(pillow)
+        XCTAssertEqual(pillow.value as? String, "Offen", "Steht einmal pro Woche auf Home")
+        pillow.tap()
+        XCTAssertEqual(pillow.value as? String, "Erledigt", "Abgehakt")
+        shot("haut-kissen")
         // Rückkamera oder Selfie
         app.terminate()
         launch(["-demo", "-tab", "0", "-open", "face", "-today", "2026-12-23"])

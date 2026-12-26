@@ -228,6 +228,14 @@ final class AppStore {
         Notifier.schedule(data)
     }
 
+    func togglePillow() {
+        update { d in
+            var c = d.checks[d.key(self.today)] ?? DayChecks()
+            c.pillow = c.pillow == true ? nil : true
+            d.checks[d.key(self.today)] = c
+        }
+    }
+
     func toggleDad(_ day: Day) {
         update { $0.placeFor[day.iso] = $0.place(on: day) == .dad ? nil : .dad }
     }

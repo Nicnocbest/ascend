@@ -73,7 +73,7 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 **Haut**
 
 - `Core/Skin.swift`: rechnet mit dem Verhältnis von Rot zu Grün statt mit Farben, dadurch zählt die Haut und nicht die Lampe. Findet rote Bereiche, Pickel und Mitesser: dunkle Punkte und kleine helle Huckel auf Stirn, Nase und Kinn. Haare, Leberflecken und Sommersprossen zählen nicht. Es ist keine Diagnose, und je nach Licht sind es ein paar mehr oder weniger.
-- `Core/SkinPlan.swift`: ab 15 Mitessern startet von allein ein Plan über zwölf Wochen. Er vergleicht nur scharfe Fotos mit freier Stirn, je drei vom Anfang und vom Ende. Die Schritte kommen aus der deutschen Akne-Leitlinie (August 2026) und stehen mit Quelle unter „Was die Studien sagen“.
+- `Core/SkinPlan.swift`: ab 15 Mitessern startet von allein ein Plan über zwölf Wochen. Er vergleicht nur scharfe Fotos mit freier Stirn, je drei vom Anfang und vom Ende. Sitzen viele auf der Stirn, steht einmal pro Woche der Kissenbezug auf Home. Die Schritte kommen aus der deutschen Akne-Leitlinie (August 2026) und stehen mit Quelle unter „Was die Studien sagen“.
 - `Services/SkinRefresh.swift`: misst ältere Fotos einmal neu, wenn die Erkennung besser geworden ist (`SkinScan.current`)
 - `Services/SkinAnalyzer.swift`: richtet das Foto von ganz nah aus. Die Kamera dafür leuchtet mit weißem Bildschirm.
 - `Core/SkinTips.swift`: höchstens vier Tipps am Tag aus Haut, Schlaf, Training, Pflege und dem, was du abends antippst. Neben dem Plan nur zwei, und nichts doppelt.

@@ -229,8 +229,8 @@ struct SkinView: View {
             Text(text).font(.subheadline).foregroundStyle(Ink.soft)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 13)
         .accessibilityElement(children: .combine)
     }
 

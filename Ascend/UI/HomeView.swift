@@ -320,6 +320,11 @@ struct HomeView: View {
                     .sensoryFeedback(.selection, trigger: store.perfumeDone)
                 Hairline()
             }
+            if let done = pillow {
+                row("Kissenbezug wechseln", "Einmal pro Woche, gut gegen Mitesser", done) { store.togglePillow() }
+                    .sensoryFeedback(.selection, trigger: done)
+                Hairline()
+            }
             FoodRow()
             Hairline()
             SleepRow()
@@ -338,7 +343,9 @@ struct HomeView: View {
     }
 
     /// Alles drin. Sonntags erst mit beiden Seiten und nach dem Training erst nach dem Waschen, sonst stünde das neben einem offenen Kreis.
-    private var complete: Bool { Ascent.full(store.data, today) && faceDone && CarePlan.due(store.data, now: Demo.now) == nil }
+    private var complete: Bool { Ascent.full(store.data, today) && faceDone && CarePlan.due(store.data, now: Demo.now) == nil && pillow != false }
+
+    private var pillow: Bool? { SkinPlan.pillow(store.data, today) }
 
     /// "Bei Papa, zwei Sätze mehr, etwa 45 Minuten"
     private func workout(_ f: Focus, _ p: DayPlan) -> String {

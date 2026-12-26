@@ -62,6 +62,23 @@ func testSkinPlan() {
     let tips = SkinTips.today(data([(0, scan(45, 19, 6, pimples: 6))]) { d in d.checks[(t - 1).iso] = DayChecks(habits: [.sweet, .new]); d.health[t.iso] = HealthDay(sleep: 5) }, t)
     check(tips.count <= 2 && !tips.contains { ["pimples", "calm", "sweet"].contains($0.id) }, "Neben dem Plan: \(tips.map(\.id))")
 
+    // Stark rot: Plan, Tipp und Pflege sagen dasselbe
+    var hot = one
+    hot.red = 9
+    let sore = data([(0, hot)])
+    check(SkinPlan(sore, t)?.steps[0].title == "Abends eine Minute waschen" && SkinTips.today(sore, t).first?.title == "Reiniger nur abends", "Bei stark roter Haut nur abends")
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    func first(_ d: AppData, _ m: CareMoment, _ hour: Int) -> CareStep? { CarePlan.steps(m, d, now: cal.date(from: DateComponents(year: t.ymd.y, month: t.ymd.m, day: t.ymd.d, hour: hour))!, calendar: cal).first }
+    check(first(sore, .morning, 7)?.title == "Mit Wasser waschen" && first(sore, .evening, 21)?.seconds == 60, "Morgens dann nur Wasser, abends eine Minute mit Reiniger")
+    check(first(data([(0, one)]), .morning, 7)?.seconds == 60, "Sonst auch morgens eine Minute")
+    check(first(data([(0, scan(3))]), .morning, 7)?.seconds == 30, "Ohne Plan eine halbe Minute")
+
+    // Kissenbezug auf Home
+    check(SkinPlan.pillow(data([(0, one)]), t) == false && SkinPlan.pillow(data([(0, scan(3, 24))]), t) == nil && SkinPlan.pillow(data([]), t) == nil, "Nur, wenn viele auf der Stirn sitzen")
+    func changed(_ ago: Int) -> Bool? { SkinPlan.pillow(data([(9, one), (0, one)]) { $0.checks[(t - ago).iso] = DayChecks(pillow: true) }, t) }
+    check(changed(0) == true && changed(1) == nil && changed(6) == nil && changed(7) == false && changed(12) == false, "Einmal pro Woche, und bleibt stehen, bis er gewechselt ist")
+
     // Säulen
     let d = data([(4, scan(60)), (3, scan(62)), (2, scan(58)), (1, scan(9, free: 0.2)), (0, scan(40))])
     check(SkinPage.bars(d, t, .clogged).suffix(5).map(\.count) == [60, 62, 58, nil, 40] && SkinPage.bars(d, t, .pimple).suffix(5).map(\.count) == [0, 0, 0, 0, 0], "Säulen für beides")

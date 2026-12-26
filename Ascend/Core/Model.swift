@@ -168,6 +168,8 @@ struct DayChecks: Codable, Equatable {
     var perfume: Bool? = nil
     /// Was an diesem Tag war und auf die Haut gehen kann
     var habits: [SkinHabit]? = nil
+    /// Kissenbezug gewechselt
+    var pillow: Bool? = nil
 }
 
 struct Settings: Codable, Equatable {
