@@ -32,6 +32,9 @@ struct WorkoutView: View {
     @State private var warm: [Warmup.Step] = []
     /// Oft übersprungen: Dann steht es nur noch als kleiner Knopf da
     @State private var offer: [Warmup.Step] = []
+    /// So oft stand schon da, dass Nicken reicht
+    @State private var hints = Demo.isOn ? 0 : UserDefaults.standard.integer(forKey: "nodHints")
+    private let nod = NodService.shared
 
     var body: some View {
         GeometryReader { screen in
@@ -70,11 +73,13 @@ struct WorkoutView: View {
             store.training = true
             PostureService.shared.hold(true)
             CoachService.shared.begin()
+            nod.begin()
             UIApplication.shared.isIdleTimerDisabled = true
             if !Demo.isOn { Task { _ = await Notifier.allow() } }
         }
-        .onDisappear { store.training = false; PostureService.shared.hold(false); CoachService.shared.end(); UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
-        .onChange(of: warm.isEmpty ? w.map(Coach.Beat.init) : nil, initial: true) { if warm.isEmpty, let w { CoachService.shared.follow(w) } }
+        .onDisappear { store.training = false; nod.end(); PostureService.shared.hold(false); CoachService.shared.end(); UIApplication.shared.isIdleTimerDisabled = false; Notifier.cancelRest() }
+        .onChange(of: warm.isEmpty ? w.map(Coach.Beat.init) : nil, initial: true) { if warm.isEmpty, let w { CoachService.shared.follow(w); nod.follow(w) } }
+        .onChange(of: nod.noted) { if nod.noted != nil { beat += 1; learn(2) } }
         .sheet(item: $help, onDismiss: refresh) { ExerciseView(exercise: $0, focus: focus, place: place) }
         .sensoryFeedback(.success, trigger: beat)
         .confirmationDialog("Training beenden?", isPresented: $leaving, titleVisibility: .visible) {
@@ -120,6 +125,13 @@ struct WorkoutView: View {
     }
 
     private func keep(_ w: Workout) { store.update { $0.draft = w.draft } }
+
+    /// Nach ein paar Sätzen kennst du es, dann steht nur noch „Satz fertig“ da
+    private func learn(_ n: Int) {
+        guard nod.ready, hints < 6 else { return }
+        hints += n
+        UserDefaults.standard.set(hints, forKey: "nodHints")
+    }
 
     private func save(_ w: Workout) {
         let s = w.session(pain: pain)
@@ -187,29 +199,52 @@ struct WorkoutView: View {
 
     private func set(_ w: Workout, _ room: Room) -> some View {
         let e = w.exercise, digits: CGFloat = room.tight ? 74 : 100
+        // Fragt sie gerade, steht die Frage über der Zahl, um die es geht. Der Rest tritt zurück, verrutschen darf dabei nichts.
+        let ask = nod.ask.flatMap { $0.kind == .go ? nil : $0.kind }, dim = ask == nil ? 1.0 : 0
         return VStack(alignment: .leading, spacing: 0) {
             FigureView(id: e.id, moving: true, cropped: true, stage: true)
                 .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330).padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
+                .opacity(ask == nil ? 1 : 0.3)
             Spacer(minLength: 0)
-            title(w)
-            hint(w, room).padding(.top, 9)
+            VStack(alignment: .leading, spacing: 9) {
+                title(w)
+                hint(w, room)
+            }
+            .opacity(dim)
+            .overlay(alignment: .bottomLeading) {
+                if let ask {
+                    Text(ask == .more ? "Mehr?" : "Geschafft?").font(.tall(digits)).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
+                        .offset(y: digits * 0.14).accessibilityAddTraits(.isHeader).transition(.opacity)
+                }
+            }
             HStack(alignment: .top) {
                 Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
                          minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
                 Spacer()
                 if e.kind == .weight {
-                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step })
+                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step }).opacity(dim)
                 }
             }
+            .overlay(alignment: .topTrailing) { if let ask { NodHelp(kind: ask).frame(height: digits * 1.19).transition(.opacity) } }
             .padding(.top, room.tight ? 4 : 8)
             Spacer(minLength: room.tight ? 10 : 16)
             if e.kind == .hold {
-                Button("Los") { w.startHold() }.buttonStyle(SolidButton())
+                Button { w.startHold(); learn(1) } label: { press("Los", "Oder nick") }.buttonStyle(SolidButton()).accessibilityLabel("Los")
             } else {
-                Button("Satz fertig") { w.completeSet(); beat += 1; keep(w) }.buttonStyle(SolidButton())
+                Button { learn(1); w.completeSet(); beat += 1; keep(w) } label: { press("Satz fertig", ask == nil ? "Oder nick zweimal" : "Oder nick einmal") }.buttonStyle(SolidButton()).accessibilityLabel("Satz fertig")
             }
             Button("Übung überspringen") { w.skip(); keep(w) }
                 .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, room.tight ? 0 : 4)
+        }
+        .animation(.easeInOut(duration: 0.25), value: ask)
+        .animation(.easeInOut(duration: 0.3), value: nod.ready)
+    }
+
+    /// Die ersten Male steht im Knopf, dass es auch ohne geht
+    private func press(_ title: String, _ also: String) -> some View {
+        VStack(spacing: 0) {
+            Text(title)
+            if nod.ready, hints < 6 { Text(also).font(.caption.weight(.medium)).opacity(0.55).contentTransition(.opacity).transition(.opacity) }
         }
     }
 
@@ -283,7 +318,7 @@ struct WorkoutView: View {
             let left = Int(max(0, until.timeIntervalSince(t.date)).rounded(.up))
             VStack(alignment: .leading, spacing: 0) {
                 Spacer()
-                Text("Pause").font(.body.weight(.semibold)).modifier(Readable())
+                RestTitle(noted: nod.noted.flatMap { t.date.timeIntervalSince($0.at) < (Demo.isOn ? 900 : 2.8) ? $0 : nil }, asks: nod.ask?.kind == .go).modifier(Readable())
                 Text(Num.clock(left)).font(.tall(210)).tracking(-2).lineLimit(1).minimumScaleFactor(0.5).frame(height: 184).padding(.leading, -6)
                     .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
                     .shadow(color: .black.opacity(0.26), radius: 12)
@@ -409,6 +444,57 @@ struct WorkoutView: View {
                 }
             }
         }
+    }
+}
+
+/// Neben der Zahl, solange sie fragt: was Nicken heißt und was Kopfschütteln
+private struct NodHelp: View {
+    var kind: NodFlow.Ask.Kind
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            line("arrow.up.and.down", kind == .more ? "Nicken: noch eine" : "Nicken: ja")
+            line("arrow.left.and.right", kind == .more ? "Kopfschütteln: nein" : "Kopfschütteln: weniger")
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 20)
+            Text(text).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Über der Uhr in der Pause: kurz, was gerade eingetragen wurde, dann „Pause“
+private struct RestTitle: View {
+    var noted: NodService.Noted?
+    /// Sie fragt, ob es weitergehen soll
+    var asks: Bool
+    @State private var drawn = false
+
+    var body: some View {
+        // Den Platz hält immer „Pause“, sonst rutscht die Uhr darunter
+        Text("Pause").font(.body.weight(.semibold)).opacity(asks || noted != nil ? 0 : 1).overlay(alignment: .bottomLeading) {
+            Group {
+                if asks {
+                    Text("Weiter? Dann nick.").transition(.opacity)
+                } else if let noted {
+                    HStack(spacing: 9) {
+                        Image(systemName: "checkmark").scaleEffect(drawn ? 1 : 0.2).opacity(drawn ? 1 : 0)
+                        Text("\(noted.count) Mal notiert")
+                    }
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                    .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.5).delay(0.15)) { drawn = true } }
+                }
+            }
+            .font(.title2.weight(.bold))
+            .fixedSize()
+        }
+        .animation(.easeInOut(duration: 0.25), value: asks)
+        .animation(.easeInOut(duration: 0.35), value: noted == nil)
     }
 }
 

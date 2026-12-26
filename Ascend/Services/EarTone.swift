@@ -15,6 +15,8 @@ final class EarTone {
     var note: (String) -> Void = { _ in }
     /// Kopfhörer rein, raus oder gewechselt
     var moved: () -> Void = {}
+    /// Sie fängt an zu reden oder hat ausgeredet
+    var talks: (Bool) -> Void = { _ in }
     private var silence: AVAudioPlayer?
     private var sound: AVAudioPlayer?
     private let voice = AVSpeechSynthesizer()
@@ -25,11 +27,15 @@ final class EarTone {
         return v
     }()
     private var failing = false
+    private let mouth = Mouth()
 
     /// Nicht ganz still, sondern an der untersten Grenze. Reine Nullen könnte iOS für „spielt nichts“ halten und Ascend schlafen legen.
     private static let hum = Beep.wave(2) { t in sin(2 * .pi * 40 * t) * 0.00004 }
 
     init() {
+        voice.delegate = mouth
+        loud.delegate = mouth
+        mouth.said = { [weak self] in self?.talks($0) }
         let c = NotificationCenter.default
         // Nach einem Anruf geht es von allein weiter
         c.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
@@ -170,4 +176,15 @@ final class EarTone {
 
     /// Die schönste deutsche Stimme, die auf dem iPhone geladen ist
     private static let best = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "de-DE" && $0.quality != .default }.max { $0.quality.rawValue < $1.quality.rawValue }
+}
+
+/// Meldet, wann die Stimme anfängt und wann sie fertig ist
+private final class Mouth: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+    var said: @MainActor (Bool) -> Void = { _ in }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) { tell(true) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { tell(false) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { tell(false) }
+
+    private func tell(_ on: Bool) { DispatchQueue.main.async { MainActor.assumeIsolated { self.said(on) } } }
 }

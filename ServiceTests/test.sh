@@ -11,7 +11,7 @@ done
 # Aus zwei großen Dateien nur der Teil ohne Kamera und Oberfläche
 { printf 'import Foundation\nimport Observation\nimport UIKit\nimport UserNotifications\n'; sed -n '/^\/\/\/ Seite, die gleich aufgehen soll/,/^\/\/\/ Eine einzige Datei mit allem/p' $W/Services/System.swift | sed '$d'; } > "$T/Teil.swift"
 { echo 'import Foundation'; sed -n '/^enum Beep {/,/^}/p' $W/Services/Camera.swift; } > "$T/Beep.swift"
-swiftc -swift-version 5 -Onone -suppress-warnings -I "$T" -L "$T" -lUIKit -lUserNotifications -lAVFoundation -lAudioToolbox -lCoreMotion -o "$T/test" main.swift Ersatz.swift "$T/Teil.swift" "$T/Beep.swift" $W/Core/*.swift $W/Services/{AppStore,PostureService,PostureLog,HeadSensor,EarTone,CoachService}.swift || exit 1
+swiftc -swift-version 5 -Onone -suppress-warnings -I "$T" -L "$T" -lUIKit -lUserNotifications -lAVFoundation -lAudioToolbox -lCoreMotion -o "$T/test" main.swift Ersatz.swift "$T/Teil.swift" "$T/Beep.swift" $W/Core/*.swift $W/Services/{AppStore,PostureService,PostureLog,HeadSensor,EarTone,CoachService,NodService}.swift || exit 1
 # Der Wecker, mit einem nachgebauten iOS, das wirklich klingelt
 for m in AppIntents ActivityKit SwiftUI AlarmKit; do
   swiftc -swift-version 5 -O -suppress-warnings -emit-module -emit-library -static -parse-as-library -module-name $m -I "$T" -emit-module-path "$T/$m.swiftmodule" -o "$T/lib$m.a" Wecker/$m.swift || exit 1

@@ -54,7 +54,8 @@ public enum AVSpeechBoundary { case immediate, word }
 public enum AVSpeechSynthesisVoiceQuality: Int { case `default` = 1, enhanced, premium }
 public final class AVSpeechSynthesisVoice { public init?(language: String?) {}; public var language: String { "de-DE" }; public var quality: AVSpeechSynthesisVoiceQuality { .default }; public class func speechVoices() -> [AVSpeechSynthesisVoice] { [] } }
 public final class AVSpeechUtterance { public init(string: String) {}; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5; public var preUtteranceDelay: TimeInterval = 0 }
-public final class AVSpeechSynthesizer: @unchecked Sendable { public init() {}; public var usesApplicationAudioSession = true; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) {} }
+public protocol AVSpeechSynthesizerDelegate: NSObjectProtocol { func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance); func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance); func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) }
+public final class AVSpeechSynthesizer: @unchecked Sendable { public init() {}; public weak var delegate: (any AVSpeechSynthesizerDelegate)?; public var usesApplicationAudioSession = true; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) {} }
 // Video schreiben (für Timelapse)
 public struct CMTime: Sendable { public init(seconds: Double, preferredTimescale: Int32) {}; public static let zero = CMTime(seconds: 0, preferredTimescale: 1) }
 public struct AVFileType: Sendable { public static let mp4 = AVFileType() }

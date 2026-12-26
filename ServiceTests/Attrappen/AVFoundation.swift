@@ -34,7 +34,23 @@ public enum AVSpeechBoundary { case immediate, word }
 public enum AVSpeechSynthesisVoiceQuality: Int { case `default` = 1, enhanced, premium }
 public final class AVSpeechSynthesisVoice { public init?(language: String?) {}; public var language: String { "de-DE" }; public var quality: AVSpeechSynthesisVoiceQuality { .default }; public class func speechVoices() -> [AVSpeechSynthesisVoice] { [] } }
 public final class AVSpeechUtterance { public let text: String; public init(string: String) { text = string }; public var voice: AVSpeechSynthesisVoice?; public var rate: Float = 0.5; public var preUtteranceDelay: TimeInterval = 0 }
-public final class AVSpeechSynthesizer: @unchecked Sendable { nonisolated(unsafe) public static var said: [String] = []; nonisolated(unsafe) public static var ducks: [Bool] = []; public init() {}; public var usesApplicationAudioSession = true; public var isSpeaking: Bool { false }; @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { true }; public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text); Self.ducks.append(!usesApplicationAudioSession) } }
+public protocol AVSpeechSynthesizerDelegate: NSObjectProtocol { func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance); func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance); func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) }
+/// Spricht einen Satz nach dem anderen, `pace` Sekunden je Zeichen. cut: was mittendrin abgebrochen wurde
+public final class AVSpeechSynthesizer: @unchecked Sendable {
+  nonisolated(unsafe) public static var said: [String] = [], ducks: [Bool] = [], cut: [String] = [], pace = 0.0
+  public init() {}
+  public weak var delegate: (any AVSpeechSynthesizerDelegate)?
+  public var usesApplicationAudioSession = true
+  private var line: [AVSpeechUtterance] = [], mouth: Timer?
+  public var isSpeaking: Bool { !line.isEmpty }
+  @discardableResult public func stopSpeaking(at: AVSpeechBoundary) -> Bool { let gone = line; line = []; mouth?.invalidate(); Self.cut += gone.map(\.text); gone.forEach { delegate?.speechSynthesizer(self, didCancel: $0) }; return !gone.isEmpty }
+  public func speak(_ u: AVSpeechUtterance) { Self.said.append(u.text); Self.ducks.append(!usesApplicationAudioSession); line.append(u); if line.count == 1 { next() } }
+  private func next() {
+    guard let u = line.first else { return }
+    delegate?.speechSynthesizer(self, didStart: u)
+    mouth = Timer.scheduledTimer(withTimeInterval: u.preUtteranceDelay * (Self.pace > 0 ? 1 : 0) + Double(u.text.count) * Self.pace, repeats: false) { [self] _ in line.removeFirst(); delegate?.speechSynthesizer(self, didFinish: u); next() }
+  }
+}
 
 public final class AVAudioSessionPortDescription { public let portType: AVAudioSession.Port; public init(_ p: AVAudioSession.Port) { portType = p } }
 public final class AVAudioSessionRouteDescription { public let outputs: [AVAudioSessionPortDescription]; public init(_ o: [AVAudioSession.Port]) { outputs = o.map(AVAudioSessionPortDescription.init) } }
