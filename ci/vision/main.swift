@@ -26,7 +26,7 @@ do {
 do {
     let r = try await SkinAnalyzer.process(load(a[1], 4032))
     save(r.aligned, "out/skin-aligned.jpg")
-    print("Haut: Rötung \(Num.de(r.scan.red, 1)) (\(r.scan.tone.label)), gleichmäßig \(r.scan.even), scharf \(r.scan.sharp), Pickel \(r.scan.count(.pimple)), Bereiche \(r.scan.count(.patch)), Poren \(r.scan.count(.pore)), Stellen \(r.scan.zones.mapValues { Num.de($0, 1) })")
+    print("Haut: Rötung \(Num.de(r.scan.red, 1)) (\(r.scan.tone.label)), gleichmäßig \(r.scan.even), scharf \(r.scan.sharp), Pickel \(r.scan.count(.pimple)), Bereiche \(r.scan.count(.patch)), Mitesser \(r.scan.clogged) (dunkel \(r.scan.count(.pore)), hell \(r.scan.count(.bump))), Stirn frei \(Num.de(r.scan.forehead ?? -1, 2)), Stellen \(r.scan.zones.mapValues { Num.de($0, 1) })")
 } catch { print("Haut FEHLER:", error) }
 for p in a.dropFirst(2) {
     let i = load(p, 1920), b = buffer(i)

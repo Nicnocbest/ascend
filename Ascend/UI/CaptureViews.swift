@@ -246,6 +246,9 @@ struct FaceCaptureView: View {
                 .id(note).transition(.opacity)
             if cam.nudge, !good, problem == nil, !cam.hint.stuck {
                 Text(rear ? "Klappt es nicht? Oben rechts geht es mit der Selfie-Kamera." : "Klappt es nicht? Tipp selbst auf den Auslöser.").font(.subheadline).foregroundStyle(ink.opacity(0.75))
+            } else if near, problem == nil, !cam.hint.stuck {
+                // Unter Haaren ist kein Mitesser zu sehen
+                Text("Haare aus der Stirn").font(.subheadline).foregroundStyle(ink.opacity(0.75))
             }
         }
         .frame(maxWidth: .infinity, minHeight: 66)

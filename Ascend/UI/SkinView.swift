@@ -52,6 +52,8 @@ struct SkinView: View {
     @State private var doomed: SkinEntry?
     /// Zwei Finger liegen auf dem Foto, dann rollt die Seite nicht mit
     @State private var held = false
+    /// Was die Säulen zeigen. nil heißt: was gerade wichtiger ist
+    @State private var chart: SkinPage.Chart?
 
     private var today: Day { store.today }
     private var shown: SkinEntry? { picked.flatMap { SkinTrend.on(store.data, $0) } ?? SkinTrend.entries(store.data).last }
@@ -108,8 +110,9 @@ struct SkinView: View {
         if !fresh { Button("Foto von heute machen", action: shoot).buttonStyle(SolidButton()).padding(.top, 14) }
         SkinNumbers(scan: s.scan).padding(.top, 18)
         history(s, way).padding(.top, 30).id(Self.bars)
-        redness(s).padding(.top, 36)
+        plan
         tips
+        redness(s).padding(.top, 36)
     }
 
     // MARK: Aufnehmen und löschen
@@ -176,20 +179,59 @@ struct SkinView: View {
     private static let bars = "bars"
 
     private func history(_ s: SkinEntry, _ way: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let many = SkinPlan(store.data, today) != nil, chart = chart ?? (many ? .clogged : .pimple)
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Section_(title: "Pickel")
+                Section_(title: many ? "Verlauf" : "Pickel")
                 Text("letzte 14 Tage").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).fixedSize()
             }
             .accessibilityElement(children: .combine)
-            SkinBars(bars: SkinPage.bars(store.data, today), picked: s.day, today: today) { d in
+            if many { Segments(options: SkinPage.Chart.allCases, selected: chart, name: { $0.label }) { self.chart = $0 }.padding(.top, 12) }
+            SkinBars(bars: SkinPage.bars(store.data, today, chart), kind: chart == .pimple ? .pimple : .pore, picked: s.day, today: today) { d in
                 picked = d == today ? nil : d
                 // So weit hoch, dass darüber das Foto zu sehen ist und die Säulen noch unter dem Finger liegen
                 withAnimation(calm ? nil : .smooth(duration: 0.4)) { way.scrollTo(Self.bars, anchor: .bottom) }
             }
             .padding(.top, 12)
-            Text(SkinPage.usual(store.data, s.day)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+            Text(SkinPage.usual(store.data, s.day, chart)).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         }
+    }
+
+    // MARK: Gegen Mitesser
+
+    @ViewBuilder private var plan: some View {
+        if let p = SkinPlan(store.data, today) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Section_(title: "Gegen Mitesser")
+                    Text(p.when).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+                HStack(spacing: 5) {
+                    ForEach(1...SkinPlan.weeks, id: \.self) { w in Capsule().fill(.white.opacity(w <= p.week ? 1 : 0.2)).frame(height: 4) }
+                }
+                .padding(.top, 12)
+                .accessibilityHidden(true)
+                Text(p.status).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+                Hairline().padding(.top, 16)
+                ForEach(p.steps) { s in
+                    tip(s.title, s.text)
+                    Hairline()
+                }
+            }
+            .padding(.top, 36)
+        }
+    }
+
+    private func tip(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.body.weight(.semibold))
+            Text(text).font(.subheadline).foregroundStyle(Ink.soft)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Heute
@@ -201,14 +243,7 @@ struct SkinView: View {
                 Section_(title: "Heute").padding(.bottom, 8)
                 Hairline()
                 ForEach(list) { t in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title).font(.body.weight(.semibold))
-                        Text(t.text).font(.subheadline).foregroundStyle(Ink.soft)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                    .padding(.vertical, 3)
-                    .accessibilityElement(children: .combine)
+                    tip(t.title, t.text)
                     Hairline()
                 }
             }
@@ -296,7 +331,7 @@ private struct SkinStart: View {
                 .padding(.top, 6)
                 .accessibilityHidden(true)
             Text("Deine Haut von ganz nah").font(.title.weight(.bold)).fixedSize(horizontal: false, vertical: true).padding(.top, 26).accessibilityAddTraits(.isHeader)
-            Text("Ascend sucht auf dem Foto Pickel, rote Stellen und Mitesser und sagt dir, was heute hilft. Es bleibt auf deinem iPhone.")
+            Text("Ascend sucht auf dem Foto Pickel, rote Stellen und Mitesser und sagt dir, was dagegen hilft. Es bleibt auf deinem iPhone.")
                 .foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             Button("Foto machen", action: shoot).buttonStyle(SolidButton()).padding(.top, 22)
         }
@@ -308,7 +343,7 @@ private struct SkinStart: View {
 
 // MARK: Foto mit Ringen
 
-/// Das ausgerichtete Foto. Ringe zeigen Pickel, gestrichelt sind rote Bereiche, Punkte sind Mitesser.
+/// Das ausgerichtete Foto. Ringe zeigen Pickel, gestrichelt sind rote Bereiche, Punkte und ganz kleine Ringe sind Mitesser.
 private struct SkinPhoto: View {
     var entry: SkinEntry
     /// „Heute“ oder das Datum
@@ -362,7 +397,7 @@ private struct SkinPhoto: View {
         opening?.cancel()
         guard !calm else { grown = 1; return }
         grown = 0
-        let time = SkinPage.time(SkinPage.marks(entry.scan).count { $0.kind != .pore })
+        let time = SkinPage.time(entry.scan.spots.count { !$0.isClogged })
         opening = Task {
             try? await Task.sleep(for: .seconds(max(0.03, wait)))
             if !Task.isCancelled { withAnimation(.linear(duration: time)) { grown = 1 } }
@@ -424,7 +459,7 @@ private struct SkinMarks: View, Animatable {
             var g = c
             // Weiß auf heller Haut braucht einen Hauch Schatten
             g.addFilter(.shadow(color: .black.opacity(0.55), radius: 1.5))
-            let rings = spots.filter { $0.kind != .pore }, scale = Double(size.width) * loupe.zoom
+            let rings = spots.filter { !$0.isClogged }, scale = Double(size.width) * loupe.zoom
             for (i, s) in rings.enumerated() {
                 let t = SkinPage.pop(grown, i, of: rings.count)
                 guard t > 0 else { continue }
@@ -438,9 +473,15 @@ private struct SkinMarks: View, Animatable {
             // Die Mitesser kommen am Ende zusammen
             let late = min(1, max(0, (grown - 0.7) / 0.3)), r = 1.5 * loupe.zoom.squareRoot()
             guard late > 0 else { return }
-            for s in spots where s.kind == .pore {
+            for s in spots where s.isClogged {
                 let m = loupe.at(s.x, s.y, size)
-                g.fill(Path(ellipseIn: CGRect(x: Double(m.x) - r, y: Double(m.y) - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.95 * late)))
+                if s.kind == .pore {
+                    g.fill(Path(ellipseIn: CGRect(x: Double(m.x) - r, y: Double(m.y) - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.95 * late)))
+                } else {
+                    // Ein Huckel bleibt in der Mitte frei, sonst wäre er unter dem Punkt verschwunden
+                    let o = max(2.6, s.r * scale + 1.2)
+                    g.stroke(Path(ellipseIn: CGRect(x: Double(m.x) - o, y: Double(m.y) - o, width: 2 * o, height: 2 * o)), with: .color(.white.opacity(0.95 * late)), lineWidth: 1)
+                }
             }
         }
         .allowsHitTesting(false)
@@ -494,16 +535,20 @@ private struct SkinNumbers: View {
                 number(.patch)
                 number(.pore)
             }
-            if !scan.sharp {
-                Text("Für Mitesser war das Foto nicht scharf genug. Wisch vorher kurz über die Kamera und halt still, bis der Ring voll ist.")
-                    .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-            }
+            if let t = note { Text(t).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
         }
         .animation(.snappy, value: scan)
     }
 
+    /// Was mit den Mitessern nicht stimmt, oder wo sie sitzen
+    private var note: String? {
+        if !scan.sharp { return "Für Mitesser war das Foto nicht scharf genug. Wisch vorher kurz über die Kamera und halt still, bis der Ring voll ist." }
+        if scan.covered { return "Haare verdecken die Stirn. Streich sie beim Foto nach hinten, dann zählt sie mit." }
+        return SkinPage.places(scan).map { "Mitesser: \($0)" }
+    }
+
     private func number(_ k: SkinSpot.Kind) -> some View {
-        let n = scan.count(k), known = k == .pimple || (k == .pore ? scan.sharp : scan.even)
+        let n = SkinPage.total(scan, k), known = k == .pimple || (k == .pore ? scan.sharp : scan.even)
         // „roten Bereiche“ steht nur hinter „Keine“
         let word = k == .patch && n == 0 ? "rote Bereiche" : SkinPage.name(n, k)
         return VStack(alignment: .leading, spacing: 1) {
@@ -522,16 +567,17 @@ private struct SkinNumbers: View {
         switch k {
         case .pimple: Circle().strokeBorder(.white, lineWidth: 1.5).frame(width: 10, height: 10)
         case .patch: Circle().strokeBorder(.white, style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [2, 2.3])).frame(width: 10, height: 10)
-        case .pore: Circle().fill(.white).frame(width: 4, height: 4)
+        case .pore, .bump: Circle().fill(.white).frame(width: 4, height: 4)
         }
     }
 }
 
 // MARK: Säulen
 
-/// Vierzehn Tage, je höher, desto mehr Pickel. Antippen zeigt oben das Foto von dem Tag.
+/// Vierzehn Tage, je höher, desto mehr. Antippen zeigt oben das Foto von dem Tag.
 private struct SkinBars: View {
     var bars: [SkinPage.Bar]
+    var kind: SkinSpot.Kind
     var picked: Day
     var today: Day
     var tap: (Day) -> Void
@@ -546,7 +592,7 @@ private struct SkinBars: View {
                         Button { tap(b.day) } label: { column(n, top, b.day == picked) }
                             .buttonStyle(RowButton())
                             .accessibilityLabel(b.day == today ? "Heute" : b.day.dayMonth)
-                            .accessibilityValue(SkinPage.count(n, .pimple))
+                            .accessibilityValue(SkinPage.count(n, kind))
                             .accessibilityAddTraits(b.day == picked ? .isSelected : [])
                     } else {
                         // Kein Foto an dem Tag

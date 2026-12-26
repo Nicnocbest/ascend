@@ -31,13 +31,27 @@ enum SkinPage {
         switch k {
         case .pimple: return "Pickel"
         case .patch: return n == 1 ? "roter Bereich" : n == 0 ? "roten Bereiche" : "rote Bereiche"
-        case .pore: return "Mitesser"
+        case .pore, .bump: return "Mitesser"
         }
     }
+
+    /// Mitesser zählen zusammen, offene und geschlossene
+    static func total(_ s: SkinScan, _ k: SkinSpot.Kind) -> Int { k == .pore || k == .bump ? s.clogged : s.count(k) }
+
+    /// „Stirn 30, Nase 9, Kinn 4“. nil, wenn es nur wenige sind
+    static func places(_ s: SkinScan) -> String? {
+        guard s.sharp, s.clogged >= 8 else { return nil }
+        let l = SkinZone.allCases.map { ($0, s.clogged($0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }.prefix(3)
+        return l.map { "\($0.0.label.prefix(1).uppercased() + $0.0.label.dropFirst()) \($0.1)" }.joined(separator: ", ")
+    }
+
+    /// Bei so vielen steht vorne, was am meisten auffällt: „Etwa 40 Mitesser“
+    private static func many(_ s: SkinScan) -> String? { s.sharp && s.clogged >= SkinPlan.many ? "Etwa \(s.clogged) Mitesser" : nil }
 
     /// Das Auffälligste in einer Zeile: „3 Pickel, Nase am rötesten“
     static func summary(_ s: SkinScan) -> String {
         let pimples = count(s.count(.pimple), .pimple), patches = s.count(.patch)
+        if let m = many(s) { return "\(m), \(pimples.prefix(1).lowercased() + pimples.dropFirst())" }
         guard s.even else { return pimples }
         if let z = s.reddest { return "\(pimples), \(z.label) am rötesten" }
         return pimples + ", " + (patches > 0 ? count(patches, .patch) : "Haut \(s.tone.label)")
@@ -46,7 +60,7 @@ enum SkinPage {
     /// Zeile auf Home. Ohne heutiges Foto der letzte Stand mit Tag.
     static func line(_ d: AppData, _ today: Day) -> String {
         guard let s = SkinTrend.entries(d).last(where: { $0.day <= today }) else { return "Von ganz nah sieht Ascend Pickel und rote Stellen" }
-        let n = count(s.scan.count(.pimple), .pimple), c = s.scan.even ? red(d, until: s.day).flatMap { $0.sure ? words($0) : nil } : nil
+        let n = many(s.scan) ?? count(s.scan.count(.pimple), .pimple), c = s.scan.even && many(s.scan) == nil ? red(d, until: s.day).flatMap { $0.sure ? words($0) : nil } : nil
         let text = c.map { "\(n), \($0)" } ?? summary(s.scan)
         if s.day == today { return text }
         let small = text.prefix(1).lowercased() + text.dropFirst()
@@ -81,25 +95,38 @@ enum SkinPage {
 
     // MARK: Verlauf
 
+    /// Was die Säulen zeigen
+    enum Chart: String, CaseIterable, Hashable {
+        case clogged, pimple
+        var label: String { self == .clogged ? "Mitesser" : "Pickel" }
+
+        /// nil: Auf diesem Foto lässt es sich nicht zählen
+        func count(_ s: SkinScan) -> Int? { self == .pimple ? s.count(.pimple) : SkinPlan.fits(s) ? s.clogged : nil }
+    }
+
     struct Bar: Identifiable, Equatable {
         var day: Day
-        /// Pickel an diesem Tag. nil heißt: kein Foto
+        /// So viele waren es an diesem Tag. nil heißt: kein Foto
         var count: Int?
         var id: Int { day.index }
     }
 
-    static func bars(_ d: AppData, _ today: Day, days: Int = 14) -> [Bar] {
-        (0..<days).reversed().map { i in Bar(day: today - i, count: SkinTrend.on(d, today - i)?.scan.count(.pimple)) }
+    static func bars(_ d: AppData, _ today: Day, _ chart: Chart = .pimple, days: Int = 14) -> [Bar] {
+        (0..<days).reversed().map { i in Bar(day: today - i, count: SkinTrend.on(d, today - i).flatMap { chart.count($0.scan) }) }
     }
 
     /// Mindestens fünf hoch, sonst sähe ein einzelner Pickel nach viel aus
     static func top(_ b: [Bar]) -> Int { max(5, b.compactMap(\.count).max() ?? 0) }
 
     /// Ein Satz unter den Säulen: der Vergleich mit den Tagen davor, am Anfang, wie es weitergeht
-    static func usual(_ d: AppData, _ day: Day) -> String {
-        guard let now = SkinTrend.on(d, day), let u = SkinTrend.usual(d, .pimple, before: day) else { return "Jeden Tag kommt eine Säule dazu." }
-        let gap = Double(now.scan.count(.pimple)) - u
-        if abs(gap) < 1 { return "So viele wie in den Tagen davor." }
+    static func usual(_ d: AppData, _ day: Day, _ chart: Chart = .pimple) -> String {
+        guard let s = SkinTrend.on(d, day)?.scan else { return "Jeden Tag kommt eine Säule dazu." }
+        guard let now = chart.count(s) else { return s.covered ? "Hier verdecken Haare die Stirn, deshalb zählt dieses Foto nicht." : "Dieses Foto war dafür nicht scharf genug." }
+        let past = SkinTrend.entries(d).filter { $0.day < day && day - $0.day <= 7 }.compactMap { chart.count($0.scan) }
+        guard past.count >= 3 else { return "Jeden Tag kommt eine Säule dazu." }
+        let u = Double(past.reduce(0, +)) / Double(past.count), gap = Double(now) - u
+        // Mitesser schwanken von Foto zu Foto mehr, weil das Licht jeden Huckel anders zeigt
+        if abs(gap) < (chart == .pimple ? 1 : max(3, 0.12 * u)) { return "\(chart == .pimple ? "So" : "Etwa so") viele wie in den Tagen davor." }
         return "\(gap < 0 ? "Weniger" : "Mehr") als in den Tagen davor, da waren es etwa \(Int(u.rounded()))."
     }
 
@@ -127,7 +154,7 @@ enum SkinPage {
     /// Was auf dem Foto eingezeichnet wird: erst die roten Bereiche, dann die Pickel von oben nach unten, zuletzt die Mitesser.
     /// Kam das Licht von zwei Seiten, sind die roten Bereiche nur Licht.
     static func marks(_ s: SkinScan) -> [SkinSpot] {
-        func rank(_ k: SkinSpot.Kind) -> Int { k == .patch ? 0 : k == .pimple ? 1 : 2 }
+        func rank(_ k: SkinSpot.Kind) -> Int { k == .patch ? 0 : k == .pimple ? 1 : k == .bump ? 2 : 3 }
         return s.spots.filter { s.even || $0.kind != .patch }.sorted { (rank($0.kind), $0.y, $0.x) < (rank($1.kind), $1.y, $1.x) }
     }
 

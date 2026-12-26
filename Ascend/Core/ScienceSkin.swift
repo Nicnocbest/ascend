@@ -44,15 +44,30 @@ extension Science {
             meaning: "Es dauert gut eine Minute, schadet nicht und wirkt höchstens kurz. Eis kommt nie direkt auf die Haut, und trinken solltest du ganz normal.",
             source: "Miyaji 2018, Complementary Therapies in Medicine", url: "https://doi.org/10.1016/j.ctim.2018.09.009"),
         Finding(
-            id: "skin-diet", topic: "Süßes und Pickel",
-            claim: "43 junge Männer mit Akne aßen zwölf Wochen lang entweder wenig Zucker und Weißmehl oder viel normales Brot und Ähnliches. In der ersten Gruppe wurden es im Schnitt etwa 24 Pickel weniger, in der zweiten 12. Ob das am Zucker lag, blieb offen. Die US-Leitlinie von 2024 findet die Belege zum Essen noch zu dünn für einen Rat.",
-            meaning: "Ein Versuch schadet nicht, zum Beispiel Wasser statt Cola. Verboten ist nichts, und mehr als einen kleinen Unterschied darfst du nicht erwarten.",
-            source: "Smith 2007, American Journal of Clinical Nutrition", url: "https://doi.org/10.1093/ajcn/86.1.107"),
+            id: "skin-salicyl", topic: "Salicylsäure gegen Mitesser",
+            claim: "30 Menschen mit Akne wuschen sich je zwei Wochen mit einem Reiniger mit 2 % Salicylsäure und mit einem mit Benzoylperoxid. Nur mit der Salicylsäure wurden die Mitesser messbar weniger. Auch die deutsche Leitlinie von 2026 sieht Hinweise, dass 2 bis 4 % davon als Pflege zusätzlich helfen.",
+            meaning: "In der CeraVe Porentiefen Reinigung sind 2 %. Eine Minute einmassieren gibt ihr Zeit, geprüft ist diese Minute aber nicht. Brennt oder spannt es, nimm sie nur abends.",
+            source: "Shalita 1989, Clinical Therapeutics", url: "https://pubmed.ncbi.nlm.nih.gov/2525420/"),
+        Finding(
+            id: "skin-hair", topic: "Haare und Stirn",
+            claim: "US-Hautärzte kennen kleine Huckel am Haaransatz und auf der Stirn, die von der Haarpflege kommen: Öl aus Shampoo, Spülung, Gel oder Wachs kann die Poren verstopfen. Ohne das Produkt wird die Haut in etwa vier bis sechs Wochen klarer.",
+            meaning: "Halte die Haare nachts und beim Training von der Stirn weg und wasch Kissenbezug und Caps oft. Auf Produkten hilft der Hinweis „nicht komedogen“. Wie viel das allein bringt, ist kaum gemessen.",
+            source: "American Academy of Dermatology, Stand 2026", url: "https://www.aad.org/public/diseases/acne/causes/hair-products"),
         Finding(
             id: "skin-guideline", topic: "Was gegen Akne hilft",
-            claim: "Für die US-Leitlinie von 2024 haben Hautärzte die Studien zu Akne ausgewertet. Klar empfehlen sie unter anderem Benzoylperoxid. Salicylsäure, wie sie in deinem Reiniger steckt, bekommt nur eine schwächere Empfehlung.",
-            meaning: "Sind es zwei Wochen lang viele Pickel, schickt dich Ascend in die Apotheke, nach vier Wochen zum Hautarzt. Benzoylperoxid kann die Haut reizen und bleicht Handtücher, lass es dir dort erklären.",
-            source: "Reynolds 2024, Journal of the American Academy of Dermatology", url: "https://doi.org/10.1016/j.jaad.2023.12.017"),
+            claim: "Die deutsche Leitlinie vom August 2026 nennt gegen Mitesser drei Wirkstoffe: Retinoide wie Adapalen, Benzoylperoxid und Azelainsäure. Am stärksten empfiehlt sie Retinoide, weil sie auch bei den winzigen Vorstufen geprüft sind. Nach zwölf Wochen sollte es halb so viel sein, sonst wird die Behandlung geändert. Selbst ausdrücken soll man nicht, davon bleiben Narben.",
+            meaning: "Deshalb läuft der Plan zwölf Wochen. Adapalen gibt es in Deutschland nur auf Rezept, Benzoylperoxid in der Apotheke. Es kann die Haut reizen und bleicht Handtücher, lass es dir dort erklären.",
+            source: "Deutsche Dermatologische Gesellschaft 2026, S2k-Leitlinie", url: "https://register.awmf.org/de/leitlinien/detail/013-017"),
+        Finding(
+            id: "skin-diet", topic: "Süßes und Pickel",
+            claim: "43 junge Männer mit Akne aßen zwölf Wochen lang entweder wenig Zucker und Weißmehl oder viel normales Brot und Ähnliches. In der ersten Gruppe wurden es im Schnitt etwa 24 Pickel weniger, in der zweiten 12. Die deutsche Leitlinie von 2026 zählt stark verarbeitetes Essen mit viel Zucker inzwischen zu den gesicherten Auslösern.",
+            meaning: "Fang mit dem Einfachsten an, zum Beispiel Wasser statt Cola. Verboten ist nichts, und nicht jede Haut reagiert darauf.",
+            source: "Smith 2007, American Journal of Clinical Nutrition", url: "https://doi.org/10.1093/ajcn/86.1.107"),
+        Finding(
+            id: "skin-whey", topic: "Whey und Pickel",
+            claim: "49 junge Männer mit Akne nahmen sechs Monate lang ein Pulver mit 30 Gramm Whey am Tag oder eins ohne. Bei den Pickeln machte das keinen Unterschied. Die deutsche Leitlinie zählt Molkenprotein trotzdem zu den Auslösern, denn in anderen Untersuchungen hatten Leute mit Whey öfter Akne.",
+            meaning: "Einig ist sich die Forschung nicht. Nimmst du Whey und die Haut wird schlechter, lass es ein paar Wochen weg und vergleich die Fotos.",
+            source: "Sompochpruetikul 2024, Journal of Dermatology", url: "https://doi.org/10.1111/1346-8138.17109"),
         Finding(
             id: "contour-mewing", topic: "Mewing",
             claim: "Der US-Verband der Kieferorthopäden warnt vor Mewing: Dass die Zunge am Gaumen den Kiefer formt, ist durch nichts belegt. Der ständige Druck kann Zähne lockern und verschieben und das Sprechen verändern.",

@@ -129,6 +129,8 @@ struct CareStep: Identifiable, Equatable {
     var then: String? = nil
     var zones: [CareZone]
     var motion: CareMotion
+    /// Gegen Mitesser: Stirn, Nase und Kinn bekommen den größten Teil der Zeit
+    var focus = false
     var id: String { item.rawValue }
 
     /// Alles auf einmal: Der Waschlappen liegt still, und mit geschlossenen Augen siehst du eh nicht hin
@@ -152,10 +154,10 @@ struct CareStep: Identifiable, Equatable {
         switch (z, motion) {
         case (.cheeks, .glide): return 5
         case (.neck, .glide): return 4
-        case (.forehead, _): return 8
-        case (.nose, _): return 5
+        case (.forehead, _): return focus ? 24 : 8
+        case (.nose, _): return focus ? 13 : 5
         case (.cheeks, _): return 11
-        case (.chin, _): return 6
+        case (.chin, _): return focus ? 12 : 6
         default: return 0
         }
     }
@@ -263,7 +265,7 @@ enum CarePlan {
         }
         let creams = c.items.contains(.cream)
         var out: [CareStep] = []
-        if !again { out.append(wash(c, water(m, data, red, now: now, calendar))) }
+        if !again { out.append(wash(c, water(m, data, red, now: now, calendar), long: SkinPlan(data, today) != nil)) }
         if puff { out.append(cool(creams ? nil : less)) }
         if let first = drops, !red { out.append(eyes(first, c)) }
         if creams { out.append(cream(again, less, c)) }
@@ -289,7 +291,8 @@ enum CarePlan {
         return now.timeIntervalSince(w) < clean
     }
 
-    private static func wash(_ c: Care, _ water: Water?) -> CareStep {
+    /// long: Der Plan gegen Mitesser läuft
+    private static func wash(_ c: Care, _ water: Water?, long: Bool) -> CareStep {
         let all: [CareZone] = [.forehead, .nose, .cheeks, .chin]
         if let water {
             return CareStep(item: .wash, title: "Mit Wasser waschen", lines: [
@@ -297,12 +300,13 @@ enum CarePlan {
                 "Tupf dich danach mit einem sauberen Handtuch sanft ab.",
             ], seconds: 15, then: "Jetzt abtupfen", zones: all, motion: .circle)
         }
-        let gel = c.items.contains(.wash)
+        let gel = c.items.contains(.wash), slow = gel && long
         return CareStep(item: .wash, title: "Gesicht waschen", product: gel ? c.product(.wash) : nil, lines: [
             "Wasch dir die Hände und mach dein Gesicht lauwarm nass.",
-            gel ? "Verteil den Reiniger mit den Fingerspitzen in kleinen Kreisen, ohne zu schrubben." : "Kreise mit den Fingerspitzen sanft über die Haut, ohne zu schrubben.",
+            slow ? "Massier den Reiniger eine Minute ein, auf der Stirn am längsten. Kleine Kreise, ohne zu schrubben."
+                : gel ? "Verteil den Reiniger mit den Fingerspitzen in kleinen Kreisen, ohne zu schrubben." : "Kreise mit den Fingerspitzen sanft über die Haut, ohne zu schrubben.",
             gel ? "Spül alles ab und tupf dich mit einem sauberen Handtuch trocken." : "Tupf dich mit einem sauberen Handtuch trocken.",
-        ], seconds: 30, then: gel ? "Jetzt abspülen" : "Jetzt abtrocknen", zones: all, motion: .circle)
+        ], seconds: slow ? 60 : 30, then: gel ? "Jetzt abspülen" : "Jetzt abtrocknen", zones: all, motion: .circle, focus: slow)
     }
 
     // Die beiden gegen Schwellungen. Kühlen und sanftes Streichen helfen kurz, mehr ist nicht belegt.

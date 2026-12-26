@@ -52,7 +52,9 @@ func testSkintips() {
     let wild = data(scan(1, red: 7)) { d in d.skin = [shot(t, scan(1, red: 7))] + (1...10).map { shot(t - $0, scan(1, red: $0 % 2 == 0 ? 4 : 7.5)) } }
     check(!SkinTips.redder(wild, t), "Schwankt es immer so stark, ist es nicht röter als sonst")
     let rosy = data { d in d.skin = (0...9).map { shot(t - $0, scan(1, red: 6.5, top: .left)) } }
-    check(ids(rosy) == ["red", "warm"] && tip(rosy, "red")?.text.hasPrefix("Heute sichtbar rot, vor allem die linke Wange.") == true, "Immer rot heißt nicht röter: \(tip(rosy, "red")?.text ?? "")")
+    check(ids(rosy) == ["calm"], "Etwas rot ist jede Haut: \(ids(rosy))")
+    let burnt = data { d in d.skin = (0...9).map { shot(t - $0, scan(1, red: 9, top: .left)) } }
+    check(ids(burnt) == ["red", "warm"] && tip(burnt, "red")?.text.hasPrefix("Heute stark rot, vor allem die linke Wange.") == true, "Immer stark rot heißt nicht röter: \(tip(burnt, "red")?.text ?? "")")
 
     // MARK: Alles ruhig
     check(tips(data(scan(0))).map(\.title) == ["Alles ruhig"] && tips(data(scan(0)))[0].text == "Keine Pickel zu sehen und nicht röter als sonst. Mach genau so weiter.", "Alles ruhig")
@@ -72,7 +74,7 @@ func testSkintips() {
 
     // MARK: Süßes und Salziges
     let sweet = data(scan(5)) { habit(&$0, 1, .sweet) }
-    check(tip(sweet, "sweet")?.title == "Heute lieber Wasser statt Cola" && tip(sweet, "sweet")?.text.contains("nur manchen") == true && tip(sweet, "sweet")?.finding == "skin-diet", "Süßes und mehr Pickel")
+    check(tip(sweet, "sweet")?.title == "Heute lieber Wasser statt Cola" && tip(sweet, "sweet")?.text.contains("gesicherten Auslösern") == true && tip(sweet, "sweet")?.finding == "skin-diet", "Süßes und mehr Pickel")
     check(!ids(data(scan(3)) { habit(&$0, 1, .sweet) }).contains("sweet") && !ids(data(scan(5)) { habit(&$0, 2, .sweet) }).contains("sweet"), "Ohne mehr Pickel oder nicht gestern: nichts")
     let often = data(scan(3)) { d in for i in [1, 2, 4, 6] { habit(&d, i, .sweet) } }
     check(tip(often, "sweet")?.text.hasPrefix("An 4 der letzten 7 Tage") == true, "Oft Süßes: \(tip(often, "sweet")?.text ?? "")")
@@ -89,10 +91,9 @@ func testSkintips() {
     check(!ids(weeks(14) { _ in scan(4) }).contains("pharmacy") && !ids(weeks(14, every: 4) { _ in scan(6) }).contains("pharmacy"), "Vier Pickel oder nur vier Fotos: nein")
     let sore = weeks(14) { $0 == 0 ? scan(6, red: 8) : scan(6) }
     check(!ids(sore).contains("pharmacy") && ids(sore).first == "red", "Bei gereizter Haut nichts Neues aus der Apotheke: \(ids(sore))")
-    check(!ids(weeks(14) { _ in scan(6, red: 7) }).contains("pharmacy") && ids(weeks(28) { _ in scan(6, red: 7) }).first == "doctor", "Immer rot: erst beruhigen, nach vier Wochen trotzdem zum Hautarzt")
+    check(!ids(weeks(14) { _ in scan(6, red: 8.5) }).contains("pharmacy") && ids(weeks(28) { _ in scan(6, red: 8.5) }).first == "doctor", "Immer rot: erst beruhigen, nach vier Wochen trotzdem zum Hautarzt")
 
     // MARK: Rest
-    check(ids(data(scan(1, pores: 20))) == ["calm", "pores"] && !ids(data(scan(1, pores: 20, sharp: false))).contains("pores") && !ids(data(scan(1, pores: 6))).contains("pores"), "Mitesser nur auf scharfen Fotos und ab ein paar mehr")
     check(ids(data(scan(1)) { habit(&$0, 1, .new) }) == ["calm", "fresh"], "Etwas Neues ohne Rötung: eins nach dem anderen")
     let may = Day(2027, 5, 20)
     var summer = AppData(startDay: may - 30); summer.care = Care(from: may - 20); summer.checks[(may - 1).iso] = DayChecks(care: [.morning])
@@ -106,7 +107,7 @@ func testSkintips() {
 
     // MARK: Zufällig: Texte, Reihenfolge, Mitteilung
     let known: Set = ["skin-few", "skin-wash", "skin-sweat", "skin-sleep", "skin-sun", "skin-caffeine", "skin-diet", "skin-guideline", "puff-massage", "contour-mewing"]
-    let order = ["doctor", "new", "red", "pharmacy", "picked", "pimples", "calm", "wash", "sleep", "sweet", "salty", "pores", "warm", "fresh", "sun"]
+    let order = ["doctor", "new", "red", "pharmacy", "picked", "pimples", "calm", "wash", "sleep", "sweet", "salty", "warm", "fresh", "sun"]
     func clean(_ s: String, _ most: Int) -> Bool {
         s.count <= most && !s.contains("  ") && !["–", "—", " - ", "!", "?", "Kalorien", "abnehmen", "Körperfett", "verboten", "Sie ", " Ihr"].contains(where: s.contains)
     }

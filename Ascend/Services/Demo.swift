@@ -204,6 +204,21 @@ enum Demo {
         return (right + left).flatMap { [$0.0, $0.1] }
     }
 
+    /// Mitesser auf der Stirn, gut verteilt und nicht dort, wo Haare, Brauen oder Pickel sind
+    private static let forehead: [(Double, Double)] = {
+        var out: [(Double, Double)] = [], s: UInt64 = 7
+        func next(_ a: Double, _ b: Double) -> Double {
+            s = s &* 6364136223846793005 &+ 1442695040888963407
+            return a + (b - a) * Double(s >> 40) / Double(1 << 24)
+        }
+        while out.count < 64 {
+            let x = next(250, 950), y = next(150, abs(x - 600) < 80 ? 400 : 258)
+            guard ![(446.0, 176.0), (716, 222), (902, 254)].contains(where: { hypot($0.0 - x, $0.1 - y) < 40 }), !out.contains(where: { hypot($0.0 - x, $0.1 - y) < 26 }) else { continue }
+            out.append((x, y))
+        }
+        return out
+    }()
+
     /// Was vor so vielen Tagen auf der Haut zu sehen war. Es wird langsam weniger.
     static func scan(_ age: Int) -> SkinScan {
         let places: [(Double, Double, Double)] = [
@@ -217,7 +232,11 @@ enum Demo {
         let nose: [(Double, Double)] = [
             (566, 742), (602, 728), (640, 748), (584, 778), (622, 772), (654, 790), (556, 806), (598, 812), (636, 822), (572, 842), (664, 836), (610, 850), (540, 848), (684, 862),
         ]
-        s.spots += nose.map { spot(.pore, $0.0, $0.1, 4) }
+        s.spots += nose.map { spot(.pore, $0.0, $0.1, 4) } + [(540.0, 1326.0), (628, 1352), (668, 1310)].map { spot(.pore, $0.0, $0.1, 4) }
+        // Die meisten auf der Stirn sind kleine helle Huckel, dazwischen ein paar dunkle Punkte
+        let left = 24 + Double(min(age, 40)) + 2 * sin(Double(age) * 1.7)
+        s.spots += forehead.prefix(Int(left)).enumerated().map { spot($0 % 4 == 3 ? .pore : .bump, $1.0, $1.1, $0 % 4 == 3 ? 4 : 5) }
+        (s.forehead, s.version) = (0.86, SkinScan.current)
         return s
     }
 
@@ -332,7 +351,10 @@ enum Demo {
                 let x = p.x * 1200, y = p.y * 1520, r = p.r * 1200
                 glow(x, y, r * 2.6, r * 2.6, blood, 0.55); glow(x, y, r * 1.25, r * 1.25, (0.72, 0.17, 0.17), 0.95, 0.72); glow(x - r * 0.15, y - r * 0.2, r * 0.5, r * 0.5, light, 0.45)
             }
-            for p in scan.spots where p.kind == .pore { oval(p.x * 1200, p.y * 1520, 4.2, 4.2, (0.30, 0.18, 0.15), 0.75) }
+            for p in scan.spots where p.isClogged {
+                let x = p.x * 1200, y = p.y * 1520
+                if p.kind == .pore { oval(x, y, 4.2, 4.2, (0.30, 0.18, 0.15), 0.75) } else { glow(x + 2, y + 4, 10, 10, shade, 0.42); glow(x, y, 7, 7, light, 0.85, 0.6) }
+            }
             c.restoreGState()
             // Haare
             trace([-10, 470, 10, 430, 30, 390, 60, 330, 120, 220, 230, 110, 350, 82, 470, 54, 600, 114, 740, 88, 860, 66, 970, 86, 1050, 166, 1120, 236, 1160, 330, 1210, 470])

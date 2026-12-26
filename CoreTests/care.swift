@@ -277,7 +277,7 @@ func testCare() {
 
     // Quellen
     let f = Science.skin
-    check(f.count == 11 && Set(f.map(\.id)).count == f.count, "Elf Quellen, jede nur einmal")
+    check(f.count == 14 && Set(f.map(\.id)).count == f.count, "Vierzehn Quellen, jede nur einmal")
     for x in f {
         check(x.url.hasPrefix("https://") && URL(string: x.url) != nil && x.source.contains(where: \.isNumber) && x.claim.count <= 380 && x.meaning.count <= 330, "Quelle \(x.id): \(x.claim.count) und \(x.meaning.count) Zeichen")
         check(![x.topic, x.claim, x.meaning].contains { $0.isEmpty || $0.contains("!") || $0.contains("–") || $0.contains(" - ") }, "Text \(x.id)")

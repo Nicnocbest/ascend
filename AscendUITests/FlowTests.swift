@@ -325,7 +325,7 @@ final class FlowTests: XCTestCase {
         launch(["-demo", "-tab", "0", "-skin", "20", "-today", "2026-12-23"])
         let row = app.buttons.matching(starts("Haut, ")).firstMatch
         XCTAssert(row.waitForExistence(timeout: 8), "Haut steht auf Home")
-        XCTAssert(row.label.contains("3 Pickel"), "Zeile sagt, was zu sehen war: \(row.label)")
+        XCTAssert(row.label.contains("Mitesser, 3 Pickel"), "Zeile sagt, was zu sehen war: \(row.label)")
         if !row.isHittable { app.swipeUp() }
         row.tap()
         let photo = app.descendants(matching: .any).matching(starts("Foto von ganz nah")).firstMatch
@@ -342,17 +342,27 @@ final class FlowTests: XCTestCase {
         bar.tap()
         XCTAssert(bar.isSelected, "Säule ist gewählt")
         XCTAssert(photo.label.contains("20. Dezember"), "Oben steht das Foto von dem Tag: \(photo.label)")
+        XCTAssert((bar.value as? String)?.hasSuffix("Mitesser") == true, "Säulen zählen Mitesser: \(String(describing: bar.value))")
         shot("haut-verlauf")
-        app.swipeUp()
-        app.swipeUp()
+        tap("Pickel")
+        XCTAssert((bar.value as? String)?.hasSuffix("Pickel") == true, "Umgeschaltet auf Pickel: \(String(describing: bar.value))")
+        func reach(_ e: XCUIElement) { for _ in 0..<6 where !(e.exists && e.isHittable) { app.swipeUp() } }
+        let plan = app.descendants(matching: .any).matching(starts("Gegen Mitesser, Woche 3 von 12")).firstMatch
+        reach(plan)
+        XCTAssert(plan.exists, "Der Plan läuft seit dem ersten Foto")
+        let last = app.descendants(matching: .any).matching(starts("Schneller geht es mit Rezept")).firstMatch
+        reach(last)
+        XCTAssert(last.exists, "Alle Schritte stehen da")
+        shot("haut-plan")
         let sweet = app.buttons["Viel Süßes"].firstMatch, salty = app.buttons["Spät und salzig"].firstMatch
+        reach(salty)
         XCTAssert(sweet.waitForExistence(timeout: 4), "Was war gestern?")
         XCTAssert(sweet.isSelected && !salty.isSelected, "Eins ist schon an")
         sweet.tap()
         salty.tap()
         XCTAssert(!sweet.isSelected && salty.isSelected, "An- und ausschalten")
         shot("haut-gestern")
-        app.swipeUp()
+        reach(app.buttons["Dieses Foto löschen"].firstMatch)
         tap("Dieses Foto löschen")
         XCTAssert(app.buttons["Löschen"].waitForExistence(timeout: 3), "Fragt nach")
         tap("Abbrechen")
@@ -525,10 +535,12 @@ final class FlowTests: XCTestCase {
         keep("wecker-verschoben")
         app.activate()
         let again = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch
-        XCTAssert(again.waitForExistence(timeout: 20), "Klingelt in neun Minuten nochmal")
-        shot("wecker-nochmal")
-        tap("Ich bin wach")
-        XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
+        // Wem der Knopf gehört, findet iOS nur bei einer App mit echtem Team in der Signatur. Hier gibt es keins, also muss man ihn auf dem iPhone einmal selbst drücken.
+        if again.waitForExistence(timeout: 20) {
+            shot("wecker-nochmal")
+            tap("Ich bin wach")
+            XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
+        }
 
         // Und einmal ganz ausmachen: Ascend muss es im Hintergrund mitbekommen
         app.terminate()

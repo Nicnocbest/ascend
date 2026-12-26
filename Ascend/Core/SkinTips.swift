@@ -26,8 +26,6 @@ struct SkinTip: Identifiable, Equatable {
 enum SkinTips {
     /// Ab so vielen Pickeln sind es viele
     static let many = 5
-    /// So viele dunkle Poren auf der Nase hat fast jeder
-    private static let pores = 12
 
     // MARK: Was die Regeln brauchen
 
@@ -97,15 +95,15 @@ enum SkinTips {
 
     // MARK: Tipps
 
-    /// Was heute dran ist, das Wichtigste zuerst, höchstens vier
+    /// Was heute dran ist, das Wichtigste zuerst, höchstens vier. Läuft der Plan gegen Mitesser, nur zwei, und nichts, was dort schon steht.
     static func today(_ d: AppData, _ today: Day) -> [SkinTip] {
-        let f = Facts(d, today), help = lastingTip(f), sore = red(f)
+        let f = Facts(d, today), help = lastingTip(f), sore = red(f), plan = SkinPlan(d, today) != nil
         // Rote Haut soll sich erst beruhigen, bevor etwas aus der Apotheke dazukommt
         let rules = [
             help?.id == "doctor" ? help : nil, new(f), sore, help?.id == "doctor" || sore != nil ? nil : help,
-            picked(f), pimples(f), calm(f, help == nil), wash(f), sleep(f), sweet(f), salty(f), pores(f), warm(f), fresh(f), sun(f),
+            picked(f), plan ? nil : pimples(f), plan ? nil : calm(f, help == nil), wash(f), sleep(f), plan ? nil : sweet(f), salty(f), warm(f), fresh(f), sun(f),
         ]
-        return Array(rules.compactMap { $0 }.prefix(4))
+        return Array(rules.compactMap { $0 }.prefix(plan ? 2 : 4))
     }
 
     /// Seit Wochen viele Pickel oder stark rot: Da hilft Waschen allein nicht weiter
@@ -126,15 +124,15 @@ enum SkinTips {
         return SkinTip(id: "new", title: "Lass das Neue weg", text: "Deine Haut ist deutlich röter als sonst, und \(ago(day, f.today)) kam etwas Neues dazu. Das zuerst weglassen.", finding: "skin-few")
     }
 
-    /// Röter als sonst oder überhaupt sichtbar rot: Der Reiniger trocknet aus, also nur einmal am Tag
+    /// Röter als sonst oder überhaupt stark rot: Der Reiniger trocknet aus, also nur einmal am Tag. Ein bisschen rot ist jede Haut.
     private static func red(_ f: Facts) -> SkinTip? {
-        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone >= .red else { return nil }
+        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone == .strong else { return nil }
         let day = f.when.prefix(1).uppercased() + f.when.dropFirst(), spot = p.scan.reddest.map { ", vor allem \(the($0))" } ?? ""
-        return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "sichtbar rot")\(spot). Morgens nur Wasser, dann Lotion auf leicht feuchte Haut.", finding: "skin-few")
+        return SkinTip(id: "red", title: "Reiniger nur abends", text: "\(day) \(f.redder ? "röter als sonst" : "stark rot")\(spot). Morgens nur Wasser, dann Lotion auf leicht feuchte Haut.", finding: "skin-few")
     }
 
     private static func warm(_ f: Facts) -> SkinTip? {
-        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone >= .red else { return nil }
+        guard let p = f.photo, f.redder || p.scan.even && p.scan.tone == .strong else { return nil }
         return SkinTip(id: "warm", title: "Lauwarm statt heiß", text: "\(f.redder && f.fresh == nil ? "Heute nichts Neues auf die Haut. " : "")Heißes Wasser macht rote Haut noch röter, auch unter der Dusche.", finding: "skin-wash")
     }
 
@@ -154,7 +152,7 @@ enum SkinTips {
 
     /// Nichts los: Dann ist der beste Tipp, nichts zu ändern
     private static func calm(_ f: Facts, _ fine: Bool) -> SkinTip? {
-        guard fine, let p = f.photo, f.pimples < 3, !f.more, !f.redder, !p.scan.even || p.scan.tone < .red, !f.habits.contains(.picked) else { return nil }
+        guard fine, let p = f.photo, f.pimples < 3, !f.more, !f.redder, !p.scan.even || p.scan.tone < .strong, !f.habits.contains(.picked) else { return nil }
         let text: String
         switch f.pimples {
         case 0: text = f.known ? "Keine Pickel zu sehen und nicht röter als sonst. Mach genau so weiter." : "Auf dem Foto von \(f.when) sind keine Pickel zu sehen. Mach genau so weiter."
@@ -196,20 +194,15 @@ enum SkinTips {
     private static func sweet(_ f: Facts) -> SkinTip? {
         let days = (1...7).filter { habits(f.d, f.today - $0).contains(.sweet) }.count, title = "Heute lieber Wasser statt Cola"
         if f.habits.contains(.sweet), f.more {
-            return SkinTip(id: "sweet", title: title, text: "Gestern war es viel Süßes, dazu mehr Pickel als sonst. Weniger Zucker hilft aber nur manchen.", finding: "skin-diet")
+            return SkinTip(id: "sweet", title: title, text: "Gestern war es viel Süßes, dazu mehr Pickel als sonst. Süßes zählt zu den gesicherten Auslösern.", finding: "skin-diet")
         }
         guard days >= 4, f.pimples >= 3 else { return nil }
-        return SkinTip(id: "sweet", title: title, text: "An \(days) der letzten 7 Tage war es viel Süßes. Weniger Zucker hilft bei Pickeln aber nur manchen.", finding: "skin-diet")
+        return SkinTip(id: "sweet", title: title, text: "An \(days) der letzten 7 Tage war es viel Süßes. Laut der deutschen Leitlinie ist das ein gesicherter Auslöser.", finding: "skin-diet")
     }
 
     private static func salty(_ f: Facts) -> SkinTip? {
         guard f.habits.contains(.salty), let c = f.d.care, c.puff != false, f.d.checks[f.today.iso]?.care?.contains(.morning) != true else { return nil }
         return SkinTip(id: "salty", title: "Heute Morgen kühlen", text: "Gestern war es spät und salzig, davon kann das Gesicht geschwollen sein. Kühlen hilft, aber nur kurz.", finding: "puff-massage")
-    }
-
-    private static func pores(_ f: Facts) -> SkinTip? {
-        guard let s = f.photo?.scan, s.sharp, s.count(.pore) >= pores else { return nil }
-        return SkinTip(id: "pores", title: "Mitesser nicht ausdrücken", text: "Etwa \(s.count(.pore)) dunkle Poren auf der Nase. Abends mit dem Reiniger waschen hilft eher als Drücken.", finding: "skin-wash")
     }
 
     private static func fresh(_ f: Facts) -> SkinTip? {
