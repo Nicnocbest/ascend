@@ -67,6 +67,12 @@ struct TaskView: View {
     }
 
     private var done: Bool { at >= duty.steps.count }
+    /// Mit jedem Schritt steigt das Licht. Bei mehreren springt es gleich über den Knopf unten, sonst liefe die Linie mitten durch die Schrift.
+    private var rise: Double {
+        guard !done else { return 1 }
+        let p = (Double(at) + part) / Double(max(1, duty.steps.count))
+        return duty.steps.count > 1 && p > 0 ? 0.105 + 0.08 * p : 0.02 + 0.2 * p
+    }
     /// So lange darf es still bleiben. Beim Rechnen denkst du auch mal nach.
     private var pause: Double { if !done, case .math = duty.steps[at] { return 40 } else { return 25 } }
     /// Kamera frei und Ascend vorn
@@ -74,7 +80,7 @@ struct TaskView: View {
 
     var body: some View {
         ZStack {
-            Horizon(rise: done ? 1 : 0.02 + 0.2 * (Double(at) + part) / Double(max(1, duty.steps.count)))
+            Horizon(rise: rise)
                 .animation(calm ? nil : .easeInOut(duration: done ? 1.8 : 0.9), value: at)
                 .animation(calm ? nil : .easeInOut(duration: 0.9), value: part)
                 .ignoresSafeArea()

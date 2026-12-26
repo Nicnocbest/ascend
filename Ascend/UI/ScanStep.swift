@@ -28,11 +28,14 @@ struct ScanStep: View {
                 StepWords(title: "Hose", note: ScanFlow.longest(target)).hidden()
                 StepWords(title: w.title, note: w.note)
             }
-            if scan.now.trouble == .denied { ScanAllow().padding(.top, 4) }
+            if scan.now.trouble == .denied { ScanAllow().padding(.top, 14) }
             if scan.now.stuck { HoldButton(title: "Ohne Kamera weiter", note: "Drei Sekunden halten", seconds: 3) { done(nil) }.padding(.top, 6).transition(.opacity) }
+            // Nicht jede Hose sieht für Ascend nach Hose aus. Ins Bad musst du danach trotzdem.
+            if target == .pants, scan.now.late, !scan.now.stuck, scan.now.trouble == nil, scan.now.hit == nil { HoldButton(title: "Ist aber eine Hose", note: "Fünf Sekunden halten", seconds: 5) { done(nil) }.transition(.opacity) }
         }
         .padding(.bottom, 22)
         .animation(.easeInOut(duration: 0.25), value: scan.now.stuck)
+        .animation(.easeInOut(duration: 0.25), value: scan.now.late)
         .task(id: live) { if live { scan.begin() } else { scan.end() } }
         // Die Kamera bleibt noch einen Moment an, falls gleich der Strichcode kommt
         .onDisappear { scan.end(soon: true) }

@@ -55,7 +55,7 @@ struct JobView: View {
 
     @ViewBuilder
     private func more(_ j: Wake.Job) -> some View {
-        if j == .bed { ScanSetup().padding(.bottom, 18) }
+        if j == .bed { ScanSetup().padding(.top, 6).padding(.bottom, 18) }
         if !j.goals.isEmpty {
             Segments(options: j.goals, selected: wake.goal ?? j.goals[1], name: { "\($0)" }) { n in set { $0.goal = n } }.padding(.bottom, 18)
         }
