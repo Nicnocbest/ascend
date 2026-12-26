@@ -203,9 +203,9 @@ final class HoloPaint {
             if key < 0 { key = 0 }
             if fill < 0 { fill = 0 }
             let edge = fz > 0 ? one - fz : 0, thin = min(one, fz * 5)
-            var l = 0.035 + 0.80 * key * key.squareRoot()
-            l += 0.16 * fill * fill
-            l += 0.34 * edge * edge * edge * thin
+            var l = 0.05 + 1.12 * key * key.squareRoot()
+            l += 0.24 * fill * fill
+            l += 0.55 * edge * edge * edge * thin
             l *= a[f + 4] + (b[f + 4] - a[f + 4]) * mix
             // Ergänztes schwächer, und nach unten läuft alles aus
             let guess = a[f + 5] + (b[f + 5] - a[f + 5]) * mix
