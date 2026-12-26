@@ -84,24 +84,27 @@ extension Wake {
 
         var kind: Kind
         var at: Date
+        /// Was auf ihm steht, siehe `look`. Wählst du eine andere Aufgabe, ist es ein anderer Wecker, und iOS bekommt ihn neu.
+        var look: Int
 
-        init(_ kind: Kind, _ at: Date) {
+        init(_ kind: Kind, _ at: Date, look: Int = 0) {
             self.kind = kind
             self.at = Date(timeIntervalSince1970: at.timeIntervalSince1970.rounded())
+            self.look = look
         }
 
         private static let mark = "A5CE4D00-0000-4000-800"
 
         var id: UUID {
-            let n = String(max(0, Int(at.timeIntervalSince1970)), radix: 16, uppercase: true)
-            return UUID(uuidString: Self.mark + "\(kind.rawValue)-" + String(repeating: "0", count: max(0, 12 - n.count)) + n) ?? UUID()
+            func hex(_ v: Int, _ wide: Int) -> String { let s = String(max(0, v), radix: 16, uppercase: true); return String(repeating: "0", count: max(0, wide - s.count)) + s }
+            return UUID(uuidString: Self.mark + "\(kind.rawValue)-" + hex(look, 4) + hex(Int(at.timeIntervalSince1970), 8)) ?? UUID()
         }
 
         /// nil heißt: Der Wecker ist nicht von hier
         init?(_ id: UUID) {
             let s = id.uuidString, tail = s.dropFirst(Self.mark.count)
-            guard s.hasPrefix(Self.mark), let k = tail.first.flatMap({ Int(String($0)) }).flatMap(Kind.init), let n = Int(tail.dropFirst(2), radix: 16) else { return nil }
-            self.init(k, Date(timeIntervalSince1970: Double(n)))
+            guard s.hasPrefix(Self.mark), let k = tail.first.flatMap({ Int(String($0)) }).flatMap(Kind.init), let l = Int(tail.dropFirst(2).prefix(4), radix: 16), let n = Int(tail.dropFirst(6), radix: 16) else { return nil }
+            self.init(k, Date(timeIntervalSince1970: Double(n)), look: l)
         }
     }
 
@@ -136,12 +139,22 @@ extension Wake {
         var out: [Ring] = [], more: [Ring] = []
         for day in (0..<ahead).map({ today + $0 }) {
             guard let at = hour(d, on: day).map({ Bedtime.date($0, day, cal) }), at > now else { continue }
-            let busy = !steps(d, on: day).isEmpty
+            let l = look(steps(d, on: day))
             // Die Reserve steht nur für den nächsten Morgen da
-            if busy, out.isEmpty { more = spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60)) } }
-            out.append(Ring(busy ? .must : .wake, at))
+            if l > 0, out.isEmpty { more = spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60), look: l) } }
+            out.append(Ring(l > 0 ? .must : .wake, at, look: l))
         }
         return out + more
+    }
+
+    /// Kurzzeichen für das, was auf dem Wecker steht. 0 heißt: nichts zu tun
+    private static func look(_ s: [Step]) -> Int {
+        switch s.first(where: { $0 != .light }) {
+        case nil: return s.isEmpty ? 0 : 1
+        case .push: return 3
+        case .math: return 4
+        default: return 2
+        }
     }
 
     /// Es hat heute geklingelt, und die Aufgabe ist noch nicht geschafft

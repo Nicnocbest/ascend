@@ -163,9 +163,16 @@ final class LampService {
         dawn = next.map { at in Task { await rise(at) } }
     }
 
+    /// So oft schaut sie beim Warten auf die Uhr, in Sekunden
+    @ObservationIgnored var beat = 20.0
+
+    /// In kleinen Stücken: Schläft Ascend zwischendurch, käme ein langes Warten zu spät zurück
+    private func wait(until at: Date) async {
+        while !Task.isCancelled, at.timeIntervalSinceNow > 0 { try? await Task.sleep(for: .seconds(min(beat, max(0.05, at.timeIntervalSinceNow)))) }
+    }
+
     private func rise(_ at: Date) async {
-        let from = at.addingTimeInterval(-LampDawn.minutes * 60).timeIntervalSinceNow
-        if from > 0 { try? await Task.sleep(for: .seconds(from)) }
+        await wait(until: at.addingTimeInterval(-LampDawn.minutes * 60))
         guard !Task.isCancelled, LampDawn.progress(Date(), at) != nil else { return }
         // Brennt sie schon, bist du wach. Dann bleibt sie, wie sie ist.
         guard await look() == false else { return }
@@ -176,7 +183,7 @@ final class LampService {
             if lit, await look() == false { PostureLog.shared.add("Sonnenaufgang abgebrochen, Lampe ist aus"); return }
             if await send(LampDawn.glow(p), chosen) { lit = true }
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(for: .seconds(min(LampDawn.step, max(0.2, at.timeIntervalSinceNow))))
+            await wait(until: min(at, Date().addingTimeInterval(LampDawn.step)))
         }
         if !Task.isCancelled { _ = await send(.day, chosen) }
     }
