@@ -224,7 +224,7 @@ private func handWatch() {
 // MARK: Ablauf
 
 /// Ein Schritt mit gespielter Kamera: sieben Bilder und zehn Messungen pro Sekunde
-private struct Stage {
+private struct ScanPlay {
     var flow: ScanFlow, t = 100.0
     init(_ goal: ScanGoal, torch: Bool = true) { flow = ScanFlow(goal); flow.open(torch: torch) }
 
@@ -247,7 +247,7 @@ private struct Stage {
 
 private func scanFlow() {
     // Hose
-    var s = Stage(.pants)
+    var s = ScanPlay(.pants)
     check(s.flow.now == ScanFlow.Look(live: true, torch: false), "Fängt leer an")
     s.run(5)
     check(s.flow.now.sure == 0 && s.flow.now.pulse == 0 && s.flow.now.hit == nil, "Boden ist keine Hose, und still liegen heißt nicht wach")
@@ -259,23 +259,23 @@ private func scanFlow() {
     check(s.flow.now.hit != nil && s.flow.now.sure == 1 && s.flow.now.trouble == nil, "Danach stört nichts mehr")
 
     // Es dauert
-    s = Stage(.pants)
+    s = ScanPlay(.pants)
     s.run(19.5); check(!s.flow.now.late, "Noch kein Tipp")
     s.run(1.5); check(s.flow.now.late && s.flow.now.pulse == 0, "Nach zwanzig Sekunden schon")
     s.run(2, score: 1); check(s.flow.now.hit != nil, "Klappt danach trotzdem")
 
     // In der Hand
-    s = Stage(.pants)
+    s = ScanPlay(.pants)
     s.run(21, shaky: true)
     check((4...6).contains(s.flow.now.pulse), "Alle paar Sekunden, nicht öfter: \(s.flow.now.pulse)")
     // Keine Kamera: Bewegung zählt trotzdem
-    s = Stage(.code("1")); s.flow.fail(.denied); s.run(30, pictures: false)
+    s = ScanPlay(.code("1")); s.flow.fail(.denied); s.run(30, pictures: false)
     let still = s.flow.now.pulse
     s.run(20, shaky: true, pictures: false)
     check(s.flow.now.pulse > still + 2, "Auch ohne Erlaubnis für die Kamera")
 
     // Strichcode: Erst zieht er die Hose an, dabei liegt das iPhone
-    s = Stage(.code("4012345678901"))
+    s = ScanPlay(.code("4012345678901"))
     s.run(ScanFlow.dressing); let dressed = s.flow.now.pulse
     s.run(60); check(dressed >= 4 && s.flow.now.pulse == dressed, "Zum Anziehen darf es liegen, danach nicht mehr: \(dressed)")
     check(s.flow.now.late, "Und nach einer Weile kommt der Tipp")
@@ -286,13 +286,13 @@ private func scanFlow() {
     s.run(0.6); check(!s.flow.now.wrong, "Dann geht die Suche weiter")
     s.run(0.5, code: ["9999", "4012345678901"])
     check(s.flow.now.hit?.code == "4012345678901" && !s.flow.now.wrong && s.flow.now.sure == 1, "Der richtige zählt, auch wenn daneben ein anderer steht")
-    s = Stage(.code(nil))
+    s = ScanPlay(.code(nil))
     s.run(0.1, code: ["036000291452"]); check(s.flow.now.hit == nil, "Einmal gelesen ist noch nichts")
     s.run(0.4, code: ["036000291452"]); check(s.flow.now.hit?.code == "036000291452", "Ohne gemerkten zählt der erste")
-    s = Stage(.pants); s.run(1, code: ["1"]); check(s.flow.now.hit == nil && !s.flow.now.wrong, "Bei der Hose zählt kein Strichcode")
+    s = ScanPlay(.pants); s.run(1, code: ["1"]); check(s.flow.now.hit == nil && !s.flow.now.wrong, "Bei der Hose zählt kein Strichcode")
 
     // Ohne Kamera
-    s = Stage(.pants)
+    s = ScanPlay(.pants)
     s.run(10); s.flow.fail(.denied); s.run(19.5, pictures: false)
     check(!s.flow.now.live && !s.flow.now.stuck && !s.flow.now.late, "Kurz warten")
     s.run(1, pictures: false); check(s.flow.now.stuck, "Nach zwanzig Sekunden geht es auch ohne")
@@ -301,18 +301,18 @@ private func scanFlow() {
     s.flow.fail(.taken); s.run(15, pictures: false); s.flow.pause(); s.flow.fail(.taken); s.run(15, pictures: false)
     check(!s.flow.now.stuck, "Nach einer Pause zählt es neu")
     // Mitten im Füllen fällt sie aus
-    s = Stage(.pants); s.run(0.9, score: 1); s.flow.fail(.hot); check(s.flow.now.sure == 0, "Der Rahmen ist wieder leer")
+    s = ScanPlay(.pants); s.run(0.9, score: 1); s.flow.fail(.hot); check(s.flow.now.sure == 0, "Der Rahmen ist wieder leer")
 
     // Dunkel
-    s = Stage(.pants)
+    s = ScanPlay(.pants)
     s.run(1.2, light: 3); check(!s.flow.now.dark, "Am Anfang stellt sie sich noch ein")
     s.run(1, light: 3); check(s.flow.now.dark, "Bleibt es dunkel, steht es da")
     s.flow.shine(true); s.run(3, light: 12); check(!s.flow.now.dark && s.flow.now.torch == true, "Mit Taschenlampe nicht mehr")
-    s = Stage(.pants, torch: false); s.run(6, light: 3); check(!s.flow.now.dark && s.flow.now.torch == nil, "Ohne Taschenlampe hilft der Tipp nichts")
-    s = Stage(.code(nil)); s.run(5, light: 3); s.run(2, light: 30); let edge = s.flow.now.dark; s.run(4, light: 60)
+    s = ScanPlay(.pants, torch: false); s.run(6, light: 3); check(!s.flow.now.dark && s.flow.now.torch == nil, "Ohne Taschenlampe hilft der Tipp nichts")
+    s = ScanPlay(.code(nil)); s.run(5, light: 3); s.run(2, light: 30); let edge = s.flow.now.dark; s.run(4, light: 60)
     check(edge && !s.flow.now.dark, "An der Grenze flackert es nicht")
 
-    s = Stage(.pants); s.run(21); s.flow.pause()
+    s = ScanPlay(.pants); s.run(21); s.flow.pause()
     check(s.flow.now.late && !s.flow.now.live && s.flow.now.torch == nil, "Kurz aus Ascend raus: Den Tipp gibt es danach gleich wieder")
 }
 
