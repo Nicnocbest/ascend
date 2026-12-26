@@ -1,0 +1,9 @@
+# Hologramm: Seite ohne Scan, Scan am Anfang, halb und fertig, erster Scan, von früher bis heute, Journey ohne und mit Scan
+shot 155-hologramm-leer 7 -tab 0 -open head -today 2026-12-26
+shot 156-hologramm-anfang 9 -tab 0 -open head -scan 1.4 -today 2026-12-26
+shot 157-hologramm-halb 10 -tab 0 -open head -scan 7.4 -today 2026-12-26
+shot 158-hologramm-fertig 13 -tab 0 -open head -scan 18 -today 2026-12-26
+shot 159-hologramm-erster 8 -tab 0 -open head -heads 1 -face 32 -today 2026-12-26
+shot 160-hologramm-wandel 11 -tab 0 -open head -heads 3 -face 58 -ago 31 -today 2027-01-26
+shot 161-journey-hologramm-leer 9 -tab 2 -y 1010 -today 2026-12-26
+shot 162-journey-hologramm 9 -tab 2 -y 1010 -heads 2 -ago 4 -today 2026-12-30

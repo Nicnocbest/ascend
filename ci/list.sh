@@ -20,9 +20,9 @@ shot 19-face 3 -tab 0 -open face
 shot 20-body 3 -tab 0 -open body
 shot 21-film 3 -tab 2 -open film
 shot 22-bodylive 3 -tab 0 -open body -stage live
-shot 23-journey2 5 -tab 2 -y 680
-shot 24-journey3 5 -tab 2 -y 1330
-shot 25-journey4 5 -tab 2 -y 2100
+shot 23-journey2 5 -tab 2 -y 1200
+shot 24-journey3 5 -tab 2 -y 1850
+shot 25-journey4 5 -tab 2 -y 2620
 shot 26-report2 4 -tab 3 -y 620
 shot 27-training2 4 -tab 1 -y 330
 shot 28-push-end 5 -tab 1 -open push-end

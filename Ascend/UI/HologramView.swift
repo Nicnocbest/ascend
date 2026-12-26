@@ -194,7 +194,7 @@ extension HoloModel.Look {
     init(_ maps: [HeadMap], every: Int = 1, gap: Float = 2.2) {
         let now = maps.last ?? HeadMap(), g = HoloGrid(now, every: every, gap: gap)
         self.init(grid: g, forms: maps.map(g.form))
-        if maps.count > 1 { change = maps.map { g.pick(HeadMap.change(maps[0], $0).map(HeadMap.glow)) } }
+        if maps.count > 1 { change = [.init(repeating: 0, count: g.count)] + maps.dropFirst().map { g.pick(HeadMap.change(maps[0], $0).map(HeadMap.glow)) } }
     }
 }
 

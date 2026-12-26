@@ -13,7 +13,7 @@ struct HeadView: View {
     /// Irgendwo sind es mehr als zwei Millimeter
     @State private var moved = false
     @State private var film: Task<Void, Never>?
-    @State private var scanning = Demo.value("-scan") != nil
+    @State private var scanning = false
     @State private var asking = false
 
     private var end: Double { Double(max(0, (scans?.count ?? 0) - 1)) }
@@ -55,6 +55,7 @@ struct HeadView: View {
             Text("Der Scan vom \(n.day.full) ist dann weg.")
         }
         .task(id: store.data.heads) { await load() }
+        .task { if Demo.value("-scan") != nil { try? await Task.sleep(for: .seconds(1)); scanning = true } }
         .onDisappear { film?.cancel() }
     }
 
@@ -125,7 +126,7 @@ struct HeadView: View {
         film?.cancel()
         (model.look, model.bright, scans, moved) = (look, known.isEmpty ? 0.9 : 1, known, far)
         model.turns = !calm && !Demo.isOn
-        if first { model.stand(Demo.value("-turn").flatMap(Float.init) ?? 24, 4) }
+        if first { model.stand(Demo.value("-face").flatMap(Float.init) ?? 24, 4) }
         play(first)
     }
 
