@@ -62,7 +62,7 @@ final class HeadBuilder {
     private(set) var distance: Float = 0
 
     /// Ab diesem Gewicht gilt eine Stelle als gesehen
-    static let enough: Float = 1.2
+    static let enough: Float = 0.45
 
     private func reset() {
         for k in 0..<HeadMap.count { r[k] = 0; w[k] = 0; born[k] = 0; other[k] = 0; doubt[k] = 0 }
@@ -143,7 +143,9 @@ final class HeadBuilder {
                     let l = d[k - 2] * 1000, r = d[k + 2] * 1000, a = d[k - 2 * W] * 1000, b = d[k + 2 * W] * 1000
                     // Zwei Punkte weiter darf es höchstens so viel tiefer sein, wie es eine steile Fläche erklärt
                     let lim = 4.2 * z / 350 * 2
-                    guard abs(l - z) < lim, abs(r - z) < lim, abs(a - z) < lim, abs(b - z) < lim, abs(l + r - 2 * z) < lim * 0.7, abs(a + b - 2 * z) < lim * 0.7 else { continue }
+                    guard abs(l - z) < lim, abs(r - z) < lim, abs(a - z) < lim, abs(b - z) < lim else { continue }
+                    let kink = lim * 0.7, h1 = l + r - 2 * z, h2 = a + b - 2 * z
+                    guard abs(h1) < kink, abs(h2) < kink else { continue }
                     let fu = Float(u), fv = Float(v), ray = lens.ray(fu, fv), c = ray * z
                     let tu = lens.ray(fu + 2, fv) * r - lens.ray(fu - 2, fv) * l, tv = lens.ray(fu, fv + 2) * b - lens.ray(fu, fv - 2) * a
                     let n = tu.cross(tv).unit, face = abs(n.dot(ray.unit))
@@ -240,7 +242,7 @@ final class HeadBuilder {
     func measured() -> HeadMap {
         let c = HeadMap.cols
         var m = HeadMap()
-        for k in 0..<HeadMap.count where w[k] >= Self.enough { m.r[k] = r[k]; m.seen[k] = min(1, 0.4 + w[k] / 12) }
+        for k in 0..<HeadMap.count where w[k] >= 1.2 { m.r[k] = r[k]; m.seen[k] = min(1, 0.4 + w[k] / 12) }
         // Was mit seinen Nachbarn nichts zu tun hat, ist ein Krümel
         let old = m
         for i in 0..<HeadMap.rows {
@@ -267,7 +269,7 @@ final class HeadBuilder {
                 }
             }
         }
-        return m.smoothed(3)
+        return m.smoothed(2)
     }
 
     /// Der ganze Kopf: Gemessenes und ringsum ergänzt. before: Ein früherer Scan, auf den er gelegt wird, damit sich beide vergleichen lassen

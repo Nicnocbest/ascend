@@ -42,7 +42,7 @@ struct HoloGrid {
     }
 
     func form(_ m: HeadMap) -> Form {
-        let cols = HeadMap.cols, mean = m.around(6)
+        let cols = HeadMap.cols, mean = m.around(6), sure = m.sure
         var f = Form(v: .init(repeating: 0, count: count * Form.size))
         m.r.withUnsafeBufferPointer { r in
             for k in 0..<count {
@@ -60,7 +60,7 @@ struct HoloGrid {
                 f.v[n + 2] = -ry / size
                 f.v[n + 3] = z / size
                 f.v[n + 4] = max(0.42, min(1.5, 1 - deep * 0.21))
-                f.v[n + 5] = m.seen[o + j] > 0.01 ? 0 : 1
+                f.v[n + 5] = 1 - sure[o + j]
             }
         }
         return f
@@ -71,6 +71,13 @@ struct HoloGrid {
 }
 
 extension HeadMap {
+    /// Gemessen oder ergänzt, mit weichem Rand
+    var sure: [Float] {
+        var s = HeadMap()
+        for k in 0..<Self.count { s.r[k] = seen[k] > 0.01 ? 2 : 1 }
+        return zip(s.around(7), s.r).map { a, b in b > 1 ? min(1, max(0, (a - 1.35) / 0.6)) : 0 }
+    }
+
     /// Mittelwert der Umgebung, nur aus dem, was da ist
     func around(_ reach: Int) -> [Float] {
         let c = Self.cols
@@ -209,7 +216,7 @@ final class HoloPaint {
             l *= a[f + 4] + (b[f + 4] - a[f + 4]) * mix
             // Ergänztes schwächer, und nach unten läuft alles aus
             let guess = a[f + 5] + (b[f + 5] - a[f + 5]) * mix
-            if guess > 0 { l *= high > reveal ? one - 0.58 * guess : 0 }
+            if guess > 0 { l *= high > reveal ? one - 0.55 * guess : one - guess }
             let low = (high + 138) / 58
             if low < 1 { l *= low > 0 ? low * low * (3 - 2 * low) : 0 }
             let front = fz > 0 ? fz : 0

@@ -16,7 +16,7 @@ let parts: [String: @MainActor () -> Void] = [
     "skintips": testSkintips,
     "wake": { testWake() },
     "coach": testCoach,
-    "skinpage": { testSkinPage() }, "rear": { testRear() }, "level": testLevel,
+    "skinpage": { testSkinPage() }, "rear": { testRear() }, "level": testLevel, "head": { testHead() },
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {

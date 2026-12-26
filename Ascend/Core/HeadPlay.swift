@@ -22,13 +22,9 @@ enum HeadPlay {
             let y = HeadMap.height(Float(i))
             for j in 0..<cols {
                 let k = i * cols + j, a = Float(j <= cols / 2 ? j : j - cols) * 360 / Float(cols), b = abs(a)
-                var r = m.r[k]
-                // Ein Stück über dem Scheitel gibt es beim neutralen Kopf nichts mehr
-                if r == 0 {
-                    guard y > 100, y < 152 else { continue }
-                    r = 92 * max(0, 1 - (y - 120) * (y - 120) / 1050).squareRoot()
-                    if r < 6 { continue }
-                }
+                // Haare machen den Kopf auch höher: Oben wird die Form ein Stück gestreckt
+                var r = y > 60 ? neutral.radius(HeadMap.row(60 + (y - 60) * 0.845), Float(j)) ?? 0 : m.r[k]
+                guard r > 0 else { m.r[k] = 0; continue }
                 r += 3.5 * exp(-(a * a) / 26 - (y + 14) * (y + 14) / 160)
                 r += 2.6 * exp(-(b - 46) * (b - 46) / 420 - (y + 62) * (y + 62) / 500)
                 r -= 1.8 * exp(-(b - 34) * (b - 34) / 160 - (y + 34) * (y + 34) / 420)
@@ -48,7 +44,7 @@ enum HeadPlay {
 
     /// Wie der Kopf nach so vielen Sekunden steht: erst geradeaus, dann links, rechts, runter und hoch. In Grad
     static func turn(_ t: Float) -> (yaw: Float, pitch: Float) {
-        let way: [(Float, Float, Float)] = [(0, 0, 0), (1.6, 0, 0), (4.4, 47, 2), (5.0, 48, 2), (9.2, -47, 1), (9.8, -48, 1), (11.8, 0, 0), (13.6, 1, -25), (14.2, 1, -25), (16.8, 0, 24), (17.4, 0, 24), (19, 0, 0)]
+        let way: [(Float, Float, Float)] = [(0, 0, 0), (1.6, 0, 0), (4.4, 47, 2), (5.0, 48, 2), (9.2, -47, 1), (9.8, -48, 1), (11.8, 0, 0), (13.6, 1, 25), (14.2, 1, 25), (16.8, 0, -24), (17.4, 0, -24), (19, 0, 0)]
         guard let n = way.firstIndex(where: { $0.0 > t }), n > 0 else { return (0, 0) }
         let a = way[n - 1], b = way[n], u = (t - a.0) / (b.0 - a.0), s = u * u * (3 - 2 * u)
         return (a.1 + (b.1 - a.1) * s, a.2 + (b.2 - a.2) * s)
