@@ -15,7 +15,7 @@ func get(_ s: String) async -> Data? {
     return nil
 }
 let start = Date()
-let names = String(decoding: await get("https://storage.googleapis.com/openimages/v5/class-descriptions-boxable.csv") ?? Data(), as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1).map(String.init) }.filter { $0.count == 2 }
+let names = String(decoding: await get("https://storage.googleapis.com/openimages/v5/class-descriptions-boxable.csv") ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1).map(String.init) }.filter { $0.count == 2 }
 let name = Dictionary(names.map { ($0[0], $0[1]) }, uniquingKeysWith: { a, _ in a })
 print("Klassen:", name.count)
 let good: Set<String> = ["Trousers", "Jeans"], near: Set<String> = ["Shorts", "Suit", "Human leg", "Sports uniform", "Clothing"]
@@ -24,7 +24,7 @@ var boxes: [Box] = []
 for set in ["validation", "test"] {
     let csv = await get("https://storage.googleapis.com/openimages/v5/\(set)-annotations-bbox.csv") ?? Data()
     print(set, csv.count)
-    for l in String(decoding: csv, as: UTF8.self).split(separator: "\n").dropFirst() {
+    for l in String(decoding: csv, as: UTF8.self).split(whereSeparator: \.isNewline).dropFirst() {
         let f = l.split(separator: ",", omittingEmptySubsequences: false)
         guard f.count >= 12, let c = name[String(f[2])], let a = Double(f[4]), let b = Double(f[5]), let t = Double(f[6]), let u = Double(f[7]) else { continue }
         // Gruppen und Zeichnungen taugen nicht zum Lernen
