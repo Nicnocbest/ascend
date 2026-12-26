@@ -112,7 +112,7 @@ final class HoloModel {
         dense = k / 3
         var v = HoloView(yaw: yaw, pitch: pitch, roll: roll, scale: k, x: Float(W) / 2, y: Float(H) / 2 + middle * k)
         // Zwischen zwei Reihen bleibt etwa gleich viel Schwarz, egal wie groß er ist
-        v.dot = max(1, min(3.4, (look?.grid.high ?? HeadMap.step) * k * 0.236))
+        v.dot = max(1, min(3.4, (look?.grid.high ?? HeadMap.step) * k * 0.25))
         if let l = line {
             let u = Float(max(0, min(1, (clock - l.from) / l.long)))
             v.scan = 172 - 326 * u

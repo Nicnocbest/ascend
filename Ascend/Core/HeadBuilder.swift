@@ -15,6 +15,7 @@ struct HeadLens: Equatable {
 
     /// Richtung, in die ein Bildpunkt schaut, bei einer Tiefe von 1
     func ray(_ u: Float, _ v: Float) -> P3 { P3((u - cx) / fx, (cy - v) / fy, -1) }
+    func at(_ u: Float, _ v: Float, _ z: Float) -> P3 { ray(u, v) * z }
 
     func spot(_ p: P3) -> (u: Float, v: Float)? {
         guard p.z < -20 else { return nil }
@@ -150,15 +151,18 @@ final class HeadBuilder {
                     let kink = lim * 0.7, h1 = l + r - 2 * z, h2 = a + b - 2 * z
                     guard abs(h1) < kink, abs(h2) < kink else { continue }
                     let fu = Float(u), fv = Float(v), ray = lens.ray(fu, fv), c = ray * z
-                    let r3: P3 = lens.ray(fu + 2, fv) * r, l3: P3 = lens.ray(fu - 2, fv) * l
-                    let b3: P3 = lens.ray(fu, fv + 2) * b, a3: P3 = lens.ray(fu, fv - 2) * a
-                    let n: P3 = (r3 - l3).cross(b3 - a3).unit, face = abs(n.dot(ray.unit))
+                    let across: P3 = lens.at(fu + 2, fv, r) - lens.at(fu - 2, fv, l)
+                    let down: P3 = lens.at(fu, fv + 2, b) - lens.at(fu, fv - 2, a)
+                    let n: P3 = across.cross(down).unit, face: Float = abs(n.dot(ray.unit))
                     guard face > 0.24 else { continue }
                     let p = pose.back(c), h = p.z - HeadMap.axis
                     let flat: Float = p.x * p.x + h * h
                     // Schultern und Wand gehören nicht dazu
-                    guard p.y < HeadMap.top - 2, p.y > -142, flat < (p.y < -92 ? 118 * 118 : 160 * 160), flat > 100 else { continue }
-                    out.append(Bit(p: p, w: face * face * min(1.4, 350 * 350 / (z * z))))
+                    let wide: Float = p.y < -92 ? 13_924 : 25_600
+                    guard p.y < HeadMap.top - 2, p.y > -142, flat < wide, flat > 100 else { continue }
+                    // Was nah ist, misst sie genauer
+                    let good: Float = min(1.4, 122_500 / (z * z))
+                    out.append(Bit(p: p, w: face * face * good))
                 }
             }
         }

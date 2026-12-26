@@ -38,7 +38,7 @@ final class HeadScanner {
     /// before: der erste Scan. Auf den wird der neue gelegt.
     init(before: HeadMap? = nil) {
         self.before = before
-        model.turns = false
+        (model.turns, model.tall) = (false, 440)
         model.stand(0, 0)
     }
 

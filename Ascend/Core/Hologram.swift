@@ -189,6 +189,7 @@ final class HoloPaint {
                                 near.withUnsafeMutableBufferPointer { near in
                                     place(n, at, a, b, mix, change, born, v, s, near, cell, nw, nh)
                                     dab(n, v, s, near, cell, nw, out, W, H)
+                                    line(v, out, W, H)
                                 }
                             }
                         }
@@ -226,8 +227,8 @@ final class HoloPaint {
             if key < 0 { key = 0 }
             if fill < 0 { fill = 0 }
             let edge = fz > 0 ? one - fz : 0, thin = min(one, fz * 5)
-            var l = 0.05 + 1.12 * key * key.squareRoot()
-            l += 0.24 * fill * fill
+            var l = 0.06 + 1.24 * key * key.squareRoot()
+            l += 0.28 * fill * fill
             l += 0.55 * edge * edge * edge * thin
             l *= a[f + 4] + (b[f + 4] - a[f + 4]) * mix
             // Ergänztes schwächer, und nach unten läuft alles aus
@@ -237,10 +238,12 @@ final class HoloPaint {
             if low < 1 { l *= low > 0 ? low * low * (3 - 2 * low) : 0 }
             let front = fz > 0 ? fz : 0
             var h: Float = 0
-            let d = abs(high - scan)
-            if d < 9 {
-                h = (one - d / 9) * (one - d / 9)
-                l = max(l, h * (fz > 0 ? 0.55 + 0.45 * fz : 0.12))
+            // Die Linie zieht nach unten, über ihr glimmt es kurz nach
+            let d = high - scan
+            if d > -4, d < 34 {
+                h = d < 0 ? one + d / 4 : d < 3 ? one : (34 - d) / 31
+                h *= h
+                l = max(l, h * (fz > 0 ? 0.4 + 0.6 * fz : 0.12))
             }
             if change.count > 0 {
                 let q = change[k] * glow
@@ -260,6 +263,22 @@ final class HoloPaint {
             if z2 > near[c] { near[c] = z2 }
             if u + next >= 0, z3 > near[c + next] { near[c + next] = z3 }
             if w > 0 || up > 0, z3 > near[c + up] { near[c + up] = z3 }
+        }
+    }
+
+    /// Die Scan-Linie quer übers Bild, an den Enden läuft sie aus
+    private func line(_ v: HoloView, _ out: UnsafeMutablePointer<UInt32>, _ W: Int, _ H: Int) {
+        guard let scan = v.scan, scan > -126, scan < 160 else { return }
+        let y = v.y - (scan - 2) * v.scale * cos(v.pitch * .pi / 180), wide = 128 * v.scale, soft = max(8, 5 * v.scale)
+        // Oben und unten taucht sie weich auf und ab
+        let all = min(1, (160 - scan) / 22) * min(1, (scan + 126) / 30)
+        for j in max(0, Int(y - soft * 2))...min(H - 1, max(0, Int(y + soft * 2))) {
+            let d = abs(Float(j) + 0.5 - y), core = max(0, min(1, 2.4 - d)), glow = exp(-d * d / (soft * soft)) * 0.17
+            for i in max(0, Int(v.x - wide))..<min(W, max(0, Int(v.x + wide))) {
+                let u = (Float(i) + 0.5 - v.x) / wide, e = 1 - u * u, k = UInt32(min(1, (core * 0.86 + glow) * e * e * all) * 255)
+                let green = (k * 196) >> 8, blue = (k * 149) >> 8
+                if k > out[j * W + i] >> 24 { out[j * W + i] = k << 24 | k << 16 | green << 8 | blue }
+            }
         }
     }
 

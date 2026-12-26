@@ -33,13 +33,26 @@ enum HeadPlay {
                 let hair = soft((y - line) / 14)
                 if hair > 0 {
                     let w = a * .pi / 180, strand = 1.5 * sin(w * 31 + y * 0.16 + 2 * sin(y * 0.05 + w)) + 0.9 * sin(w * 67 - y * 0.23)
-                    let thick = 8 + 6 * soft((y - 60) / 60) + 2 * cos(w * 2 + 0.6) + later * (b > 60 ? 6 : 3)
+                    let thick = 8 + 6 * soft((y - 60) / 60) + 2 * cos(w * 2 + 0.6) + later * (2.6 + 3.4 * soft((b - 40) / 40))
                     r += hair * (thick + strand)
                 }
                 m.r[k] = r
             }
         }
         return m.rated
+    }
+
+    /// Wie nach einem echten Scan: Der Hinterkopf und alles ganz oben und unten hat die Kamera nicht gesehen
+    static func partly(_ m: HeadMap) -> HeadMap {
+        var m = m
+        for i in 0..<HeadMap.rows {
+            let y = HeadMap.height(Float(i))
+            for j in 0..<HeadMap.cols {
+                let s = min((108 - abs(HeadMap.degrees(j))) / 26, (126 - y) / 18, (y + 116) / 10)
+                m.seen[i * HeadMap.cols + j] = s > 0.12 ? min(1, s) : 0
+            }
+        }
+        return m
     }
 
     /// Wie der Kopf nach so vielen Sekunden steht: erst geradeaus, dann links, rechts, runter und hoch. In Grad

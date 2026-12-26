@@ -443,9 +443,9 @@ extension HeadMap {
                 let k = i * cols + j
                 guard a.seen[k] > 0.3, b.seen[k] > 0.3, a.r[k] > 0, b.r[k] > 0, let n = b.normal(i, j), let m = a.normal(i, j) else { continue }
                 let o = out(j), slope = min(n.dot(o), m.dot(o))
-                // Wo die Fläche fast entlang der Sicht läuft, sagt der Abstand nichts
+                // Wo die Fläche fast entlang der Sicht läuft, sagt der Abstand wenig, und am Rand des Gescannten auch
                 guard slope > 0.35 else { continue }
-                d[k] = (b.r[k] - a.r[k]) * slope
+                d[k] = (b.r[k] - a.r[k]) * slope * min(1, (slope - 0.35) * 5) * min(1, (min(a.seen[k], b.seen[k]) - 0.3) * 4)
                 w[k] = 1
             }
         }

@@ -16,24 +16,15 @@ final class DemoHead: HeadSource {
     /// Von Scan zu Scan werden die Haare länger
     nonisolated static func map(_ file: String) -> HeadMap? {
         guard Demo.isOn, file.hasPrefix("demo-kopf-"), let k = Float(file.dropFirst(10)) else { return nil }
-        return seen(HeadPlay.person(HeadVault.neutral, later: k * 0.9))
+        return HeadPlay.partly(HeadPlay.person(HeadVault.neutral, later: k * 0.9))
     }
 
-    /// Der Hinterkopf und alles ganz oben gilt als ergänzt, wie bei einem echten Scan
-    nonisolated private static func seen(_ m: HeadMap) -> HeadMap {
-        var m = m
-        for i in 0..<HeadMap.rows {
-            let y = HeadMap.height(Float(i))
-            for j in 0..<HeadMap.cols where abs(HeadMap.degrees(j)) > 100 || y > 120 || y < -112 { m.seen[i * HeadMap.cols + j] = 0 }
-        }
-        return m
-    }
 
     // MARK: Scannen
 
     var news: ((HeadNews) -> Void)?
     private var clock: Task<Void, Never>?
-    private let map = seen(HeadPlay.person(HeadVault.neutral))
+    private let map = HeadPlay.partly(HeadPlay.person(HeadVault.neutral))
     private var part = HeadMap(), born = [Float](repeating: 0, count: HeadMap.count)
     private lazy var grid = HoloGrid(map, every: 2, gap: 3)
     private lazy var ways: [P3] = (0..<HeadMap.count).map { map.seen[$0] > 0 ? map.normal($0 / HeadMap.cols, $0 % HeadMap.cols) ?? P3(0, 0, -1) : P3(0, 0, -1) }

@@ -81,7 +81,7 @@ func testHead() {
             if d < 26 { bump.r[i * HeadMap.cols + j] += 4.6 * (d < 16 ? 1 : (26 - d) / 10) }
         }
     }
-    let (second, _) = scan(bump, hard, onto: first, seed: 40), change = HeadMap.change(first, second)
+    let (second, later) = scan(bump, hard, onto: first, seed: 40), change = HeadMap.change(first, second)
     var there: Float = 0, best = (y: Float(0), s: Float(0)), noise = 0, all = 0
     for i in 0..<HeadMap.rows {
         for j in 0..<HeadMap.cols {
@@ -95,6 +95,12 @@ func testHead() {
     check(there > 2.6 && there < 5, "Beule gefunden: \(there) mm")
     check(abs(best.y + 25) < 16 && abs(best.s - 38) < 12, "Und zwar da, wo sie ist: \(best)")
     check(Float(noise) / Float(max(1, all)) < 0.01, "Sonst meldet er nichts: \(noise) von \(all)")
+    // Hat er sich beim ersten Mal in die falsche Richtung gedreht, gilt der frühere Scan
+    let wrong = later.finish(neutral, onto: second, mirrored: true), asked = later.finish(neutral, onto: second.mirrored, mirrored: false)
+    check(wrong.apart(from: second) < 0.25 && wrong.mirrored.apart(from: second) > 0.3, "Bleibt richtig herum: \(wrong.apart(from: second)) gegen \(wrong.mirrored.apart(from: second))")
+    check(asked.apart(from: second.mirrored) < 0.25, "Und auch anders herum: \(asked.apart(from: second.mirrored))")
+    let alone = builder.finish(neutral, mirrored: true)
+    check(alone.mirrored.apart(from: first) < 0.5, "Ohne früheren Scan entscheidet die erste Drehung")
     check(HeadMap.glow(1.9) == 0 && HeadMap.glow(-3.7) == 1 && HeadMap.change(who, who).allSatisfy { $0 == 0 }, "Unter zwei Millimetern bleibt es dunkel")
 
     // Zeichnen: Muster bleibt gleich, das Licht liegt da, wo der Kopf ist
@@ -118,6 +124,34 @@ func testHead() {
     check(light(lit, 1).warm > 25, "Veränderungen leuchten")
     lit = HoloView(scale: 40, x: -5000, y: 9000, dot: 9)
     check(light(lit).sum >= 0, "Auch weit außerhalb geht nichts kaputt")
+
+    // Beim Scannen: Es leuchtet nur, was schon da ist, und die Linie bleibt im Bild
+    let room = HoloGrid(neutral.roomy, every: 2, gap: 3), live = room.live(builder)
+    check(live.born.count == room.count && live.born.contains { $0 > 0 }, "Punkte vom Scan")
+    check(room.live(HeadMap(), .init(repeating: 0, count: HeadMap.count)).form.v.allSatisfy { $0 == 0 }, "Am Anfang ist es dunkel")
+    for y in stride(from: Float(-160), through: 180, by: 20) {
+        var v = HoloView(pitch: 4, scale: 0.95, x: 120, y: 160, dot: 0.8)
+        (v.scan, v.reveal, v.now) = (y, y, 5)
+        paint.draw(room, live.form, v, born: live.born, into: out, W, H)
+        check((0..<(W * H)).allSatisfy { let p = out[$0], a = p >> 24; return p >> 16 & 255 <= a && p >> 8 & 255 <= a && p & 255 <= a }, "Farben passen zur Deckkraft bei \(y)")
+    }
+
+    // Wie er von der Kamera aus steht: egal, wo sie ist und wie sie gehalten wird
+    for (yaw, pitch) in [(Float(30), Float(0)), (-25, 0), (0, 20), (12, -15)] {
+        let h = HeadPose(yaw: yaw, pitch: -pitch, t: P3(0, 0, 0)), f = HeadPose.facing(h, from: P3(0, 0, 350))
+        check(abs(f.yaw - yaw) < 1.5 && abs(f.pitch - pitch) < 1.5 && abs(f.roll) < 1.5, "Blick \(yaw)/\(pitch): \(f)")
+        // Dasselbe an einer anderen Stelle im Raum
+        let q = HeadPose(yaw: 70, t: P3(900, -300, 200)), g = HeadPose.facing(q.after(h), from: q.out(P3(0, 0, 350)))
+        check(abs(g.yaw - f.yaw) < 0.1 && abs(g.pitch - f.pitch) < 0.1 && abs(g.roll - f.roll) < 0.1, "Überall gleich")
+    }
+    check(abs(HeadPose.facing(HeadPose(yaw: 0, roll: 12), from: P3(0, 0, 350)).roll - 12) < 0.5, "Neigung")
+    // Und so sieht das Hologramm dann auch aus: Die Nase zeigt dahin, wo der Kopf hinschaut
+    check(HeadPose(yaw: 30).turned(P3(0, 0, 1)).x > 0 && HeadPose(yaw: 0, pitch: 20).turned(P3(0, 0, 1)).y < 0, "Gleiche Vorzeichen wie HoloView")
+
+    // Ring: links leuchtet links
+    let ring = ScanTick.all([1, 0, 0, 0], .second)
+    check(ring.count == ScanTick.count && ring.filter { $0.light > 0.99 }.allSatisfy { sin($0.angle) < -0.6 } && ring.filter { $0.light > 0.99 }.count > 18, "Links gefüllt")
+    check(ScanTick.all([1, 1, 1, 1], .done).allSatisfy { $0.light > 0.99 } && ScanTick.all([0, 0, 0, 0], .look).allSatisfy { $0.light < 0.21 } && ScanTick.all([], .look).isEmpty, "Voll und leer")
 
     // Wann der nächste dran ist
     check(HeadPlan.next(Day(2027, 1, 31)) == Day(2027, 2, 28) && HeadPlan.next(Day(2026, 12, 26)) == Day(2027, 1, 26) && HeadPlan.next(Day(2026, 12, 31)) == Day(2027, 1, 31), "Einen Monat später")
