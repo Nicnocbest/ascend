@@ -462,3 +462,14 @@ extension View { public func onLongPressGesture(minimumDuration: Double = 0.5, m
 // Text in einer Zeichnung
 extension GraphicsContext { public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {} }
 extension Text { public nonisolated func font(_ font: Font?) -> Text { self }; public nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text { self } }
+
+// Für die Handyzeit
+public enum ToolbarPlacement: Sendable { case navigationBar, tabBar, bottomBar, automatic }
+public enum BounceEffect: Sendable { case bounce }
+extension View {
+  public func toolbar(_ v: Visibility, for bars: ToolbarPlacement...) -> some View { self }
+  public func symbolEffect<V: Equatable>(_ e: BounceEffect, value: V) -> some View { self }
+  public func onSubmit(_ run: @escaping () -> Void) -> some View { self }
+  public func navigationBarBackButtonHidden(_ on: Bool = true) -> some View { self }
+  public func scrollClipDisabled(_ on: Bool = true) -> some View { self }
+}

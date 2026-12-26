@@ -67,6 +67,8 @@ struct TaskView: View {
     }
 
     private var done: Bool { at >= duty.steps.count }
+    /// So lange darf es still bleiben. Beim Rechnen denkst du auch mal nach.
+    private var pause: Double { if !done, case .math = duty.steps[at] { return 40 } else { return 25 } }
     /// Kamera frei und Ascend vorn
     private var live: Bool { cover.front && !lock.asking }
 
@@ -96,7 +98,7 @@ struct TaskView: View {
         .task(id: cover.front) {
             while !Task.isCancelled {
                 // Bis du wirklich dabei bist, klingelt es weiter. Danach wieder, sobald eine Weile nichts passiert.
-                let loud = cover.front && duty.kind != .early && !done && (!moving || Date().timeIntervalSince(last) > 25)
+                let loud = cover.front && duty.kind != .early && !done && (!moving || Date().timeIntervalSince(last) > pause)
                 if loud { Ringer.shared.start() } else { Ringer.shared.stop() }
                 try? await Task.sleep(for: .milliseconds(500))
             }

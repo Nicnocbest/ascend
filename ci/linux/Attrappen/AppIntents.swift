@@ -33,5 +33,6 @@ public struct NoSummary: ParameterSummary { public init() {} }
 extension AppIntent { public static var openAppWhenRun: Bool { false } }
 extension AppIntent where P == NoSummary { public static var parameterSummary: NoSummary { NoSummary() } }
 public protocol LiveActivityIntent: AppIntent { init(); static var isDiscoverable: Bool { get } }
-public struct IntentModes: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let background = IntentModes(rawValue: 1) }
+public struct IntentModes: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let background = IntentModes(rawValue: 1); public enum Foreground: Sendable { case immediate, dynamic, deferred }; public static func foreground(_ m: Foreground) -> IntentModes { IntentModes(rawValue: 2) }; public static let foreground = IntentModes(rawValue: 2) }
+extension AppIntent { public func continueInForeground(alwaysConfirm: Bool = true) async throws {} }
 public enum IntentAuthenticationPolicy: Sendable { case alwaysAllowed, requiresAuthentication, requiresLocalDeviceAuthentication }

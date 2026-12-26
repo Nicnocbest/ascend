@@ -66,3 +66,5 @@ extension UIView { public var alpha: CGFloat { get { 1 } set {} } }
 
 public struct UIAccessibility { public struct Notification: RawRepresentable, Hashable, Sendable { public var rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let announcement = Notification(rawValue: 1008), layoutChanged = Notification(rawValue: 1001), screenChanged = Notification(rawValue: 1000) }
   public static func post(notification: Notification, argument: Any?) {} }
+
+extension UIApplication { public func open(_ url: URL) async -> Bool { true } }

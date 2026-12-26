@@ -24,6 +24,8 @@ final class LockService {
     func unlock(enabled: Bool, tapped: Bool = false) async {
         watch()
         guard enabled, !Demo.isOn else { release(); return }
+        // Beim Zahlen kommt Face ID sowieso, und zu sehen sind dort nur Minuten
+        guard PhoneGate.shared.up == nil || tapped else { return }
         guard !open || shut, !asking, tapped || Date().timeIntervalSince(asked) > 2 else { return }
         asking = true
         defer { asking = false; asked = Date() }
@@ -97,6 +99,8 @@ final class Way {
     var camera = false
     /// Der Tab Training soll aufgehen
     var training = false
+    /// Der Tab Handyzeit soll aufgehen
+    var phone = false
 }
 
 enum Notifier {
@@ -141,6 +145,7 @@ enum Notifier {
             case "posture", "posture-lost": Way.shared.open = .posture
             // Die Aufgabe geht beim Öffnen von allein auf
             case "task": break
+            case _ where id.hasPrefix("phone"): Way.shared.phone = true
             case _ where id.hasPrefix("photo"): Way.shared.camera = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
@@ -325,6 +330,27 @@ enum Notifier {
     }
 
     static func undone() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["task"]) }
+
+    // MARK: Handyzeit
+
+    /// Kurz vorher und am Ende. Das kommt auch, wenn Ascend nicht mehr läuft.
+    static func phone(until end: Date) {
+        phoneRings()
+        if end.timeIntervalSinceNow > 5 * 60 { add(Note(id: "phone-soon", title: "Noch 2 Minuten", body: "Dann ist deine Handyzeit um.", when: .at(end.addingTimeInterval(-120)))) }
+        // Läuft Ascend noch, klingelt es vorher, und die hier wird gestrichen
+        add(Note(id: "phone-over", title: "Deine Handyzeit ist um", body: "Mach zu, was du offen hast.", when: .at(end.addingTimeInterval(4)), urgent: true))
+    }
+
+    static func phoneRings() {
+        let n = UNUserNotificationCenter.current()
+        n.removePendingNotificationRequests(withIdentifiers: ["phone-soon", "phone-over"])
+        n.removeDeliveredNotifications(withIdentifiers: ["phone-soon", "phone-over"])
+    }
+
+    /// Die App ging auf, ohne dass iOS gefragt hat
+    static func unlocked() {
+        add(Note(id: "phone-broken", title: "Deine Sperre ist aus", body: "In Kurzbefehle fehlt die Automation. Tippe hier, dann richtest du sie wieder ein.", when: .now, urgent: true))
+    }
 
     // MARK: Pflege
 

@@ -8,7 +8,7 @@ final class EarTone {
     static let shared = EarTone()
 
     /// Wer die leise Spur braucht. Sie hört erst auf, wenn niemand mehr da ist.
-    enum User { case posture, coach, lamp }
+    enum User { case posture, coach, lamp, phone }
     private var users: Set<User> = []
     var on: Bool { !users.isEmpty }
     /// Was mit dem Ton passiert, fürs Protokoll

@@ -147,12 +147,13 @@ struct MathStep: View {
 }
 
 /// Zehn Ziffern, Löschen und Fertig. Dazwischen gibt es nichts zum Danebentippen: Die Lücke gehört immer zur nächsten Taste.
-private struct Pad: View {
+struct Pad: View {
     var room: SumRoom
     var typed: String
     var press: (Int) -> Void
     var back: () -> Void
-    var enter: () -> Void
+    /// nil heißt: Bestätigt wird woanders, und Löschen rückt nach rechts
+    var enter: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -164,18 +165,28 @@ private struct Pad: View {
                 }
             }
             HStack(spacing: 0) {
-                Button(action: back) { Image(systemName: "delete.left").font(.system(size: 25, weight: .medium)) }
-                    .buttonStyle(PadKey(room: room))
-                    .buttonRepeatBehavior(.enabled)
-                    .accessibilityLabel("Löschen")
-                digit(0)
-                Button(action: enter) { Text("Fertig").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
-                    .buttonStyle(PadKey(room: room, solid: true))
-                    .disabled(typed.isEmpty)
-                    .accessibilityValue(typed)
+                if let enter {
+                    delete
+                    digit(0)
+                    Button(action: enter) { Text("Fertig").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
+                        .buttonStyle(PadKey(room: room, solid: true))
+                        .disabled(typed.isEmpty)
+                        .accessibilityValue(typed)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: room.key).padding(room.gap / 2)
+                    digit(0)
+                    delete
+                }
             }
         }
         .padding(.horizontal, -room.gap / 2)
+    }
+
+    private var delete: some View {
+        Button(action: back) { Image(systemName: "delete.left").font(.system(size: 25, weight: .medium)) }
+            .buttonStyle(PadKey(room: room))
+            .buttonRepeatBehavior(.enabled)
+            .accessibilityLabel("Löschen")
     }
 
     private func digit(_ n: Int) -> some View {

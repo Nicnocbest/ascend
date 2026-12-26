@@ -247,6 +247,8 @@ struct AppData: Codable, Equatable {
     var draft: Draft? = nil
     /// Pflege fürs Gesicht. nil heißt: noch nicht eingerichtet
     var care: Care? = nil
+    /// Handyzeit. nil heißt: nichts ist gesperrt
+    var phone: Phone? = nil
     /// Was du nicht isst, damit kein Vorschlag damit kommt
     var avoid: [FoodKind]? = nil
     /// Bei welcher Idee du nach „Andere Idee“ bist, zum Beispiel "2026-12-24-lunch": 2
