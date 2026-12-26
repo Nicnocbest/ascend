@@ -518,8 +518,14 @@ final class FlowTests: XCTestCase {
             if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: x, dy: 0.066)).tap() }
         }
         func stop() { press(["Stopp", "Stop", "Beenden", "Schließen", "Close"], 0.86) }
-        // Klingelt am Ende noch etwas, stört es sonst den nächsten Test
-        addTeardownBlock { if find("Ascend").exists, find("klingelt").exists || find("Guten Morgen").exists { stop() } }
+        // Klingelt am Ende noch etwas oder steht noch einer an, stört es sonst den nächsten Test. Ohne eingestellten Wecker löscht Ascend alle.
+        addTeardownBlock {
+            if find("Ascend").exists, find("klingelt").exists || find("Guten Morgen").exists { stop() }
+            self.app.terminate()
+            self.launch(["-demo", "-tab", "0", "-alarm", "1"])
+            sleep(5)
+            self.app.terminate()
+        }
 
         // Es ist schon einer eingestellt, deshalb fragt iOS gleich beim Öffnen
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
@@ -541,8 +547,10 @@ final class FlowTests: XCTestCase {
         keep("wecker-verschoben")
         app.activate()
         let again = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch
-        // Wem der Knopf gehört, findet iOS nur bei einer App mit echtem Team in der Signatur. Hier gibt es keins, also muss man ihn auf dem iPhone einmal selbst drücken.
-        if again.waitForExistence(timeout: 20) {
+        // Was „Noch 9 Minuten“ und das Ausmachen in Ascend auslösen, findet iOS nur bei einer App mit echtem Team in der Signatur.
+        // Hier gibt es keins, also muss man beides auf dem iPhone einmal selbst drücken.
+        let works = again.waitForExistence(timeout: 20)
+        if works {
             shot("wecker-nochmal")
             tap("Ich bin wach")
             XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
@@ -555,8 +563,10 @@ final class FlowTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssert(find("Guten Morgen").waitForExistence(timeout: 130), "Klingelt wieder")
         stop()
+        XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 10), "Lässt sich ausmachen")
         sleep(6)
         keep("wecker-ausgemacht")
+        guard works else { return }
         app.terminate()
         launch(["-demo", "-tab", "0", "-open", "posture-log", "-share", "0.64"])
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wecker ausgemacht'")).firstMatch.waitForExistence(timeout: 20), "Steht im Protokoll")
