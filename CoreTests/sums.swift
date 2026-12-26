@@ -78,6 +78,12 @@ private func proves(_ s: Sum) -> Bool {
     let n = digits(s.text), t = s.text.replacingOccurrences(of: "\u{00A0}", with: " "), a = s.answer
     switch s.kind {
     case .mixed, .bracket, .square: return Calc.value(t) == a
+    case .right where t.hasSuffix(" cm\nrechter Winkel bei C"):
+        // Zwei Seiten stehen da, die dritte ist gesucht. c liegt dem rechten Winkel gegenüber.
+        var side = [String(s.lead.prefix(1)): a]
+        for part in t.components(separatedBy: "\n")[0].components(separatedBy: ", ") { side[String(part.prefix(1))] = digits(part).first }
+        guard n.count == 2, side.count == 3, let a = side["a"], let b = side["b"], let c = side["c"] else { return false }
+        return a * a + b * b == c * c
     case .unknown, .right:
         let l = t.components(separatedBy: " = ")
         guard l.count == 2 else { return false }
@@ -103,8 +109,8 @@ private func proves(_ s: Sum) -> Bool {
 }
 
 /// Breite einer Zeile in der schmalen Schrift, bezogen auf ihre Größe. Gemessen an echten Bildern und überall etwas aufgerundet.
-private func wide(_ line: Substring) -> Double {
-    line.reduce(0) { $0 + ("mw%".contains($1) ? 0.6 : " iltrfj:,.()²\u{00A0}".contains($1) ? 0.26 : 0.41) }
+private func wide(_ line: String) -> Double {
+    line.reduce(0) { $0 + ("mwW%".contains($1) ? 0.6 : " iltrfj:,.()²\u{00A0}".contains($1) ? 0.26 : 0.41) }
 }
 
 /// Rechnen zum Aufwachen
@@ -127,9 +133,9 @@ func testSums() {
             if s.kind != k || !proves(s) { wrong.append(what) }
             if !(2...999).contains(s.answer) || digits(s.text).contains(where: { $0 > 999 }) { outside.append(what) }
             if digits(s.text).contains(s.answer) { given.append(what) }
-            let lines = s.text.split(separator: "\n"), size = 340 / (lines.map(wide).max() ?? 99)
+            let size = 340 / (s.lines.map(wide).max() ?? 99)
             least = min(least, size)
-            if lines.count > 2 || lines.count != s.lines || size < 40 { long.append(what) }
+            if s.lines.count > 2 || s.lines.contains("") || size < 40 { long.append(what) }
             // Beim Vorlesen kommen dieselben Zahlen in derselben Reihenfolge, aber kein einziges Rechenzeichen
             if digits(s.voice) != digits(s.text).filter({ k != .time || $0 > 0 }) || !Set(s.voice).isSubset(of: words) || s.voice.contains("  ") { mute.append(s.voice) }
             // Was gesucht ist, steht vor oder hinter deiner Zahl
@@ -137,7 +143,7 @@ func testSums() {
             seen.insert(s.text)
             answers.insert(s.answer)
         }
-        check(seen.count >= (k == .right ? 40 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
+        check(seen.count >= (k == .right ? 80 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
     }
     check(wrong.isEmpty, "Nachgerechnet: \(wrong.prefix(4))")
     check(outside.isEmpty, "Ergebnis zwischen 2 und 999: \(outside.prefix(4))")
