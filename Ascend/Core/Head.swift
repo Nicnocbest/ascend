@@ -119,6 +119,18 @@ struct HeadMap: Equatable {
         return P3(s - q * w, -ry, w + q * s).unit
     }
 
+    /// Links und rechts vertauscht
+    var mirrored: HeadMap {
+        var m = self
+        for i in 0..<Self.rows {
+            for j in 0..<Self.cols {
+                let a = i * Self.cols + j, b = i * Self.cols + (Self.cols - j) % Self.cols
+                (m.r[a], m.seen[a]) = (r[b], seen[b])
+            }
+        }
+        return m
+    }
+
     // MARK: Datei
 
     private static let mark = Data("ASKO".utf8)
@@ -291,7 +303,7 @@ extension HeadMap {
 
     /// Wo nichts gemessen ist, kommt der neutrale Kopf hin, auf deine Größe gebracht. Der Übergang ist weich.
     func filled(_ neutral: HeadMap) -> HeadMap {
-        let base = neutral.matched(to: self), c = Self.cols
+        let base = neutral.matched(to: self).raised(to: self), c = Self.cols
         var q = [Float](repeating: 0, count: Self.count), w = q
         for k in 0..<Self.count where r[k] > 0 && base.r[k] > 0 { q[k] = max(0.6, min(1.6, r[k] / base.r[k])); w[k] = 1 }
         q = Self.spread(q, w)
@@ -317,6 +329,20 @@ extension HeadMap {
             }
         }
         return out
+    }
+
+    /// Haare können höher stehen als der neutrale Kopf. Dann wird er oberhalb der Stirn so weit gestreckt.
+    private func raised(to o: HeadMap) -> HeadMap {
+        let c = Self.cols
+        func full(_ m: HeadMap, _ i: Int) -> Int { m.r[(i * c)..<((i + 1) * c)].reduce(0) { $0 + ($1 > 0 ? 1 : 0) } }
+        let brow = Int(Self.row(55))
+        guard let top = (0..<Self.rows).first(where: { full(o, $0) > 14 }), let mine = (0..<Self.rows).first(where: { full(self, $0) > 14 }), top < mine, mine + 12 < brow else { return self }
+        var m = self
+        let k = Float(brow - mine) / Float(brow - top + 1)
+        for i in 0..<brow {
+            for j in 0..<c { m.r[i * c + j] = i < top - 1 ? 0 : radius(Float(brow) - Float(brow - i) * k, Float(j)) ?? 0 }
+        }
+        return m
     }
 
     /// Der neutrale Kopf in passender Größe und Höhe

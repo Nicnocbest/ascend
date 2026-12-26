@@ -66,6 +66,15 @@ struct HoloGrid {
         return f
     }
 
+    /// Was beim Scannen schon da ist, und wann es dazukam
+    func live(_ b: HeadBuilder) -> (form: Form, born: [Float]) {
+        var m = HeadMap()
+        for k in 0..<HeadMap.count where b.w[k] >= HeadBuilder.enough { m.r[k] = b.r[k]; m.seen[k] = 1 }
+        var f = form(m)
+        for k in 0..<count { f.v[k * Form.size + 5] = 0 }
+        return (f, pick(b.born))
+    }
+
     /// Ein Wert je Stelle der Karte, zum Beispiel die Veränderung, auf diesem Muster
     func pick(_ v: [Float]) -> [Float] { (0..<count).map { v[Int(row[$0]) * HeadMap.cols + Int(col[$0].rounded()) % HeadMap.cols] } }
 }
@@ -125,6 +134,8 @@ struct HoloView: Equatable {
     /// Wie stark Veränderungen leuchten
     var glow: Float = 0
     var bright: Float = 1
+    /// Wie im Spiegel, solange du dich selbst beim Drehen siehst
+    var mirror = false
 }
 
 /// Zeichnet die Punkte in ein Bild. Rechnet selbst statt mit der Grafikkarte, deshalb lässt es sich ohne iPhone genau so ansehen.
@@ -191,7 +202,7 @@ final class HoloPaint {
         let cy: Float = cos(v.yaw * deg), sy: Float = sin(v.yaw * deg), cp: Float = cos(v.pitch * deg), sp: Float = sin(v.pitch * deg), cr: Float = cos(v.roll * deg), sr: Float = sin(v.roll * deg)
         let scale = v.scale, away: Float = 1200, X0 = v.x, Y0 = v.y, bright = v.bright, glow = v.glow
         // Licht von links oben, dazu etwas von rechts
-        let lx: Float = -0.46, ly: Float = 0.50, lz: Float = 0.735, kx: Float = 0.86, ky: Float = 0.12, kz: Float = 0.50
+        let side: Float = v.mirror ? -1 : 1, lx: Float = -0.46 * side, ly: Float = 0.50, lz: Float = 0.735, kx: Float = 0.86 * side, ky: Float = 0.12, kz: Float = 0.50
         let scan = v.scan ?? -9999, reveal = v.reveal ?? -9999, now = v.now ?? -9999, one: Float = 1
         for k in 0..<n {
             let o = k * Self.each, f = k * HoloGrid.Form.size
@@ -205,7 +216,7 @@ final class HoloPaint {
             let x3 = x1 * cr - y2 * sr, y3 = x1 * sr + y2 * cr
             let mx = nx * cy + nz * sy, mz = nz * cy - nx * sy, my = ny * cp - mz * sp, fz = ny * sp + mz * cp
             let fx = mx * cr - my * sr, fy = mx * sr + my * cr
-            let p = away / (away - z2) * scale, px = X0 + x3 * p, py = Y0 - y3 * p
+            let p = away / (away - z2) * scale, px = X0 + side * x3 * p, py = Y0 - y3 * p
             var key = fx * lx + fy * ly + fz * lz, fill = fx * kx + fy * ky + fz * kz
             if key < 0 { key = 0 }
             if fill < 0 { fill = 0 }
@@ -240,9 +251,9 @@ final class HoloPaint {
             guard fz > 0.02, px >= 0, py >= 0 else { continue }
             let iu = Int(px), iv = Int(py), u = iu / cell, w = iv / cell
             guard u < nw - 1, w < nh - 1 else { continue }
-            let c = w * nw + u, side = (iu - u * cell) * 2 >= cell ? 1 : -1, up = (iv - w * cell) * 2 >= cell ? nw : -nw, z3 = z2 - 1.5
+            let c = w * nw + u, next = (iu - u * cell) * 2 >= cell ? 1 : -1, up = (iv - w * cell) * 2 >= cell ? nw : -nw, z3 = z2 - 1.5
             if z2 > near[c] { near[c] = z2 }
-            if u + side >= 0, z3 > near[c + side] { near[c + side] = z3 }
+            if u + next >= 0, z3 > near[c + next] { near[c + next] = z3 }
             if w > 0 || up > 0, z3 > near[c + up] { near[c + up] = z3 }
         }
     }
