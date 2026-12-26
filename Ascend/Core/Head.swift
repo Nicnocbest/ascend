@@ -219,12 +219,9 @@ extension HeadMap {
 
     /// Sammelt Abstände von einer Fläche und löst danach auf, wie weit zu schieben und zu drehen ist
     struct Solver {
-        private var m = [Double](repeating: 0, count: 36), v = [Double](repeating: 0, count: 6), n = 0.0, sum = 0.0
+        private var m = [Double](repeating: 0, count: 36), v = [Double](repeating: 0, count: 6), n = 0.0
         /// So weit darf es üblicherweise gehen: Grad und mm. Hält die Lösung ruhig, wo die Fläche nichts hergibt.
         private let turn: Double, shift: Double
-        /// Mittlerer Abstand der Punkte
-        var error: Double { n > 0 ? (sum / n).squareRoot() : 0 }
-        var weight: Double { n }
 
         init(turn: Double, shift: Double) { (self.turn, self.shift) = (turn * .pi / 180, shift) }
 
@@ -237,7 +234,6 @@ extension HeadMap {
                 v[a] -= k * j[a] * f
             }
             n += k
-            sum += k * f * f
         }
 
         func solve() -> HeadPose? {

@@ -57,11 +57,6 @@ final class HeadBuilder {
     private(set) var way = 0
     private var sure = false
     private var votes = [Float](repeating: 0, count: 4), ballots = 0
-    /// Mittlerer Abstand des letzten Bilds vom Kopf bisher, in mm
-    private(set) var error: Float = 0
-    /// Entfernung des Gesichts in mm
-    private(set) var distance: Float = 0
-
     /// Ab diesem Gewicht gilt eine Stelle als gesehen
     static let enough: Float = 0.45
 
@@ -101,7 +96,6 @@ final class HeadBuilder {
         guard let g = Self.gauge(s, s.lens.flipped(way)), g.ratio > 0.6, g.ratio < 1.6 else { return .lost }
         var pose = s.pose
         pose.t = pose.t * g.ratio
-        distance = pose.t.size
         var list = cut(s, pose)
         guard list.count > 1500 else { return .lost }
         if shots >= 2 {
@@ -191,7 +185,6 @@ final class HeadBuilder {
             }
             guard let d = s.solve() else { break }
             pose = d.after(pose)
-            error = Float(s.error)
             if d.t.size < 0.01, abs(d.x.y) + abs(d.x.z) + abs(d.y.z) < 0.0002 { break }
         }
         // Mehr als das ist kein Zittern, sondern ein falsches Bild
