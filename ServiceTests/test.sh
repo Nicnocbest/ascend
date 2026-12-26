@@ -16,7 +16,7 @@ swiftc -swift-version 5 -Onone -suppress-warnings -I "$T" -L "$T" -lUIKit -lUser
 for m in AppIntents ActivityKit SwiftUI AlarmKit; do
   swiftc -swift-version 5 -O -suppress-warnings -emit-module -emit-library -static -parse-as-library -module-name $m -I "$T" -emit-module-path "$T/$m.swiftmodule" -o "$T/lib$m.a" Wecker/$m.swift || exit 1
 done
-swiftc -swift-version 5 -Onone -suppress-warnings -I "$T" -L "$T" -lAlarmKit -lSwiftUI -lActivityKit -lAppIntents -lUIKit -lUserNotifications -lAVFoundation -lAudioToolbox -lCoreMotion -o "$T/wecker" Wecker/main.swift Wecker/Farbe.swift Ersatz.swift "$T/Teil.swift" $W/Core/*.swift $W/Services/{AppStore,AlarmService,PostureLog,HeadSensor}.swift || exit 1
+swiftc -swift-version 5 -Onone -suppress-warnings -I "$T" -L "$T" -lAlarmKit -lSwiftUI -lActivityKit -lAppIntents -lUIKit -lUserNotifications -lAVFoundation -lAudioToolbox -lCoreMotion -o "$T/wecker" Wecker/main.swift Wecker/lampen.swift Wecker/Farbe.swift Ersatz.swift "$T/Teil.swift" "$T/Beep.swift" $W/Core/*.swift $W/Services/{AppStore,AlarmService,LampService,LampLink,EarTone,PostureLog,HeadSensor}.swift || exit 1
 mkdir "$T/home" "$T/nacht"; export HOME="$T/home" LD_PRELOAD="$T/libzeit.so"
 "$T/test" && TEIL=2 "$T/test" || exit 1
 HOME="$T/nacht" TZ=Europe/Berlin "$T/wecker"

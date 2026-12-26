@@ -34,7 +34,8 @@ enum LampLink {
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK)
         #if canImport(Darwin)
         // Mit einem VPN gingen die Nachrichten sonst durch den Tunnel statt ins eigene WLAN
-        if var wifi = Optional(if_nametoindex("en0")), wifi > 0, hosts.first != "127.0.0.1" { setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &wifi, socklen_t(MemoryLayout<UInt32>.size)) }
+        var wifi = if_nametoindex("en0")
+        if wifi > 0 { setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &wifi, socklen_t(MemoryLayout<UInt32>.size)) }
         #endif
         var open = Set(hosts), out: [Answer] = [], buffer = [UInt8](repeating: 0, count: 4096)
         for _ in 0..<tries {
@@ -47,9 +48,10 @@ enum LampLink {
                 // Ganz viele auf einmal verwirft das iPhone zum Teil
                 if n % 24 == 23 { usleep(8000) }
             }
-            let end = Date().addingTimeInterval(wait)
+            // Die Zeit seit dem Einschalten, die Uhr könnte jemand stellen
+            let end = ProcessInfo.processInfo.systemUptime + wait
             while !open.isEmpty {
-                let left = end.timeIntervalSinceNow
+                let left = end - ProcessInfo.processInfo.systemUptime
                 guard left > 0 else { break }
                 var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
                 guard poll(&p, 1, Int32(max(1, left * 1000))) > 0 else { break }

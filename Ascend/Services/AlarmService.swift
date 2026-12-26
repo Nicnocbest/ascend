@@ -155,8 +155,7 @@ final class AlarmService {
 
     /// Lampe an. Mehr als Licht ist nicht zu tun? Dann ist damit alles geschafft.
     private func light() async {
-        let real = duty?.kind != .early
-        guard real, await LampService.shared.wake(), let u = duty, u.easy, !loud else { return }
+        guard duty?.steps.contains(.light) == true, await LampService.shared.wake(), let u = duty, u.easy, !loud else { return }
         await finish()
         close()
     }
