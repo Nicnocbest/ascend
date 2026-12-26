@@ -77,6 +77,30 @@ enum Coach {
         return out + [Line(after: seconds, text: "Geschafft.")]
     }
 
+    // MARK: Nicken
+
+    static let asks = "Geschafft?"
+    static let hint = "Nick einfach, wenn du fertig bist."
+    static let ready = "Nick, wenn es losgeht."
+    static let count = "Drei, zwei, eins, los."
+    static let onward = "Weiter?"
+    static let okay = "Okay."
+
+    /// Nach dem Kopfschütteln: "Sieben?"
+    static func fewer(_ n: Int) -> String { word(n) + "?" }
+
+    /// Nach einem offenen Satz: "Acht. Mehr?"
+    static func more(_ n: Int) -> String { word(n) + ". Mehr?" }
+
+    /// "Acht notiert."
+    static func noted(_ n: Int) -> String { word(n) + " notiert." }
+
+    /// Gemeint sind Wiederholungen, deshalb „Eine“ und „Keine“
+    private static func word(_ n: Int) -> String {
+        let small = ["Keine", "Eine", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben", "Acht", "Neun", "Zehn", "Elf", "Zwölf"]
+        return small.indices.contains(n) ? small[n] : "\(n)"
+    }
+
     // MARK: Ende
 
     static func done(_ w: Workout) -> String {

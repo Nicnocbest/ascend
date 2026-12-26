@@ -17,8 +17,8 @@ struct NodReader {
     enum Move: Equatable {
         /// Das wievielte Nicken am Stück, und wie lange der Anfang davon her ist
         case nod(Int, ago: Double)
-        /// Nach dem Nicken ist wieder Ruhe. So oft war es insgesamt.
-        case nodded(Int)
+        /// Nach dem Nicken ist wieder Ruhe. So oft war es insgesamt, und so lange ist der Anfang vom ersten her.
+        case nodded(Int, ago: Double)
         case shake(ago: Double)
     }
 
@@ -50,8 +50,8 @@ struct NodReader {
     /// Die letzten zweieinhalb Sekunden
     private var line: [Point] = []
     private var turn = Trail(step: 4), wave = Trail(step: 5)
-    /// Nicken am Stück: wie oft, in welche Richtung, wann zuletzt
-    private var burst: (n: Int, down: Bool, at: Double)?
+    /// Nicken am Stück: wie oft, in welche Richtung, wann zuletzt, seit wann
+    private var burst: (n: Int, down: Bool, at: Double, from: Double)?
     /// So lange zählt nichts, bis wieder Ruhe war
     private var noisy = false
     private var quietSince: Double?
@@ -82,6 +82,8 @@ struct NodReader {
     func upright(_ t: Double) -> Double { upSince.map { t - $0 } ?? 0 }
     func lying(_ t: Double) -> Double { flatSince.map { t - $0 } ?? 0 }
     func still(_ t: Double) -> Double { stillSince.map { t - $0 } ?? 0 }
+    /// So lange hält der Kopf ganz still
+    func hush(_ t: Double) -> Double { quietSince.map { t - $0 } ?? 0 }
 
     // MARK: Messung für Messung
 
@@ -157,19 +159,19 @@ struct NodReader {
             if let b = burst, n.from - b.at < Self.gap {
                 // Der Weg dazwischen wieder hoch ist kein eigenes Nicken
                 if b.down == n.down {
-                    burst = (b.n + 1, b.down, now.t)
+                    burst = (b.n + 1, b.down, now.t, b.from)
                     if !noisy { out.append(.nod(b.n + 1, ago: now.t - n.from)) }
                 }
             } else {
                 let fresh = rested(before: n.from, n.way, max(Self.calm, (now.t - n.from) * 0.5))
                 if !fresh { noisy = true }
-                burst = (1, n.down, now.t)
+                burst = (1, n.down, now.t, n.from)
                 if !noisy { out.append(.nod(1, ago: now.t - n.from)) }
             }
         }
         if let b = burst, now.t - b.at > Self.gap, let q = quietSince, now.t - q > Self.pause {
             burst = nil
-            if noisy { noisy = false } else { out.append(.nodded(b.n)) }
+            if noisy { noisy = false } else { out.append(.nodded(b.n, ago: now.t - b.from)) }
         } else if let b = burst, now.t - b.at > 1.6 {
             // Danach ging es gleich anders weiter, das war keine Antwort
             burst = nil

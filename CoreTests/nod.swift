@@ -145,12 +145,14 @@ extension Array where Element == (t: Double, move: NodReader.Move) {
     var nods: Int { filter { if case .nod = $0.move { return true }; return false }.count }
     var shakes: Int { filter { if case .shake = $0.move { return true }; return false }.count }
     /// So oft wurde zweimal oder dreimal hintereinander genickt
-    var doubles: Int { filter { if case let .nodded(n) = $0.move { return n == 2 || n == 3 }; return false }.count }
+    var doubles: Int { filter { if case let .nodded(n, _) = $0.move { return n == 2 || n == 3 }; return false }.count }
     var words: String { map { "\(String(format: "%.1f", $0.t)) \($0.move)" }.joined(separator: ", ") }
 }
 
+@MainActor
 func testNod() {
     typealias P = HeadPlay
+    testNodFlow()
 
     // Die Achsen stimmen: nach vorn heißt für die Haltung und fürs Nicken dasselbe
     let bow = P(pitch: { P.ramp($0, 0.5, 1, 0, 30) }, noise: 0).samples(2)
@@ -278,4 +280,193 @@ func testNod() {
     }
     check(Double(wrong) <= minutes / 20, "Falsches doppeltes Nicken: \(wrong) in \(Int(minutes)) Minuten, einzeln \(single)")
     print("    Nicken: in \(Int(minutes)) Minuten Training \(wrong) mal falsch doppelt, \(single) einzelne Bewegungen")
+}
+
+/// Spielt einen Satz durch: Bewegung, Stimme und Antworten auf ihre Fragen
+@MainActor
+struct SetPlay {
+    enum Reply { case nod(Int), shake, nothing }
+
+    var head = HeadPlay()
+    var job = NodFlow.Job(reps: 8, seconds: 20)
+    /// Antworten der Reihe nach, jede eine gute Sekunde nach der Frage
+    var replies: [Reply] = []
+    /// Ohne gefragt zu sein: wann und was
+    var moves: [(Double, Reply)] = []
+    var seconds = 60.0
+    /// Statt eines Satzes läuft eine Pause bis dahin
+    var pause: Double?
+    /// Sagt niemand, wann sie ausgeredet hat
+    var deaf = false
+    /// Was der Coach zu Beginn sagt, so lange dauert es
+    var intro = 0.0
+    /// Am Bildschirm verstellt
+    var touch: (Double, Int)?
+
+    typealias Event = (t: Double, what: NodFlow.Out)
+
+    static func long(_ text: String) -> Double { 0.25 + 0.075 * Double(text.count) }
+
+    private func once(_ placed: [(Double, Reply)]) -> [Event] {
+        var h = head
+        let (pitch, yaw) = (head.pitch, head.yaw)
+        h.pitch = { t in placed.reduce(pitch(t)) { sum, m in if case let .nod(n) = m.1 { return (0..<n).reduce(sum) { $0 + HeadPlay.dip(t, m.0 + Double($1) * 0.55, 15, 0.5) } }; return sum } }
+        h.yaw = { t in placed.reduce(yaw(t)) { sum, m in if case .shake = m.1 { return sum + HeadPlay.wag(t, m.0, 20, 0.5) }; return sum } }
+        var flow = NodFlow(), out: [Event] = [], voice: [(Double, Double)] = [], talking = false
+        func hear(_ l: [NodFlow.Out], _ now: Double) {
+            for o in l {
+                out.append((now, o))
+                switch o {
+                case let .say(t): let from = max(now, voice.last?.1 ?? 0); voice.append((from, from + Self.long(t)))
+                case .log: flow.rest(until: now + 90, now)
+                case .hold: flow.stop(now)
+                case .go: _ = flow.begin(job, now)
+                }
+            }
+        }
+        if intro > 0 { voice.append((0, intro)) }
+        if let pause { flow.rest(until: pause, 0) } else { hear(flow.begin(job, 0), 0) }
+        for x in h.samples(seconds) {
+            let now = x.t - 1000, speaks = voice.contains { $0.0 <= now && now < $0.1 }
+            if speaks != talking { talking = speaks; if !deaf || speaks { flow.voice(speaks, now) } }
+            if let touch, abs(now - touch.0) < 0.5 / h.hz { flow.set(count: touch.1) }
+            hear(flow.add(x, now), now)
+        }
+        return out
+    }
+
+    private static func asks(_ e: Event) -> Bool { if case let .say(t) = e.what { return t.hasSuffix("?") }; return false }
+
+    /// Erst nachsehen, wann sie fragt, dann genau darauf antworten
+    func run() -> [Event] {
+        var placed = moves
+        for (i, r) in replies.enumerated() {
+            let q = once(placed).filter(Self.asks)
+            guard q.count > i else { return once(placed) }
+            if case let .say(t) = q[i].what { placed.append((q[i].t + Self.long(t) + 0.35, r)) }
+        }
+        return once(placed)
+    }
+}
+
+extension Array where Element == SetPlay.Event {
+    var said: [String] { compactMap { if case let .say(t) = $0.what { return t }; return nil } }
+    var logged: [Int] { compactMap { if case let .log(n) = $0.what { return n }; return nil } }
+    func at(_ o: NodFlow.Out) -> Double? { first { $0.what == o }?.t }
+    var text: String { map { "\(String(format: "%.1f", $0.t)) \($0.what)" }.joined(separator: ", ") }
+}
+
+@MainActor
+func testNodFlow() {
+    typealias P = HeadPlay
+    // Liegestütze: nach zwei Sekunden im Stütz, nach 32 wieder hoch
+    let push = P(body: { P.ramp($0, 1, 2.5, 0, 84) - P.ramp($0, 30, 32, 0, 84) + ($0 > 3 && $0 < 29 ? 4 * sin(2 * .pi * 0.45 * $0) : 0) }, jolt: { $0 > 1 && $0 < 32 ? 0.12 : 0.015 })
+    let floor = NodFlow.Job(reps: 15, floor: true, seconds: 54)
+    var l = SetPlay(head: push, job: floor, replies: [.nod(1)]).run()
+    check(l.said == ["Geschafft?"] && l.logged == [15], "Liegestütze: \(l.text)")
+    if let q = l.at(.say("Geschafft?")) { check(q > 32.5 && q < 35, "Fragt, sobald du wieder aufrecht bist: \(q)") }
+    if let q = l.at(.say("Geschafft?")), let a = l.at(.log(15)) { check(a - q < 2.4, "Und reagiert gleich: \(a - q)") }
+
+    // Im Stehen nach der üblichen Zeit
+    let stand = NodFlow.Job(reps: 8, seconds: 20)
+    l = SetPlay(job: stand, replies: [.nod(2)]).run()
+    check(l.said == ["Geschafft?"] && l.logged == [8] && (20...23).contains(l.at(.say("Geschafft?")) ?? 0), "Im Stehen: \(l.text)")
+    l = SetPlay(job: stand, replies: [.nod(3)]).run()
+    check(l.said == ["Geschafft?"] && l.logged == [8], "Dreimal nicken ist auch nur ein Ja: \(l.text)")
+
+    // Weniger geschafft
+    l = SetPlay(job: stand, replies: [.shake, .shake, .nod(1)]).run()
+    check(l.said == ["Geschafft?", "Sieben?", "Sechs?"] && l.logged == [6], "Zwei weniger: \(l.text)")
+    l = SetPlay(job: .init(reps: 1, seconds: 10), replies: [.shake, .shake], seconds: 80).run()
+    check(l.said == ["Geschafft?", "Keine?", "Okay."] && l.logged.isEmpty, "Bei null hört sie auf: \(l.text)")
+
+    // Offener Satz
+    let free = NodFlow.Job(reps: 8, open: true, seconds: 20)
+    l = SetPlay(job: free, replies: [.nod(1), .nod(2), .nod(1), .shake]).run()
+    check(l.said == ["Geschafft?", "Acht. Mehr?", "Zehn. Mehr?", "Elf. Mehr?"] && l.logged == [11], "Drei mehr: \(l.text)")
+    l = SetPlay(job: free, replies: [.nod(3), .nothing]).run()
+    check(l.said == ["Geschafft?", "Acht. Mehr?"] && l.logged == [8], "Nichts mehr heißt so viele: \(l.text)")
+    l = SetPlay(job: free, replies: [.shake, .nod(1)]).run()
+    check(l.said == ["Geschafft?", "Sieben?"] && l.logged == [7], "Weniger ist schon genau: \(l.text)")
+
+    // Keine Antwort
+    l = SetPlay(job: stand, seconds: 300).run()
+    check(l.said == ["Geschafft?", Coach.hint, "Geschafft?"] && l.logged.isEmpty, "Fragt zweimal, dann ist Ruhe: \(l.text)")
+    if l.count == 3 { check(l[1].t - l[0].t > 5 && l[2].t - l[1].t >= NodFlow.again, "Mit Abstand: \(l.text)") }
+    l = SetPlay(job: stand, replies: [.nothing, .nothing, .nod(1)], moves: [(150, .nod(2))], seconds: 200).run()
+    check(l.said.count == 4 && l.logged == [8], "Später zweimal nicken geht immer: \(l.text)")
+    l = SetPlay(job: stand, replies: [.nothing, .nod(1)], moves: [(34, .nod(1))], seconds: 70).run()
+    check(l.said == ["Geschafft?", Coach.hint, "Geschafft?"] && l.logged == [8] && (l.last?.t ?? 99) < 40, "Nach dem Hinweis reicht einmal: \(l.text)")
+
+    // Früher fertig
+    l = SetPlay(job: .init(reps: 8, seconds: 60), replies: [.nod(1)], moves: [(11, .nod(2))]).run()
+    check(l.logged == [8] && (l.at(.say("Geschafft?")) ?? 99) < 13.5, "Zweimal nicken heißt fertig: \(l.text)")
+    l = SetPlay(job: .init(reps: 8, seconds: 60), moves: [(11, .nod(1))], seconds: 40).run()
+    check(l.isEmpty, "Einmal nicken mitten im Satz nicht: \(l.text)")
+    l = SetPlay(job: .init(reps: 8, seconds: 60), moves: [(1, .nod(2)), (9, .shake)], seconds: 40, intro: 3).run()
+    check(l.isEmpty, "Während sie redet, zählt nichts: \(l.text)")
+
+    // Halten
+    let plank = P(body: { P.ramp($0, 4, 6, 0, 86) }), hold = NodFlow.Job(reps: 45, hold: true, floor: true)
+    l = SetPlay(head: plank, job: hold, moves: [(9, .nod(1))], seconds: 30, intro: 2).run()
+    check(l.said == [Coach.ready, Coach.count] && l.at(.hold) != nil, "Halten: \(l.text)")
+    if let a = l.at(.say(Coach.count)), let b = l.at(.hold) { check(a < 10 && abs(b - a - 3) < 0.1, "Drei Sekunden bis zum Start: \(l.text)") }
+    l = SetPlay(head: plank, job: hold, moves: [(9, .nod(1)), (10.6, .shake)], seconds: 30).run()
+    check(l.said == [Coach.ready, Coach.count, Coach.okay] && l.at(.hold) == nil, "Doch noch nicht: \(l.text)")
+    l = SetPlay(head: plank, job: hold, seconds: 120).run()
+    check(l.said == [Coach.ready], "Fängt nie von allein an: \(l.text)")
+
+    // Pause
+    l = SetPlay(replies: [.nod(1)], moves: [(10, .nod(2))], seconds: 30, pause: 80).run()
+    check(l.said == ["Weiter?"] && l.at(.go) != nil, "Pause abkürzen: \(l.text)")
+    l = SetPlay(moves: [(10, .nod(2)), (30, .nod(2))], seconds: 60, pause: 80).run()
+    check(l.said == ["Weiter?"] && l.at(.go) == nil, "Fragt in jeder Pause nur einmal: \(l.text)")
+    l = SetPlay(replies: [.shake], moves: [(10, .nod(2))], seconds: 60, pause: 80).run()
+    check(l.said == ["Weiter?"] && l.at(.go) == nil, "Kopfschütteln heißt Pause: \(l.text)")
+    l = SetPlay(moves: [(76, .nod(2))], seconds: 79, pause: 80).run()
+    check(l.isEmpty, "Kurz vor Schluss lohnt es nicht: \(l.text)")
+    l = SetPlay(head: P(pitch: { t in t < 3 ? 0 : 6 * (1 - cos(2 * .pi * 1.7 * (t - 3))) }), seconds: 70, pause: 120).run()
+    check(l.isEmpty, "Zur Musik nicken: \(l.text)")
+
+    // Am Bildschirm verstellt, und niemand sagt, wann sie fertig ist
+    l = SetPlay(job: stand, replies: [.nod(1)], touch: (5, 10)).run()
+    check(l.logged == [10], "Vorher verstellt: \(l.text)")
+    l = SetPlay(job: stand, replies: [.nod(1)], seconds: 60, deaf: true).run()
+    check(l.logged == [8], "Ohne Meldung vom Sprechen: \(l.text)")
+    l = SetPlay(job: stand, seconds: 60, deaf: true).run()
+    check(l.said.first == "Geschafft?" && l.said.count >= 2 && l.logged.isEmpty, "Auch dann wartet sie nicht ewig: \(l.text)")
+
+    // Zehn Minuten mit allem, was man so tut. Sie fragt dabei dauernd, und niemand antwortet.
+    var wrong = 0, asked = 0
+    for seed in 1...12 as ClosedRange<UInt64> {
+        var flow = NodFlow(), since = 0.0, quiet: Double?
+        _ = flow.begin(stand, 0)
+        for x in P.gym(seed).samples(600) {
+            let now = x.t - 1000
+            if let q = quiet, now >= q { quiet = nil; flow.voice(false, now) }
+            for o in flow.add(x, now) {
+                switch o {
+                case .say: asked += 1; flow.voice(true, now); quiet = now + 0.8
+                case .log: wrong += 1; since = now; _ = flow.begin(stand, now)
+                default: break
+                }
+            }
+            if now - since > 75 { since = now; _ = flow.begin(stand, now) }
+        }
+    }
+    check(wrong <= 12, "In 120 Minuten falsch eingetragen: \(wrong)")
+    print("    Nicken: in 120 Minuten \(asked) mal gesprochen, \(wrong) Sätze ohne Absicht eingetragen")
+
+    // Aus dem echten Training
+    let day = Day(2027, 1, 20), d = AppData(startDay: day - 30)
+    let w = Workout(d, day: day, focus: .push, place: .home)
+    var j = NodFlow.Job(w)
+    check(j == .init(reps: 8, open: false, hold: false, floor: true, seconds: 8 * 3.2 + 10), "Bankdrücken: \(j)")
+    while w.exercise.kind != .hold, w.phase != .finish { w.skip() }
+    j = NodFlow.Job(w)
+    check(j.hold && j.floor && !j.open && j.reps == w.state.target, "Halten: \(j)")
+    let pull = Workout(d, day: day, focus: .pull, place: .home)
+    while pull.exercise.id != "hammer", pull.phase != .finish { pull.skip() }
+    j = NodFlow.Job(pull)
+    check(!j.floor && j.seconds > 60 && j.seconds < 80, "Ein Arm nach dem anderen dauert doppelt so lange: \(j)")
 }
