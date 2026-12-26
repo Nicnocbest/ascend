@@ -91,7 +91,7 @@ struct SkinView: View {
                     if let shown { full(shown, way) } else { SkinStart(shoot: shoot) }
                     yesterday.padding(.top, 38)
                     more.padding(.top, 34)
-                    Text("Die App zählt, was sie auf dem Foto sieht, und kann sich irren. Tut etwas weh, brennt oder schuppt es, geh zum Hautarzt.")
+                    Text("Die App zählt, was sie auf dem Foto sieht, und kann sich irren. Wenn es juckt, brennt, schuppt oder wehtut, geh zum Hautarzt.")
                         .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 18)
                     if let shown { quiet(shown) }
                 }

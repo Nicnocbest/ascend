@@ -13,7 +13,7 @@ shot 134-rueckkamera 4 -tab 0 -open face -back 1
 # Aufwachen: Schalter in den Einstellungen und die Seite zu „Nicht stören“
 shot 135-mitteilungen 4 -tab 0 -open settings -remind on -part 1
 shot 136-nicht-stoeren 4 -tab 0 -open settings -quiet 1
-shot 177-haut-plan 6 -tab 0 -open skin -skin 20 -y 930
+shot 177-haut-plan 9 -tab 0 -open skin -skin 20 -y 930
 shot 178-haut-ende 6 -tab 0 -open skin -skin 20 -y 1800
 shot 179-haut-woche-8 6 -tab 0 -open skin -skin 50 -y 930
-shot 180-haut-waschen 4 -tab 0 -care serum -skin 20 -hour 21 -open care-evening -step 0
+shot 180-haut-waschen 9 -tab 0 -care serum -skin 20 -hour 21 -open care-evening -step 0
