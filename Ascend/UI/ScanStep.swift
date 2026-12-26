@@ -102,30 +102,46 @@ private struct ScanBox: View {
     }
 
     private var picture: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius - Self.line - Self.gap, style: .circular)
-        return ZStack {
+        ZStack {
             Color.white.opacity(0.07)
-            if scan.trouble != nil {
-                Image(systemName: "video.slash").font(.system(size: 64, weight: .thin)).foregroundStyle(Ink.soft)
-            } else if Demo.isOn {
-                ScanPicture(drawing: reads ? .bottle : .pants)
-            } else {
-                ScanPreview().opacity(scan.live ? 1 : 0).animation(.easeOut(duration: 0.25), value: scan.live)
-            }
+            sight
             Color.black.opacity(found ? 0.45 : 0)
-            if reads, scan.trouble == nil {
-                Corners().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)).shadow(color: .black.opacity(0.45), radius: 3).opacity(found ? 0 : 1)
-            }
-            Image(systemName: "checkmark").font(.system(size: 42, weight: .bold)).foregroundStyle(.black).frame(width: 96, height: 96).background(.white, in: .circle)
-                .scaleEffect(found || calm ? 1 : 0.5).opacity(found ? 1 : 0)
+            if reads, scan.trouble == nil { aim }
+            check
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(shape)
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius - Self.line - Self.gap, style: .circular))
         .animation(calm ? .easeOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.4), value: found)
+        // Geprüft wird nur, was auch zu sehen ist
         .onGeometryChange(for: CGSize.self) { $0.size } action: { scan.fit($0) }
         .accessibilityElement()
         .accessibilityLabel("Kamerabild")
         .accessibilityAddTraits(.isImage)
+    }
+
+    @ViewBuilder
+    private var sight: some View {
+        if scan.trouble != nil {
+            Image(systemName: "video.slash").font(.system(size: 64, weight: .thin)).foregroundStyle(Ink.soft)
+        } else if Demo.isOn {
+            ScanPicture(drawing: reads ? .bottle : .pants)
+        } else {
+            ScanPreview().opacity(scan.live ? 1 : 0).animation(.easeOut(duration: 0.25), value: scan.live)
+        }
+    }
+
+    private var aim: some View {
+        Corners().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            .shadow(color: .black.opacity(0.45), radius: 3)
+            .opacity(found ? 0 : 1)
+    }
+
+    private var check: some View {
+        Image(systemName: "checkmark").font(.system(size: 42, weight: .bold)).foregroundStyle(.black)
+            .frame(width: 96, height: 96)
+            .background(.white, in: .circle)
+            .scaleEffect(found || calm ? 1 : 0.5)
+            .opacity(found ? 1 : 0)
     }
 
     private var rim: some View {
@@ -292,6 +308,7 @@ struct ScanSetup: View {
             Button { open = true } label: { GlassLabel(text: known ? "Neu scannen" : "Jetzt scannen", icon: "barcode.viewfinder").fixedSize() }.buttonStyle(.plain)
         }
         .sheet(isPresented: $open) { ScanSheet() }
+        .onAppear { if Demo.value("-scan") == "sheet" { open = true } }
     }
 }
 

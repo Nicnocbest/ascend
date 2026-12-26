@@ -361,6 +361,7 @@ extension ShareLink where L == EmptyView { public nonisolated init(item: String)
 public struct Link<L: View>: Prim { public nonisolated init(destination: URL, @ViewBuilder label: () -> L) {} }
 extension View {
   public func navigationDestination<V: View>(isPresented: Binding<Bool>, @ViewBuilder destination: () -> V) -> some View { self }
+  public func navigationDestination<I: Hashable, V: View>(item: Binding<I?>, @ViewBuilder destination: (I) -> V) -> some View { self }
   public nonisolated func navigationDestination<D: Hashable, C: View>(for: D.Type, @ViewBuilder destination: @escaping (D) -> C) -> some View { EmptyView() }
 }
 extension Text { public func strikethrough(_ on: Bool = true, color: Color? = nil) -> Text { self } }
