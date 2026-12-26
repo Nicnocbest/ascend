@@ -17,7 +17,7 @@ struct Sum: Equatable {
         case square
         /// 6:47 bis 8:12
         case time
-        /// Pythagoras: 6² + 8² = c²
+        /// Pythagoras: 6² + 8² = c², oder nur zwei Seiten und der rechte Winkel
         case right
         /// Fläche von Rechteck und Dreieck
         case area
@@ -222,11 +222,16 @@ extension Sum {
         // Drei, vier, fünf selbst fehlt: Das kennt jeder auswendig. Mit den großen geht es nur in die eine Richtung im Kopf.
         let small = [(6, 8, 10), (5, 12, 13), (9, 12, 15), (8, 15, 17), (12, 16, 20), (15, 20, 25)], big = [(7, 24, 25), (10, 24, 26), (18, 24, 30), (30, 40, 50)]
         let way = pick(0...3, &g), all = way < 2 ? small + big : small, (p, q, c) = all[pick(0...all.count - 1, &g)], (a, b) = Bool.random(using: &g) ? (p, q) : (q, p)
-        switch way {
-        case 0, 1: return find(.right, "c", "\(a)² + \(b)² = c²", c)
-        case 2: return find(.right, "a", "a² + \(b)² = \(c)²", a)
-        default: return find(.right, "b", "\(a)² + b² = \(c)²", b)
+        // Mal fehlt c, mal a oder b
+        let sides = [("a", a), ("b", b), ("c", c)], (name, answer) = sides[way < 2 ? 2 : way - 2]
+        guard Bool.random(using: &g) else {
+            let t = sides.map { $0.0 == name ? "\(name)²" : "\($0.1)²" }
+            return find(.right, name, "\(t[0]) + \(t[1]) = \(t[2])", answer)
         }
+        // Als Dreieck muss man erst selbst auf die Formel kommen
+        let given = sides.filter { $0.0 != name }, text = given.map { "\($0.0) = \(Num.with(Double($0.1), "cm"))" }.joined(separator: ", ")
+        let voice = "Ein Dreieck hat bei C einen rechten Winkel. \(given[0].0) ist \(given[0].1) Zentimeter lang und \(given[1].0) \(given[1].1) Zentimeter. Wie lang ist \(name)?"
+        return Sum(kind: .right, text: text + "\nrechter Winkel bei C", lead: name + " =", unit: "cm", voice: voice, answer: answer)
     }
 
     private static func area(_ g: inout some RandomNumberGenerator) -> Sum {

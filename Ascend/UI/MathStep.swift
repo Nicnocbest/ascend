@@ -137,7 +137,8 @@ struct MathStep: View {
                 .frame(height: room.line)
                 .overlay(alignment: .bottom) { Capsule().fill(.white.opacity(0.4)).frame(height: 2) }
                 .modifier(Wobble(turns: shake))
-                .opacity(calm && quiz.closed ? 0.4 : 1)
+                // Ohne Bewegung wird sie stattdessen blass
+                .opacity(calm && quiz.closed && quiz.solved < goal ? 0.4 : 1)
             if !s.unit.isEmpty { Text(s.unit).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.75)) }
         }
         .lineLimit(1)

@@ -78,6 +78,12 @@ private func proves(_ s: Sum) -> Bool {
     let n = digits(s.text), t = s.text.replacingOccurrences(of: "\u{00A0}", with: " "), a = s.answer
     switch s.kind {
     case .mixed, .bracket, .square: return Calc.value(t) == a
+    case .right where t.hasSuffix(" cm\nrechter Winkel bei C"):
+        // Zwei Seiten stehen da, die dritte ist gesucht. c liegt dem rechten Winkel gegenüber.
+        var side = [String(s.lead.prefix(1)): a]
+        for part in t.components(separatedBy: "\n")[0].components(separatedBy: ", ") { side[String(part.prefix(1))] = digits(part).first }
+        guard n.count == 2, side.count == 3, let a = side["a"], let b = side["b"], let c = side["c"] else { return false }
+        return a * a + b * b == c * c
     case .unknown, .right:
         let l = t.components(separatedBy: " = ")
         guard l.count == 2 else { return false }
@@ -104,7 +110,7 @@ private func proves(_ s: Sum) -> Bool {
 
 /// Breite einer Zeile in der schmalen Schrift, bezogen auf ihre Größe. Gemessen an echten Bildern und überall etwas aufgerundet.
 private func wide(_ line: String) -> Double {
-    line.reduce(0) { $0 + ("mw%".contains($1) ? 0.6 : " iltrfj:,.()²\u{00A0}".contains($1) ? 0.26 : 0.41) }
+    line.reduce(0) { $0 + ("mwW%".contains($1) ? 0.6 : " iltrfj:,.()²\u{00A0}".contains($1) ? 0.26 : 0.41) }
 }
 
 /// Rechnen zum Aufwachen
@@ -137,7 +143,7 @@ func testSums() {
             seen.insert(s.text)
             answers.insert(s.answer)
         }
-        check(seen.count >= (k == .right ? 40 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
+        check(seen.count >= (k == .right ? 80 : 150) && answers.count >= (k == .right ? 12 : 25), "Abwechslung \(k): \(seen.count) Aufgaben, \(answers.count) Ergebnisse")
     }
     check(wrong.isEmpty, "Nachgerechnet: \(wrong.prefix(4))")
     check(outside.isEmpty, "Ergebnis zwischen 2 und 999: \(outside.prefix(4))")
