@@ -48,7 +48,6 @@ struct RootView: View {
     @State private var router = CareRouter.shared
     @State private var way = Way.shared
     private let alarm = AlarmService.shared
-    private let gate = PhoneGate.shared
 
     private var guarded: Bool { store.data.settings.faceLock && store.data.settings.onboarded }
     /// Nur Vorhang für die App-Übersicht, nichts zum Entsperren
@@ -84,13 +83,7 @@ struct RootView: View {
         .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
-        .task { PostureService.shared.auto(); AlarmService.shared.sync(); gate.check() }
-        // Steht Ascend vor einer gesperrten App, dann ohne Umweg über die eigene Sperre
-        .onChange(of: gate.up, initial: true) { _, u in
-            PhoneWindow.shared.show(u)
-            if u == nil, UIApplication.shared.applicationState == .active { Task { await lock.unlock(enabled: guarded) } } else if u != nil { tab = 4 }
-        }
-        .onChange(of: way.phone, initial: true) { if way.phone { way.phone = false; tab = 4 } }
+        .task { PostureService.shared.auto(); AlarmService.shared.sync() }
         .task { TaskWindow.shared.turn(phase == .active || UIApplication.shared.applicationState == .active); alarm.check(); await alarm.follow() }
         .onChange(of: alarm.duty, initial: true) { _, u in TaskWindow.shared.show(u, lock) }
         .onChange(of: store.data.settings.wakeWork) { rang() }
@@ -107,7 +100,6 @@ struct RootView: View {
                 PostureService.shared.auto()
                 AlarmService.shared.check()
                 AlarmService.shared.sync()
-                gate.check()
                 lock.back()
                 Task {
                     await lock.unlock(enabled: guarded)
@@ -157,8 +149,6 @@ struct RootView: View {
             if v == "gym" { c.sweat = Demo.now.addingTimeInterval(-300) }
             store.update { $0.care = c }
         }
-        // -gate blocked: Ascend steht vor einer gesperrten App, over: Die Zeit ist um
-        if let g = Demo.value("-gate") { PhoneGate.shared.block(g == "over" ? .over : .blocked) }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
         if Demo.value("-open") == "task" {
             let kind: [String: Wake.Duty.Kind] = ["early": .early, "drill": .drill]
@@ -174,7 +164,6 @@ struct RootView: View {
             Tab("Training", systemImage: "dumbbell", value: 1) { TrainingView() }
             Tab("Journey", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", value: 2) { JourneyView() }
             Tab("Report", systemImage: "waveform.path.ecg", value: 3) { ReportView() }
-            Tab("Handyzeit", systemImage: "hourglass", value: 4) { PhoneView { tab = 1 } }
         }
     }
 

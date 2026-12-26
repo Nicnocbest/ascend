@@ -152,13 +152,12 @@ struct MathStep: View {
 }
 
 /// Zehn Ziffern, Löschen und Fertig. Dazwischen gibt es nichts zum Danebentippen: Die Lücke gehört immer zur nächsten Taste.
-struct Pad: View {
+private struct Pad: View {
     var room: SumRoom
     var typed: String
     var press: (Int) -> Void
     var back: () -> Void
-    /// nil heißt: Bestätigt wird woanders, und Löschen rückt nach rechts
-    var enter: (() -> Void)?
+    var enter: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -170,18 +169,12 @@ struct Pad: View {
                 }
             }
             HStack(spacing: 0) {
-                if let enter {
-                    delete
-                    digit(0)
-                    Button(action: enter) { Text("Fertig").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
-                        .buttonStyle(PadKey(room: room, solid: true))
-                        .disabled(typed.isEmpty)
-                        .accessibilityValue(typed)
-                } else {
-                    Color.clear.frame(maxWidth: .infinity, maxHeight: room.key).padding(room.gap / 2)
-                    digit(0)
-                    delete
-                }
+                delete
+                digit(0)
+                Button(action: enter) { Text("Fertig").font(.body.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
+                    .buttonStyle(PadKey(room: room, solid: true))
+                    .disabled(typed.isEmpty)
+                    .accessibilityValue(typed)
             }
         }
         .padding(.horizontal, -room.gap / 2)
