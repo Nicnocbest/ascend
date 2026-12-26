@@ -70,7 +70,7 @@ func testWake() {
     check(times(match, at(sat, 8)).first == "25 6:30", "Danach zählt es nicht mehr")
 
     // Kennungen: hin und zurück, fremde bleiben fremd
-    for k in [Wake.Ring.Kind.wake, .nap, .test] {
+    for k in [Wake.Ring.Kind.wake, .nap, .test, .again] {
         let r = Wake.Ring(k, at(wed, 6, 30, 12))
         check(Wake.Ring(r.id) == r, "Rundreise \(k): \(r.id)")
     }
@@ -106,6 +106,40 @@ func testWake() {
     // Ausgemacht heißt wach: Die Mitteilung kommt sofort
     let u = News.update(d, now: at(wed + 1, 6, 31), open: false, awake: true, cal)
     check(u.up == at(wed + 1, 6, 31) && u.post.first?.id == "morning" && u.post.first?.quiet == false, "Ausgemacht: \(u)")
+
+    // Die Aufgabe: Ausmachen reicht nicht
+    var push = d
+    push.settings.wake?.task = 10
+    func tasks(_ d: AppData, _ now: Date, _ heard: Bool? = nil) -> [String] { Wake.rings(d, now: now, heard: heard, cal).filter { $0.kind == .again }.map { r in let c = cal.dateComponents([.day, .hour, .minute], from: r.at); return "\(c.day!) \(c.hour!):\(c.minute!)" } }
+    check(tasks(d, noon).isEmpty && times(d, noon).count == 5, "Ohne Aufgabe bleibt alles wie vorher")
+    check(tasks(push, noon) == ["21 6:35"] && tasks(push, noon, true) == ["21 6:35"], "Eine Reserve, nur für den nächsten Morgen: \(tasks(push, noon))")
+    check(tasks(push, noon, false) == ["21 6:35", "21 6:40", "21 6:45"], "Sagt iOS nie Bescheid, steht mehr bereit: \(tasks(push, noon, false))")
+    let ring = at(wed, 6, 30)
+    check(Wake.duty(d, now: ring, cal) == nil && Wake.duty(push, now: at(wed, 6, 29, 59), cal) == nil && Wake.duty(push, now: at(wed, 7, 15), cal) == nil, "Vorher, danach und ohne Aufgabe ist nichts offen")
+    check(Wake.duty(push, now: ring, cal) == Wake.Duty(goal: 10, since: ring) && Wake.duty(push, now: at(wed, 7, 14, 59), cal)?.since == ring, "Ab dem Klingeln eine Dreiviertelstunde lang")
+    var fit = push
+    fit.tasked = wed
+    check(Wake.duty(fit, now: at(wed, 6, 40), cal) == nil && Wake.hour(fit, on: wed) == nil && Wake.hour(fit, on: wed + 1) == 6.5, "Geschafft")
+    check(times(fit, at(wed, 5)).first == "21 6:30" && Wake.next(fit, now: at(wed, 5), cal)?.day == wed + 1, "Schon vorher gemacht: Heute klingelt nichts mehr")
+    fit.settings.wake?.task = nil
+    check(times(fit, at(wed, 5)).first == "20 6:30", "Ohne Aufgabe zählt das nicht")
+    check(Wake.early(push, now: at(wed, 5), cal)?.goal == 10 && Wake.early(push, now: at(wed, 4, 20), cal) == nil && Wake.early(push, now: ring, cal) == nil && Wake.early(d, now: at(wed, 5), cal) == nil, "Kurz vorher geht es auch schon")
+    var skip = push
+    Wake.once(&skip, wed + 1, nil)
+    check(Wake.duty(skip, now: at(wed + 1, 6, 31), cal) == nil && tasks(skip, noon) == ["22 6:35"], "Kein Wecker, keine Aufgabe: \(tasks(skip, noon))")
+    // Abgleich: Solange sie offen ist, bleibt alles stehen, was noch wecken soll
+    let soon = Wake.Ring(.again, at(wed, 6, 37)), spare = Wake.Ring(.again, at(wed, 6, 35))
+    let after = Wake.rings(push, now: at(wed, 6, 34), cal)
+    c = Wake.change(want: after, have: [soon, spare] + after, on: true, open: true)
+    check(c.drop.isEmpty && c.add.isEmpty, "Offen: Alles bleibt")
+    fit = push
+    fit.tasked = wed
+    c = Wake.change(want: Wake.rings(fit, now: at(wed, 6, 34), cal), have: [soon, spare] + after, on: true)
+    check(c.drop == [soon, spare] && c.add.isEmpty, "Geschafft: Nur das von heute fällt weg")
+    c = Wake.change(want: Wake.rings(d, now: noon, cal), have: Wake.rings(push, now: noon, cal), on: true)
+    check(c.drop.map(\.kind) == [.again] && c.add.isEmpty, "Aufgabe ausgeschaltet: Die Reserve geht mit")
+    check(News.clock(push, on: wed + 1) == (7, 15) && News.clock(d, on: wed + 1) == (7, 0), "Die Mitteilung wartet auf die Aufgabe: \(News.clock(push, on: wed + 1))")
+    check(Wake.Duty(goal: 10, since: ring, drill: true).ends == at(wed, 6, 40) && Wake.Duty(goal: 10, since: ring, drill: true).again == 1, "Beim Ausprobieren geht alles schneller")
 
     // Texte
     check(Wake.left(29_999) == "in 8\u{00A0}Stunden 20\u{00A0}Minuten" && Wake.left(3600) == "in 1\u{00A0}Stunde" && Wake.left(61) == "in 2\u{00A0}Minuten" && Wake.left(5) == "in 1\u{00A0}Minute", "Wie lange noch: \(Wake.left(29_999))")
