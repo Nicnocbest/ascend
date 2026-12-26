@@ -42,11 +42,13 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 **Wecker** (iOS 26, AlarmKit)
 
 - `Core/Wake.swift`: wann er klingelt und was bei iOS stehen soll. Die Uhrzeiten sind dieselben wie auf der Schlafseite. Art und Zeitpunkt stecken in der Kennung, so braucht es keine zweite Liste.
-- `Services/AlarmService.swift`: gleicht das mit iOS ab, immer acht Tage voraus, bei jedem Öffnen und jedes Mal, wenn iOS die App im Hintergrund weckt. Klingeln tut das iPhone selbst, auch bei Stumm und „Nicht stören“. Ausmachen heißt „wach“, dann kommt die Morgen-Mitteilung sofort. „Noch 9 Minuten“ ist ein neuer Wecker, denn ein Countdown bräuchte eine Erweiterung, und die geht mit kostenloser Apple-ID nicht.
-- Mit Aufgabe (`Wake.task`) reicht Ausmachen nicht: Er klingelt drei Minuten später wieder, bis die Liegestütze gezählt sind, höchstens eine Dreiviertelstunde lang. Vorher bei iOS steht nur eine Reserve, denn klingeln mehrere übereinander, verstummen manchmal alle. Sagt iOS beim Ausmachen nie Bescheid, stehen drei bereit (`Wake.spare`).
+- `Services/AlarmService.swift`: gleicht das mit iOS ab, immer acht Tage voraus, bei jedem Öffnen und jedes Mal, wenn iOS die App im Hintergrund weckt. Klingeln tut das iPhone selbst, auch bei Stumm und „Nicht stören“. Schlummern gibt es nicht. Ohne Aufgabe heißt Ausmachen „wach“, dann kommt die Morgen-Mitteilung sofort.
+- Mit Aufgabe (`Wake.job`, `Wake.steps`) reicht Ausmachen nicht: Er klingelt nach 20 Sekunden wieder, bis alles geschafft ist, höchstens eine Dreiviertelstunde lang. Vorher bei iOS steht nur eine Reserve, denn klingeln mehrere übereinander, verstummen manchmal alle. Sagt iOS beim Ausmachen nicht Bescheid, merkt Ascend es im Hintergrund selbst, und beim nächsten Mal stehen zehn bereit (`Wake.spare`).
+- „Raus aus dem Bett“: erst die Hose, dann im Bad der Strichcode vom Reiniger. `Services/ScanCamera.swift` schaut, `Core/Pants.swift` entscheidet. Hosen erkennt ein kleines lineares Modell (`Hose.bin`) auf den Bildmerkmalen von Apples Vision, gelernt aus freien Bildern von Open Images mit `ci/vision/hose.swift` und `ci/vision/hose.py`. Kein Bild wird gespeichert.
+- `UI/TaskView.swift` führt durch die Schritte und liegt in einem eigenen Fenster über allem, auch über der Sperre. `Services/Ringer.swift` klingelt in der App weiter, bis du wirklich angefangen hast, und wieder, wenn 25 Sekunden nichts passiert.
+- `Core/Lamp.swift`, `Services/LampLink.swift`, `Services/LampService.swift`: WiZ-Lampen direkt übers WLAN (UDP 38899, jede Adresse einzeln, denn Rundrufe erlaubt iOS nur mit Sondergenehmigung). Ist eine verbunden, hört der Wecker erst auf, wenn sie leuchtet. 20 Minuten vorher geht sie auf wie die Sonne, solange Ascend im Hintergrund läuft. Neue Lampen brauchen in der WiZ-App „Allow local“ und „Allow all controls“. Bei Papa bleibt sie außen vor.
 - `Services/PushCamera.swift`, `Core/Push.swift`: Das iPhone liegt auf dem Boden, die Face-ID-Kamera misst nur den Abstand nach oben, auch im Dunkeln. Kein Bild, nichts wird gespeichert. Geht die Kamera nicht, zählt ein Tipp aufs Display.
-- `UI/TaskView.swift` liegt in einem eigenen Fenster über allem, auch über der Sperre.
-- `ServiceTests/Wecker`: ein nachgebautes AlarmKit, das wirklich klingelt. `ServiceTests/test.sh` spielt damit ganze Nächte durch.
+- `ServiceTests/Wecker`: ein nachgebautes AlarmKit, das wirklich klingelt, und nachgebaute Lampen, die antworten wie echte. `ServiceTests/test.sh` spielt damit ganze Nächte durch.
 
 **Stimme im Training**
 

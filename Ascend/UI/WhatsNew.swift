@@ -46,7 +46,8 @@ struct WhatsNewView: View {
     private static let list = [
         ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln zieht eine Wiederholung ab."),
         ("Dein Kopf als Hologramm", "Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten. Du findest ihn unter Journey."),
-        ("Wecker mit Aufgabe", "Er klingelt auch bei Stumm und „Nicht stören“. Mit Aufgabe gibt er erst Ruhe, wenn die Kamera deine Liegestütze gezählt hat. Beides steht unter Schlaf."),
+        ("Wecker ohne Schlummern", "Er klingelt auch bei Stumm und „Nicht stören“. Ruhe ist erst, wenn du deine Hose und im Bad den Reiniger gescannt hast. Du findest ihn unter Schlaf."),
+        ("Sonnenaufgang im Zimmer", "Verbinde deine WiZ-Lampe. Sie wird 20 Minuten vor dem Wecker langsam hell, und er hört erst auf, wenn sie leuchtet."),
         ("Mitesser auch auf der Stirn", "Ascend zählt jetzt die kleinen Huckel auf Stirn, Nase und Kinn. Sind es viele, startet unter Haut ein Plan über zwölf Wochen."),
         ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt."),
         ("Stimme im Training", "Mit Kopfhörern hörst du Übung, Gewicht und wann die Pause vorbei ist."),
