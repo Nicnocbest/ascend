@@ -18,7 +18,7 @@
 	<key>NSFaceIDUsageDescription</key><string>Damit nur du deine Fotos und Werte siehst.</string>
 	<key>NSHealthShareUsageDescription</key><string>Ascend liest Schlaf, Ruhepuls und Atmung deiner Fitbit, um deinen Report zu schreiben.</string>
 	<key>NSHealthUpdateUsageDescription</key><string>Ascend schreibt nichts in Apple Health.</string>
-	<key>NSMotionUsageDescription</key><string>Ascend liest über deine AirPods, wie weit dein Kopf nach vorn kippt, und warnt dich, wenn du krumm sitzt. Nichts davon verlässt dein iPhone.</string>
+	<key>NSMotionUsageDescription</key><string>Ascend liest über deine AirPods, wie du den Kopf hältst: für deine Haltung und fürs Nicken im Training. Nichts davon verlässt dein iPhone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du Zeitraffer, Vergleich und Sternbild in Fotos sichern kannst.</string>
 	<key>UIApplicationShortcutItems</key>
 	<array>
