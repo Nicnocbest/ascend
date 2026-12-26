@@ -564,12 +564,8 @@ final class FlowTests: XCTestCase {
             (a.name, b.name) = (name, name + "-aufbau")
             for x in [a, b] { x.lifetime = .keepAlways; add(x) }
         }
-        // Die Knöpfe gehören iOS. Findet sich keiner unter seinem Namen, zählt die Stelle im Band oben.
-        func press(_ names: [String], _ x: Double) {
-            let b = home.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
-            if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: x, dy: 0.066)).tap() }
-        }
-        func stop() { press(["Stopp", "Stop", "Beenden", "Schließen", "Close"], 0.86) }
+        // Das Kreuz selbst: Unter seinem Namen meldet iOS es manchmal ein Stück daneben, und dann geht der Tipp ins Leere
+        func stop() { home.coordinate(withNormalizedOffset: .init(dx: 0.86, dy: 0.066)).tap() }
         // Klingelt am Ende noch etwas oder steht noch einer an, stört es sonst den nächsten Test. Ohne eingestellten Wecker löscht Ascend alle.
         addTeardownBlock {
             if find("Ascend").exists, find("klingelt").exists || find("Guten Morgen").exists { stop() }
@@ -643,8 +639,7 @@ final class FlowTests: XCTestCase {
             add(a)
         }
         func stop() {
-            let b = home.buttons.matching(NSPredicate(format: "label IN %@", ["Stopp", "Stop", "Beenden", "Schließen", "Close"])).firstMatch
-            if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: 0.86, dy: 0.066)).tap() }
+            home.coordinate(withNormalizedOffset: .init(dx: 0.86, dy: 0.066)).tap()
         }
         addTeardownBlock { if find("dann Ruhe").exists { stop() } }
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
