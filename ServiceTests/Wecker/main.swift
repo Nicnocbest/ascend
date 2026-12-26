@@ -199,6 +199,21 @@ func go(to d: Date) { setClock(getClock() + Int64(d.timeIntervalSinceNow.rounded
   check(clock.items.count == 7 && clock.items.values.allSatisfy { $0.second == "Noch 9 Minuten" }, "Aus: normale Wecker")
   store.update { $0.settings.wake?.task = 15 }; await settle()
   check(clock.items.count == 8 && clock.items.values.filter { $0.second == "Liegestütze" }.count == 8, "An: mit Aufgabe")
+  // Eine halbe Minute vorher verschoben
+  at = await evening(nil)
+  go(to: at); jump(-0.5); await open()
+  store.update { $0.settings.wake?.once = .init(day: Day(Date()), hour: 7) }; await settle()
+  jump(1)
+  check(clock.loud.isEmpty && soon() == [29], "Zur alten Zeit bleibt es still: \(titles()) \(soon())")
+  jump(30)
+  check(titles() == ["Guten Morgen"], "Zur neuen klingelt er: \(titles())")
+  await clock.press()
+  // Eine halbe Minute vorher ausgeschaltet
+  at = await evening(nil)
+  go(to: at); jump(-0.5); await open()
+  store.update { $0.settings.wake = nil }; await settle()
+  jump(1)
+  check(clock.loud.isEmpty && clock.items.isEmpty, "Aus ist aus, auch kurz vorher: \(titles()) \(clock.items.count)")
 }
 
 Task { @MainActor in

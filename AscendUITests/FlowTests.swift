@@ -367,7 +367,7 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.buttons["Löschen"].waitForExistence(timeout: 3), "Fragt nach")
         tap("Abbrechen")
         tap("Fertig")
-        XCTAssert(row.waitForExistence(timeout: 5), "Zurück auf Home")
+        XCTAssert(photo.waitForNonExistence(timeout: 10) && row.exists, "Zurück auf Home")
         let pillow = app.buttons.matching(starts("Kissenbezug wechseln")).firstMatch
         reach(pillow)
         XCTAssertEqual(pillow.value as? String, "Offen", "Steht einmal pro Woche auf Home")
@@ -554,6 +554,11 @@ final class FlowTests: XCTestCase {
             shot("wecker-nochmal")
             tap("Ich bin wach")
             XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
+        } else {
+            // Er klingelt also noch. Sonst hielte der Test ihn gleich für den nächsten.
+            XCUIDevice.shared.press(.home)
+            stop()
+            XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 10), "Der alte ist aus")
         }
 
         // Und einmal ganz ausmachen: Ascend muss es im Hintergrund mitbekommen

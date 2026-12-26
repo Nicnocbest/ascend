@@ -99,7 +99,8 @@ final class AlarmService {
         let now = Date(), have = all.compactMap { Wake.Ring($0.id) }, loud = all.filter { $0.state == .alerting }.compactMap { Wake.Ring($0.id) }
         let open = Wake.duty(app.data, now: now)
         // Eben fällig heißt: iOS setzt gerade an. Das darf der Abgleich nicht wegnehmen.
-        let c = Wake.change(want: want, have: have, ringing: loud + have.filter { abs(now.timeIntervalSince($0.at)) < 60 }, on: on, open: open != nil)
+        // Was erst noch kommt, schon. Sonst klingelt er auch dann, wenn du ihn eine halbe Minute vorher ausgeschaltet hast.
+        let c = Wake.change(want: want, have: have, ringing: loud + have.filter { (-1..<60).contains(now.timeIntervalSince($0.at)) }, on: on, open: open != nil)
         for r in c.drop { try? AlarmManager.shared.cancel(id: r.id) }
         var failed = false
         for r in c.add where !(await plan(r)) { failed = true }
