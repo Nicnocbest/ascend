@@ -7,6 +7,9 @@ public struct UIBackgroundTaskIdentifier: RawRepresentable, Hashable, Sendable {
   public enum State: Int, Sendable { case active, inactive, background }
   public var applicationState = State.background
   public var isProtectedDataAvailable = true
+  /// Was andere Apps beim Öffnen tun. false: Die App gibt es nicht
+  public var opens: (URL) async -> Bool = { _ in false }
+  public func open(_ url: URL) async -> Bool { await opens(url) }
   public var tasks: Set<Int> = [], begun = 0
   public func beginBackgroundTask(withName taskName: String?, expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil) -> UIBackgroundTaskIdentifier { begun += 1; tasks.insert(begun); return .init(rawValue: begun) }
   public func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) { precondition(tasks.remove(identifier.rawValue) != nil, "Hintergrundzeit doppelt zurückgegeben") }

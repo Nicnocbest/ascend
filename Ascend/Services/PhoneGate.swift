@@ -28,6 +28,10 @@ final class PhoneGate {
     @ObservationIgnored private var heard = Date.distantPast
     @ObservationIgnored private var job: Task<Void, Never>?
 
+    /// Im Test vergeht die Zeit schneller
+    static var pace = 1.0
+    private func nap(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds * Self.pace)) }
+
     private var store: AppStore { .shared }
     private var phone: Phone? { store.data.phone }
 
@@ -87,7 +91,7 @@ final class PhoneGate {
         guard await UIApplication.shared.open(u) else { return false }
         Task {
             // Jetzt müsste iOS fragen. Tut es das nicht, gibt es den Kurzbefehl nicht mehr.
-            try? await Task.sleep(for: .seconds(8))
+            await nap(8)
             guard heard < at, UIApplication.shared.applicationState != .active, phone != nil else { return }
             let first = phone?.asked == nil
             store.update { $0.phone?.broken = true }
@@ -102,7 +106,7 @@ final class PhoneGate {
         let ok = await launch(app)
         if !ok { probing = false }
         Task {
-            try? await Task.sleep(for: .seconds(12))
+            await nap(12)
             probing = false
         }
         return ok
@@ -118,7 +122,7 @@ final class PhoneGate {
         Notifier.phone(until: end)
         EarTone.shared.start(.phone)
         job = Task {
-            while !Task.isCancelled, let end = phone?.open(Date()) { try? await Task.sleep(for: .seconds(min(15, max(0.3, end.timeIntervalSinceNow)))) }
+            while !Task.isCancelled, let end = phone?.open(Date()) { await nap(min(15, max(0.3, end.timeIntervalSinceNow))) }
             guard !Task.isCancelled else { return }
             await insist()
             guard !Task.isCancelled else { return }
@@ -136,11 +140,11 @@ final class PhoneGate {
             guard await ring(id) else { return }
             Notifier.phoneRings()
             for _ in 0..<60 where !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                await nap(1)
                 if ((try? AlarmManager.shared.alarms) ?? []).contains(where: { $0.id == id }) == false { break }
             }
             try? AlarmManager.shared.stop(id: id)
-            try? await Task.sleep(for: .seconds(10))
+            await nap(10)
             if Task.isCancelled { return }
         }
         if UIApplication.shared.applicationState == .active, phone?.open(Date()) == nil, up == nil { up = .over }

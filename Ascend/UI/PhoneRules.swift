@@ -252,7 +252,7 @@ struct PhoneWallView: View {
                     "Und eins für \(Phone.names(store.data.phone?.rules.apps ?? [])): \(Phone.text((store.data.phone?.rules.daily ?? 90) + (store.data.phone?.rules.bonus ?? 60))). Das hält auch, wenn Ascend mal abgelaufen ist.",
                     "„Beschränkungen“, Käufe im App Store: „Apps löschen“ nicht erlauben.",
                 ])
-                Button { store.update { $0.phone?.bolted = $0.phone?.bolted == true ? nil : true } } label: {
+                Button { let on = store.data.phone?.bolted == true; store.update { $0.phone?.bolted = on ? nil : true } } label: {
                     HStack {
                         Text("Ist eingerichtet").font(.body.weight(.semibold))
                         Spacer(minLength: 8)
