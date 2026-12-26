@@ -35,8 +35,9 @@ struct PhoneView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenTitle("Handyzeit")
             Text("TikTok und Co. gehen erst auf, wenn du Minuten dafür zahlst.").font(.title2.weight(.semibold)).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
-            Horizon(rise: 0.42).frame(height: 210).padding(.horizontal, -24)
+            Horizon(rise: 0.42).frame(height: 210)
                 .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.35), .init(color: .black, location: 0.75), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+                .padding(.horizontal, -24)
             fact("1 Std. 30 Min.", "hast du jeden Tag. Du tippst ein, wie viele du davon nimmst, und zahlst mit Face ID.")
             fact("+ 1 Std.", "kommt dazu, sobald du trainiert hast.")
             fact("24 Stunden", "dauert es, bis du etwas lockern kannst. Ausschalten kostet dann noch 50 Liegestütze.")

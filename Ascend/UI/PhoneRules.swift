@@ -249,7 +249,7 @@ struct PhoneWallView: View {
                 Steps(list: [
                     "Einstellungen, „Bildschirmzeit“, „Bildschirmzeit-Einstellungen sperren“. Den Code tippt die andere Person ein.",
                     "„App-Limits“, „Limit hinzufügen“: Kurzbefehle, 1 Minute, dazu „Am Ende des Limits blockieren“.",
-                    "Und eins für \(Phone.names(store.data.phone?.rules.apps ?? [])): \(Phone.text((store.data.phone?.rules.daily ?? 90) + (store.data.phone?.rules.bonus ?? 60))). Das hält auch, wenn Ascend mal abgelaufen ist.",
+                    "Und eins für \(Phone.names(store.data.phone?.rules.apps ?? [])): \(Phone.words((store.data.phone?.rules.daily ?? 90) + (store.data.phone?.rules.bonus ?? 60))). Das hält auch, wenn Ascend mal abgelaufen ist.",
                     "„Beschränkungen“, Käufe im App Store: „Apps löschen“ nicht erlauben.",
                 ])
                 Button { let on = store.data.phone?.bolted == true; store.update { $0.phone?.bolted = on ? nil : true } } label: {
