@@ -73,6 +73,7 @@ struct RootView: View {
             case .contour: NavigationStack { ContourView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { way.open = nil } } } }
             case .level: LevelView()
             case .head: HeadView()
+            case .backup: BackupView()
             case .wake: NavigationStack { WakeView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { way.open = nil } } } }
             }
         }

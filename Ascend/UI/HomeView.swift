@@ -80,6 +80,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     hero(top, screen.size.width)
                     VStack(alignment: .leading, spacing: 0) {
+                        BackupCard()
                         FormCard { fitbit = true }
                         WarnRow().padding(.top, 12)
                         tasks.padding(.top, 10)

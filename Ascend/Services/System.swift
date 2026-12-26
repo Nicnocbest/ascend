@@ -90,7 +90,7 @@ final class Way {
     static let shared = Way()
 
     enum Spot: String, Identifiable {
-        case warn, sleep, posture, skin, contour, level, wake, head
+        case warn, sleep, posture, skin, contour, level, wake, head, backup
         var id: String { rawValue }
     }
 
@@ -146,6 +146,7 @@ enum Notifier {
             // Die Aufgabe geht beim Öffnen von allein auf
             case "task": break
             case _ where id.hasPrefix("phone"): Way.shared.phone = true
+            case "expiry": Way.shared.open = .backup
             case _ where id.hasPrefix("photo"): Way.shared.camera = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
@@ -160,7 +161,7 @@ enum Notifier {
 
     static func allow() async -> Bool {
         let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-        if ok { planExpiry() }
+        if ok { await planExpiry() }
         return ok
     }
 
@@ -185,13 +186,15 @@ enum Notifier {
 
     // MARK: Eintragen
 
-    /// Einen Tag vor dem Ablauf Bescheid geben. Gleiche Kennung, deshalb gibt es sie nie doppelt.
-    private static func planExpiry() {
+    /// Einen Tag vor dem Ablauf ans Sichern erinnern. Gleiche Kennung, deshalb gibt es sie nie doppelt.
+    @MainActor
+    static func planExpiry() {
         let n = UNUserNotificationCenter.current()
         n.removePendingNotificationRequests(withIdentifiers: ["expiry"])
         n.removeDeliveredNotifications(withIdentifiers: ["expiry"])
         guard let end = Install.ends, let at = Expiry.reminder(for: end, now: Date()) else { return }
-        add(Note(id: "expiry", title: "Ascend läuft morgen ab", body: "Steck das iPhone an den PC und öffne „Ascend installieren“. Deine Daten bleiben da.", when: .at(at)))
+        let t = Expiry.note(saved: Expiry.safe(AppStore.shared.data.settings.saved, for: end))
+        add(Note(id: "expiry", title: t.title, body: t.body, when: .at(at)))
     }
 
     /// Alles, was noch unterwegs zu iOS ist
@@ -437,6 +440,13 @@ extension AppStore {
 struct BackupFile: FileDocument {
     static let type = UTType(exportedAs: "de.nicnocc.ascend.backup", conformingTo: .data)
     static var readableContentTypes: [UTType] { [type, .data] }
+
+    /// Gespeichert: Merken, und die Erinnerung daran ist erledigt
+    @MainActor
+    static func done(_ store: AppStore) {
+        store.update { $0.settings.saved = Date() }
+        Notifier.planExpiry()
+    }
 
     struct Content: Codable {
         var data: AppData

@@ -507,6 +507,12 @@ do {
         check(Expiry.text(end, now: at(23, 23), calendar: cal) == "Läuft bis 30. Dezember" && !Expiry.soon(end, now: at(28, 23), calendar: cal), "Text am Anfang")
         check(Expiry.text(end, now: at(29, 0, 5), calendar: cal) == "Läuft morgen ab" && Expiry.soon(end, now: at(29, 0, 5), calendar: cal), "Text am Tag davor")
         check(Expiry.text(end, now: at(30, 8), calendar: cal) == "Läuft heute ab", "Text am letzten Tag")
+        // Ans Sichern erinnern: einen Tag vorher, bis es eine frische Sicherung gibt
+        func due(_ saved: Date?, _ now: Date) -> Bool { Expiry.due(end, saved: saved, now: now, calendar: cal) }
+        check(!due(nil, at(28, 23)) && due(nil, at(29, 0, 5)) && due(nil, at(30, 20)), "Erst am Tag davor, und auch noch am letzten")
+        check(due(at(28, 20), at(29, 9)) && !due(at(29, 9), at(29, 10)) && !due(at(29, 9), at(30, 20)), "Eine alte Sicherung zählt nicht, eine von heute schon")
+        check(Expiry.due(end.addingTimeInterval(7 * 86_400), saved: at(29, 9), now: at(30, 9).addingTimeInterval(6 * 86_400), calendar: cal) && !Expiry.due(nil, saved: nil, now: at(29, 9), calendar: cal), "Neu aufgespielt: Eine Woche später wieder")
+        check(Expiry.note(saved: false).body.contains("speichere deine Sicherung") && !Expiry.note(saved: true).body.contains("Tippe"), "Was in der Mitteilung steht")
     }
 }
 

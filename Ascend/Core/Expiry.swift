@@ -25,6 +25,23 @@ enum Expiry {
         return left == 1 ? "Läuft morgen ab" : "Läuft bis \(last.dayMonth)"
     }
 
+    /// Ist die Sicherung frisch genug? Sie zählt ab dem Tag vor dem Ablauf, denn danach kommt kaum noch etwas dazu.
+    static func safe(_ saved: Date?, for end: Date, calendar: Calendar = .current) -> Bool {
+        guard let saved else { return false }
+        return Day(end, calendar: calendar) - Day(saved, calendar: calendar) <= 1
+    }
+
+    /// Zeit zu sichern: Heute oder morgen läuft es ab, und eine frische Sicherung gibt es noch nicht
+    static func due(_ end: Date?, saved: Date?, now: Date, calendar: Calendar = .current) -> Bool {
+        guard let end else { return false }
+        return soon(end, now: now, calendar: calendar) && !safe(saved, for: end, calendar: calendar)
+    }
+
+    /// Was am Tag davor in der Mitteilung steht
+    static func note(saved: Bool) -> (title: String, body: String) {
+        ("Ascend läuft morgen ab", saved ? "Deine Sicherung ist gespeichert. Jetzt am PC neu aufspielen." : "Tippe hier und speichere deine Sicherung. Danach am PC neu aufspielen.")
+    }
+
     /// Heute oder morgen ist Schluss
     static func soon(_ end: Date, now: Date, calendar: Calendar = .current) -> Bool {
         Day(end, calendar: calendar) - Day(now, calendar: calendar) <= 1

@@ -29,6 +29,28 @@ final class FlowTests: XCTestCase {
         add(a)
     }
 
+    /// Einen Tag bevor Ascend abläuft: Hinweis auf Home, sichern, und dann ist er weg
+    func testBackup() {
+        launch(["-demo", "-tab", "0", "-ends", "1"])
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'läuft morgen ab'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 20), "Steht auf Home")
+        shot("sicherung-home")
+        card.tap()
+        XCTAssert(app.staticTexts["Erst sichern"].firstMatch.waitForExistence(timeout: 10), "Geht gleich auf")
+        shot("sicherung")
+        tap("Sicherung speichern")
+        // Der Dateidialog gehört iOS, sein Knopf heißt je nach Version anders
+        let save = app.buttons.matching(NSPredicate(format: "label IN {'Sichern', 'Bewegen', 'Speichern', 'Save', 'Move', 'Exportieren', 'Export'}")).firstMatch
+        let there = save.waitForExistence(timeout: 25)
+        shot("sicherung-dialog")
+        guard there else { return print("Dateidialog:", app.buttons.allElementsBoundByIndex.map(\.label)) }
+        save.tap()
+        XCTAssert(app.staticTexts["Gesichert"].firstMatch.waitForExistence(timeout: 25), "Gemerkt")
+        shot("gesichert")
+        tap("Fertig")
+        XCTAssert(card.waitForNonExistence(timeout: 10), "Der Hinweis ist weg")
+    }
+
     /// Handyzeit: einrichten, zahlen, offen. Und die Regeln lassen sich nur sofort strenger machen. Den Kurzbefehl selbst gibt es nur auf dem iPhone.
     func testPhone() {
         func says(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }

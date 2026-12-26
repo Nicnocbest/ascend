@@ -212,6 +212,8 @@ struct Settings: Codable, Equatable {
     var modDone: Day? = nil
     /// Der Wecker. nil heißt: aus
     var wake: Wake? = nil
+    /// Wann du zuletzt eine Sicherung gespeichert hast
+    var saved: Date? = nil
     /// Lampen, die mit dem Wecker angehen. nil heißt: keine
     var lamps: [Bulb]? = nil
     /// Stimme im Training. nil heißt: an, sobald Kopfhörer drin sind. true: immer

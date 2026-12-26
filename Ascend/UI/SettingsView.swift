@@ -54,7 +54,7 @@ struct SettingsView: View {
             .task(id: phase) { allowed = Demo.isOn && Demo.value("-remind") != "ask" ? .authorized : await Notifier.status() }
             // Speichern hängt innen, Laden außen. An derselben Ansicht kommen sich zwei Dateidialoge in die Quere.
             .fileExporter(isPresented: $exporting, document: export, contentType: BackupFile.type, defaultFilename: "Ascend \(store.today.iso)") { r in
-                if case .failure = r { say("Die Sicherung wurde nicht gespeichert.") }
+                if case .failure = r { say("Die Sicherung wurde nicht gespeichert.") } else { BackupFile.done(store) }
                 export = nil
             }
             .alert("Sicherung laden?", isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { c in
@@ -256,7 +256,7 @@ struct SettingsView: View {
                 .accessibilityLabel("Sicherung speichern")
             Button { importing = true } label: { SettingsRow(title: "Sicherung laden", icon: "square.and.arrow.down") }
                 .accessibilityLabel("Sicherung laden")
-            Text("Fotos und Werte liegen nur auf diesem iPhone, auch nicht im iCloud-Backup. Mach deshalb ab und zu eine Sicherung.")
+            Text("Fotos und Werte liegen nur auf diesem iPhone, auch nicht im iCloud-Backup. Einen Tag bevor Ascend abläuft, erinnert es dich ans Sichern.")
                 .font(.footnote).foregroundStyle(Ink.soft).padding(.vertical, 4)
         }
         .quietRows()

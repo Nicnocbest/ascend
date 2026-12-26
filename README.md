@@ -50,6 +50,10 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 - `Services/PushCamera.swift`, `Core/Push.swift`: Das iPhone liegt auf dem Boden, die Face-ID-Kamera misst nur den Abstand nach oben, auch im Dunkeln. Kein Bild, nichts wird gespeichert. Geht die Kamera nicht, zählt ein Tipp aufs Display.
 - `ServiceTests/Wecker`: ein nachgebautes AlarmKit, das wirklich klingelt, und nachgebaute Lampen, die antworten wie echte. `ServiceTests/test.sh` spielt damit ganze Nächte durch.
 
+**Ablauf und Sicherung**
+
+- `Core/Expiry.swift`: Am Tag vor dem Ablauf um 17 Uhr erinnert eine Mitteilung ans Sichern, antippen öffnet `UI/BackupView.swift`. Bis es eine frische Sicherung gibt (`Settings.saved`), steht der Hinweis auch auf Home.
+
 **Handyzeit**
 
 - Apples eigene Sperre (Family Controls) gibt es nur mit bezahltem Entwicklerkonto, auch zum Testen. Deshalb hält eine Automation in Kurzbefehle auf: „App wird geöffnet“ ruft `CheckPhone` auf. Ist gezahlt, passiert nichts, sonst kommt Ascend nach vorn.
