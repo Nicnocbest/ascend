@@ -71,6 +71,7 @@ enum Demo {
         // -task 10: erst nach zehn Liegestützen ist Ruhe
         if let n = value("-task").flatMap(Int.init) { d.settings.wake = d.settings.wake ?? Wake(); d.settings.wake?.task = n }
         d.settings.onboarded = true
+        d.heads = DemoHead.scans(today)
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29
         d.settings.neckCut = today - 5

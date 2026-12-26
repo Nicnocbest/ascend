@@ -12,7 +12,8 @@ public struct CGAffineTransform: Sendable { public init() {}
 extension CGPoint { public func applying(_ t: CGAffineTransform) -> CGPoint { self } }
 public func autoreleasepool<R>(invoking b: () throws -> R) rethrows -> R { try b() }
 
-public final class CGDataProvider { public init?(data: CFData) {} }
+public typealias CGDataProviderReleaseDataCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer, Int) -> Void
+public final class CGDataProvider { public init?(data: CFData) {}; public init?(dataInfo info: UnsafeMutableRawPointer?, data: UnsafeRawPointer, size: Int, releaseData: CGDataProviderReleaseDataCallback) {} }
 public enum CGColorRenderingIntent { case defaultIntent }
 public func CGColorSpaceCreateDeviceGray() -> CGColorSpace { CGColorSpace() }
 extension CGImage { public convenience init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: Any, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool, intent: CGColorRenderingIntent) { self.init() } }

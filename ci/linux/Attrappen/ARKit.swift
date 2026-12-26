@@ -28,3 +28,4 @@ public class ARSession: NSObject {
     public weak var delegate: (any ARSessionDelegate)?; public var delegateQueue: DispatchQueue?; public var currentFrame: ARFrame? { nil }
     public func run(_ configuration: ARConfiguration, options: RunOptions = []) {}; public func pause() {}
 }
+public struct ARError: Error { public enum Code: Int, Sendable { case unsupportedConfiguration = 100, sensorUnavailable, sensorFailed, cameraUnauthorized, microphoneUnauthorized }; public var code: Code { .sensorFailed } }

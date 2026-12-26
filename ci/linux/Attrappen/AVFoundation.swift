@@ -43,7 +43,7 @@ public protocol AVCapturePhotoCaptureDelegate: NSObjectProtocol {
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) }
 public struct AVLayerVideoGravity { public static let resizeAspectFill = AVLayerVideoGravity() }
-open class CALayer: NSObject {}
+open class CALayer: NSObject { public var contents: Any?; public var contentsScale: CGFloat = 1 }
 public final class AVCaptureVideoPreviewLayer: CALayer { public var session: AVCaptureSession?; public var videoGravity = AVLayerVideoGravity() }
 public let AVAudioSessionInterruptionTypeKey = "type"
 public final class AVAudioSession { public class var interruptionNotification: NSNotification.Name { .init("i") }; public class var routeChangeNotification: NSNotification.Name { .init("route") }; public class var mediaServicesWereResetNotification: NSNotification.Name { .init("reset") }; public enum InterruptionType: UInt { case began = 1, ended = 0 }; public struct Category { public static let playback = Category() }; public struct CategoryOptions: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let duckOthers = CategoryOptions(rawValue: 1), mixWithOthers = CategoryOptions(rawValue: 2) }
@@ -70,7 +70,7 @@ public let kCVPixelBufferWidthKey: CFString = "", kCVPixelBufferHeightKey: CFStr
 public let kCVPixelFormatType_32BGRA: OSType = 0
 public func CVPixelBufferGetBaseAddress(_ b: CVPixelBuffer) -> UnsafeMutableRawPointer? { nil }
 public func CVPixelBufferGetBytesPerRow(_ b: CVPixelBuffer) -> Int { 0 }
-public enum CGImageAlphaInfo: UInt32 { case noneSkipFirst = 6 }
+public enum CGImageAlphaInfo: UInt32 { case premultipliedFirst = 2, noneSkipFirst = 6 }
 public struct CGBitmapInfo: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let byteOrder32Little = CGBitmapInfo(rawValue: 1) }
 public final class CGContext { public init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) {}; public func draw(_ i: CGImage, in: CGRect) {} }
 

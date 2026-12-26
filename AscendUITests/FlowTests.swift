@@ -602,4 +602,49 @@ final class FlowTests: XCTestCase {
         _ = line.firstMatch.waitForExistence(timeout: 20)
         print("Protokoll:", line.allElementsBoundByIndex.map(\.label))
     }
+
+    /// Das Hologramm: auf Journey einladen, scannen, der eigene Kopf, von früher bis heute, löschen
+    func testHologram() {
+        launch(["-demo", "-tab", "2", "-today", "2026-12-26"])
+        let scan = app.buttons["Kopf scannen"].firstMatch
+        XCTAssert(scan.waitForExistence(timeout: 20), "Steht auf Journey")
+        for _ in 0..<10 where !scan.isHittable { app.swipeUp() }
+        shot("hologramm-journey")
+        scan.tap()
+        func says(_ text: String, _ seconds: Double, _ line: UInt = #line) {
+            XCTAssert(app.staticTexts[text].firstMatch.waitForExistence(timeout: seconds), "\(text) fehlt", line: line)
+        }
+        says("Langsam nach links", 60)
+        shot("hologramm-links")
+        says("Langsam nach rechts", 40)
+        shot("hologramm-rechts")
+        says("Das bist du", 90)
+        sleep(5)
+        shot("hologramm-fertig")
+        tap("Fertig")
+        // Jetzt steht der eigene Kopf auf Journey, und in einem Monat ist der nächste dran
+        let next = app.buttons["Nächster Scan am 26. Januar"].firstMatch
+        XCTAssert(next.waitForExistence(timeout: 20), "Nächster Scan in einem Monat")
+        shot("hologramm-danach")
+        next.tap()
+        says("Dein erster Scan", 20)
+        app.buttons["Mehr"].firstMatch.tap()
+        tap("Scan vom 26. Dezember löschen")
+        tap("Löschen")
+        XCTAssert(app.buttons["Kopf scannen"].firstMatch.waitForExistence(timeout: 20), "Ist wieder leer")
+        shot("hologramm-geloescht")
+        app.terminate()
+
+        launch(["-demo", "-tab", "0", "-open", "head", "-heads", "3", "-today", "2026-12-26"])
+        says("Scan 3 von 3", 30)
+        let head = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Dein Kopf aus Lichtpunkten'")).firstMatch
+        XCTAssert(head.exists, "Kopf ist zu sehen")
+        head.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.5)).press(forDuration: 0.1, thenDragTo: head.coordinate(withNormalizedOffset: .init(dx: 0.8, dy: 0.5)))
+        sleep(3)
+        shot("hologramm-gedreht")
+        let time = app.descendants(matching: .any).matching(identifier: "Zeitpunkt").firstMatch
+        time.coordinate(withNormalizedOffset: .init(dx: 0.02, dy: 0.5)).tap()
+        says("Scan 1 von 3", 10)
+        shot("hologramm-frueher")
+    }
 }
