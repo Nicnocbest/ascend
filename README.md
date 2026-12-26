@@ -43,6 +43,10 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 - `Core/Wake.swift`: wann er klingelt und was bei iOS stehen soll. Die Uhrzeiten sind dieselben wie auf der Schlafseite. Art und Zeitpunkt stecken in der Kennung, so braucht es keine zweite Liste.
 - `Services/AlarmService.swift`: gleicht das mit iOS ab, immer acht Tage voraus, bei jedem Öffnen und jedes Mal, wenn iOS die App im Hintergrund weckt. Klingeln tut das iPhone selbst, auch bei Stumm und „Nicht stören“. Ausmachen heißt „wach“, dann kommt die Morgen-Mitteilung sofort. „Noch 9 Minuten“ ist ein neuer Wecker, denn ein Countdown bräuchte eine Erweiterung, und die geht mit kostenloser Apple-ID nicht.
+- Mit Aufgabe (`Wake.task`) reicht Ausmachen nicht: Er klingelt drei Minuten später wieder, bis die Liegestütze gezählt sind, höchstens eine Dreiviertelstunde lang. Vorher bei iOS steht nur eine Reserve, denn klingeln mehrere übereinander, verstummen manchmal alle. Sagt iOS beim Ausmachen nie Bescheid, stehen drei bereit (`Wake.spare`).
+- `Services/PushCamera.swift`, `Core/Push.swift`: Das iPhone liegt auf dem Boden, die Face-ID-Kamera misst nur den Abstand nach oben, auch im Dunkeln. Kein Bild, nichts wird gespeichert. Geht die Kamera nicht, zählt ein Tipp aufs Display.
+- `UI/TaskView.swift` liegt in einem eigenen Fenster über allem, auch über der Sperre.
+- `ServiceTests/Wecker`: ein nachgebautes AlarmKit, das wirklich klingelt. `ServiceTests/test.sh` spielt damit ganze Nächte durch.
 
 **Stimme im Training**
 
