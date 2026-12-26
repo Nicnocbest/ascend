@@ -544,4 +544,38 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wecker ausgemacht'")).firstMatch.waitForExistence(timeout: 20), "Steht im Protokoll")
         shot("wecker-protokoll")
     }
+
+    /// Nicken statt tippen: Ein gespielter Kopf antwortet auf die Frage. „Satz fertig“ tippt hier niemand.
+    func testNod() {
+        func find(_ p: NSPredicate) -> XCUIElement { app.descendants(matching: .any).matching(p).firstMatch }
+        func says(_ text: String) -> XCUIElement { find(NSPredicate(format: "label CONTAINS %@", text)) }
+        func reps(_ start: String) -> XCUIElement { find(NSPredicate(format: "label MATCHES %@ AND label CONTAINS 'Wiederholungen'", "(?s)" + start + "[^0-9].*")) }
+        func train(_ way: String) {
+            launch(["-demo", "-tab", "1", "-open", "workout", "-focus", "push", "-sets", "1", "-coach", "on", "-nod", way, "-today", "2026-12-23"])
+        }
+        train("ask")
+        XCTAssert(says("Geschafft?").waitForExistence(timeout: 40), "Fragt nach dem Satz")
+        let plan = Int(reps("[0-9]+").label.prefix { $0.isNumber }) ?? 0
+        XCTAssert(plan > 1, "Die Zahl steht dabei")
+        app.terminate()
+        train("less")
+        XCTAssert(reps("\(plan - 1)").waitForExistence(timeout: 40), "Kopfschütteln zieht eine ab")
+        XCTAssert(says("Geschafft?").exists, "Und fragt nochmal")
+        app.terminate()
+        train("yes")
+        XCTAssert(says("\(plan) Mal notiert").waitForExistence(timeout: 40), "Nicken trägt ein")
+        XCTAssert(app.buttons["+30 s"].exists, "Und die Pause läuft")
+        shot("nicken-notiert")
+
+        // Ausprobieren, dann ausschalten
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-open", "settings", "-nod", "try", "-today", "2026-12-23"])
+        XCTAssert(app.staticTexts["Klappt"].waitForExistence(timeout: 60), "Erkennt Nicken und Kopfschütteln")
+        shot("nicken-klappt")
+        tap("Schließen")
+        let row = app.buttons["Nicken ausprobieren"].firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10), "Steht in den Einstellungen")
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Nicken statt tippen'")).firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)).tap()
+        XCTAssert(row.waitForNonExistence(timeout: 10), "Lässt sich ausschalten")
+    }
 }

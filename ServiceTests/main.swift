@@ -406,6 +406,21 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   AVSpeechSynthesizer.pace = 0
   _ = said()
 
+  // Ausprobieren in den Einstellungen: ohne Training, und die Haltung macht so lange Pause
+  var moves = [NodReader.Move](), turns = 0
+  func does(_ test: (NodReader.Move) -> Bool) -> Bool { moves.contains(where: test) }
+  head.angle = 4; s.start(); await wait(0.3)
+  nods.onMove = { moves.append($0) }; nods.onPose = { _, _, _ in turns += 1 }
+  nods.attempt(true); await wait(0.3)
+  check(ears.running && nods.feels && turns > 20 && !head.running && AVAudioPlayer.silence, "Die Büste macht mit, \(turns) Bilder")
+  ears.nod(); await until { !moves.isEmpty }
+  check(does { if case .nod(1, _) = $0 { true } else { false } } && !does { if case .shake = $0 { true } else { false } }, "Nicken erkannt: \(moves)")
+  await wait(0.3); ears.shake(); await until { does { if case .shake = $0 { true } else { false } } }
+  check(does { if case .shake = $0 { true } else { false } }, "Kopfschütteln erkannt: \(moves)")
+  nods.attempt(false); await wait(0.3); turns = 0; await wait(0.2)
+  check(!ears.running && head.running && turns == 0 && AVAudioPlayer.silence, "Danach misst wieder die Haltung")
+  s.stop(); check(!AVAudioPlayer.silence, "Und dann ist Ruhe")
+
   print("19. Sie wird nicht abgeschnitten")
   let cutter = Workout(store.data, day: Day.today, focus: .push, place: .home)
   AVSpeechSynthesizer.pace = 0.03

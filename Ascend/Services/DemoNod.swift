@@ -1,8 +1,8 @@
 import Foundation
 
 /// Spielt im Simulator einen Kopf, der auf die Fragen im Training antwortet:
-/// -nod ask antwortet nicht, less schüttelt einmal und wartet dann, yes nickt, both schüttelt erst und nickt dann.
-/// Mit still kommt gar keine Frage, und denied darf nicht messen. -nod try öffnet in den Einstellungen das Ausprobieren und macht dort beides vor.
+/// -nod ask antwortet nicht, less schüttelt einmal und wartet dann, yes nickt. Mit still kommt gar keine Frage, und denied darf nicht messen.
+/// -nod try öffnet in den Einstellungen das Ausprobieren und macht dort beides vor.
 extension Demo {
     static var nods: String? { value("-nod") }
 
@@ -17,7 +17,7 @@ extension Demo {
     @MainActor static func hurry(_ f: inout NodFlow) {
         guard let way = nods else { return }
         f.pace = way == "still" ? 100 : 0.02
-        if way == "ask" || way == "less" { f.patience = 900 }
+        if way != "yes" { f.patience = 900 }
     }
 }
 
@@ -41,19 +41,17 @@ private final class NodActor {
         return asked.map { t - $0 }
     }
 
-    /// Den Kopf schüttelt er nur bei der ersten Frage
-    private var no: Bool { number == 1 && (way == "less" || way == "both") }
-
     func tilt(_ t: Double) -> Double {
         let idle = 3 + 0.5 * sin(t * 1.7)
         if way == "try" { return idle + Self.dip(t, 3) }
-        guard let s = since(t), !no, way == "yes" || way == "both" else { return idle }
+        guard way == "yes", let s = since(t) else { return idle }
         return idle + Self.dip(s, 1.2)
     }
 
     func turn(_ t: Double) -> Double {
         if way == "try" { return Self.wag(t, 6) }
-        guard let s = since(t), no else { return 0 }
+        // Danach steht die Frage mit einer weniger da, und die lässt er offen
+        guard way == "less", let s = since(t), number == 1 else { return 0 }
         return Self.wag(s, 1.2)
     }
 

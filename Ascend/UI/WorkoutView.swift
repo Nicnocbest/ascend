@@ -199,17 +199,24 @@ struct WorkoutView: View {
 
     private func set(_ w: Workout, _ room: Room) -> some View {
         let e = w.exercise, digits: CGFloat = room.tight ? 74 : 100
-        // Fragt sie gerade, bleibt nur die Zahl hell, um die es geht
-        let ask = nod.ask.flatMap { $0.kind == .go ? nil : $0.kind }, dim = ask == nil ? 1 : 0.25
+        // Fragt sie gerade, steht die Frage über der Zahl, um die es geht. Der Rest tritt zurück, verrutschen darf dabei nichts.
+        let ask = nod.ask.flatMap { $0.kind == .go ? nil : $0.kind }, dim = ask == nil ? 1.0 : 0
         return VStack(alignment: .leading, spacing: 0) {
             FigureView(id: e.id, moving: true, cropped: true, stage: true)
-                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330)
-                .opacity(ask == nil ? 1 : 0.1)
-                .overlay(alignment: .bottomLeading) { if let ask { NodQuestion(kind: ask, tight: room.tight).transition(.opacity) } }
-                .padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
+                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: 330).padding(.top, room.tight ? 6 : 14).padding(.bottom, room.tight ? 4 : 8)
+                .opacity(ask == nil ? 1 : 0.3)
             Spacer(minLength: 0)
-            title(w).opacity(dim)
-            hint(w, room).padding(.top, 9).opacity(dim)
+            VStack(alignment: .leading, spacing: 9) {
+                title(w)
+                hint(w, room)
+            }
+            .opacity(dim)
+            .overlay(alignment: .bottomLeading) {
+                if let ask {
+                    Text(ask == .more ? "Mehr?" : "Geschafft?").font(.tall(digits)).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
+                        .offset(y: digits * 0.14).accessibilityAddTraits(.isHeader).transition(.opacity)
+                }
+            }
             HStack(alignment: .top) {
                 Stepper_(text: "\(w.reps)", label: e.kind == .hold ? "Sekunden" : e.note.contains("je Arm") ? "Mal je Arm" : "Wiederholungen", size: digits,
                          minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
@@ -218,6 +225,7 @@ struct WorkoutView: View {
                     Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step }).opacity(dim)
                 }
             }
+            .overlay(alignment: .topTrailing) { if let ask { NodHelp(kind: ask).frame(height: digits * 1.19).transition(.opacity) } }
             .padding(.top, room.tight ? 4 : 8)
             Spacer(minLength: room.tight ? 10 : 16)
             if e.kind == .hold {
@@ -236,7 +244,7 @@ struct WorkoutView: View {
     private func press(_ title: String, _ also: String) -> some View {
         VStack(spacing: 0) {
             Text(title)
-            if nod.ready, hints < 6 { Text(also).font(.caption.weight(.medium)).opacity(0.55).transition(.opacity) }
+            if nod.ready, hints < 6 { Text(also).font(.caption.weight(.medium)).opacity(nod.ask == nil ? 0.55 : 0).transition(.opacity) }
         }
     }
 
@@ -439,29 +447,23 @@ struct WorkoutView: View {
     }
 }
 
-/// Die Frage nach dem Satz, groß genug für jemanden, der noch auf dem Boden liegt. Die Zahl dazu steht darunter und zählt mit.
-private struct NodQuestion: View {
+/// Neben der Zahl, solange sie fragt: was Nicken heißt und was Kopfschütteln
+private struct NodHelp: View {
     var kind: NodFlow.Ask.Kind
-    var tight: Bool
 
     var body: some View {
-        let more = kind == .more
-        VStack(alignment: .leading, spacing: tight ? 4 : 10) {
-            Text(more ? "Noch mehr?" : "Geschafft?").font(.tall(tight ? 72 : 96)).lineLimit(1).minimumScaleFactor(0.6).padding(.leading, -3)
-            VStack(alignment: .leading, spacing: 4) {
-                line("arrow.up.and.down", more ? "Nicken: noch eine" : "Nicken: ja")
-                line("arrow.left.and.right", more ? "Kopfschütteln: das war alles" : "Kopfschütteln: eine weniger")
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            line("arrow.up.and.down", kind == .more ? "Nicken: noch eine" : "Nicken: ja")
+            line("arrow.left.and.right", kind == .more ? "Kopfschütteln: nein" : "Kopfschütteln: weniger")
         }
         .accessibilityElement(children: .combine)
     }
 
     private func line(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).frame(width: 18)
-            Text(text).font(.subheadline)
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 20)
+            Text(text).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .foregroundStyle(Ink.soft)
     }
 }
 
@@ -473,21 +475,24 @@ private struct RestTitle: View {
     @State private var drawn = false
 
     var body: some View {
-        ZStack(alignment: .leading) {
-            if asks {
-                Text("Weiter? Dann nick.").transition(.opacity)
-            } else if let noted {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).scaleEffect(drawn ? 1 : 0.2).opacity(drawn ? 1 : 0)
-                    Text("\(noted.count) Mal notiert")
+        // Den Platz hält immer „Pause“, sonst rutscht die Uhr darunter
+        Text("Pause").font(.body.weight(.semibold)).opacity(asks || noted != nil ? 0 : 1).overlay(alignment: .bottomLeading) {
+            Group {
+                if asks {
+                    Text("Weiter? Dann nick.").transition(.opacity)
+                } else if let noted {
+                    HStack(spacing: 9) {
+                        Image(systemName: "checkmark").scaleEffect(drawn ? 1 : 0.2).opacity(drawn ? 1 : 0)
+                        Text("\(noted.count) Mal notiert")
+                    }
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                    .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.5).delay(0.15)) { drawn = true } }
                 }
-                .transition(.opacity)
-                .onAppear { withAnimation(.spring(duration: 0.45, bounce: 0.5).delay(0.12)) { drawn = true } }
-            } else {
-                Text("Pause").transition(.opacity)
             }
+            .font(.title2.weight(.bold))
+            .fixedSize()
         }
-        .font(.body.weight(.semibold))
         .animation(.easeInOut(duration: 0.25), value: asks)
         .animation(.easeInOut(duration: 0.35), value: noted == nil)
     }
