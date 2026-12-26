@@ -1,13 +1,6 @@
 import CoreMotion
 import Foundation
 
-/// Eine Messung: Zeit in Sekunden, wohin die Schwerkraft zieht und wohin du schaust
-struct HeadSample {
-    var t: Double
-    var gravity: Vec
-    var yaw: Double
-}
-
 @MainActor
 protocol HeadSensor: AnyObject {
     var onSample: ((HeadSample) -> Void)? { get set }
