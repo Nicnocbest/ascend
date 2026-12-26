@@ -68,6 +68,18 @@ func testHead() {
     let e = off(flipped, who) { y, s in y > -75 && y < 70 && abs(s) < 60 }
     check(other.way == 2 && e < 0.7, "Gespiegeltes Bild: \(other.way), \(e) mm")
 
+    // Steht das Bild auf dem Kopf und das Gesicht nicht in der Mitte, fällt es sofort auf, auch ohne zu drehen
+    for way in 0..<4 {
+        var f = hard
+        f.way = way
+        let b = HeadBuilder(way: way == 1 ? 0 : 1), lens = HeadPlay.lens(320), q = HeadPose(yaw: 0, roll: 90)
+        for n in 0..<14 {
+            let up = HeadPose(yaw: Float(n) - 6, pitch: 3, t: P3(24, 38, -330)), s = HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t))
+            _ = b.add(HeadPlay.shot(who, s, lens, f, seed: 90 &+ UInt64(n), time: Float(n) / 15, hop: 3))
+        }
+        check(b.way == way && b.shots >= 6, "Bild liegt wie \(way), erkannt \(b.way) nach \(b.shots)")
+    }
+
     // Ohne Gesicht, ohne Tiefe
     let b = HeadBuilder(), lens = HeadPlay.lens(160)
     check(b.add(HeadShot(depth: .init(repeating: 0, count: 160 * 120), lens: lens, pose: pose, mesh: [], time: 0)) == .lost && b.shots == 0, "Nichts zu sehen")

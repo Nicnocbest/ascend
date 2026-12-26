@@ -9,7 +9,7 @@ struct HeadGuide: Equatable {
     private(set) var part: [Float] = [0, 0, 0, 0]
     /// 1: Drehst du dich nach links, wird der Winkel größer, −1: kleiner. Welche Seite links ist, zeigst du selbst mit der ersten Drehung.
     private(set) var sign: Float?
-    private var still: Double?
+    private var opened: Double?, still: Double?
     private var began = 0.0
 
     /// So weit muss der Kopf gehen, in Grad. Bei 40 ist das Ohr gut zu sehen.
@@ -22,7 +22,10 @@ struct HeadGuide: Equatable {
     mutating func add(yaw: Float, pitch: Float, _ t: Double) -> Bool {
         let before = step
         if step == .look {
-            guard abs(yaw) < 14, abs(pitch) < 18 else { still = nil; return false }
+            // Wer das iPhone einfach nicht höher hält, kommt nach ein paar Sekunden trotzdem weiter
+            let patient = t - (opened ?? t) > 5
+            opened = opened ?? t
+            guard abs(yaw) < (patient ? 22 : 14), abs(pitch) < (patient ? 34 : 18) else { still = nil; return false }
             let s = still ?? t
             still = s
             if t - s >= 0.7 { (step, began) = (.first, t) }

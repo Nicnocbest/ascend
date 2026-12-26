@@ -38,6 +38,10 @@ final class HoloModel {
     private var spin: Float = 0
     private var finger: (p: CGPoint, t: Double)?
     private var pinch: Float?
+    private struct Ear { var front: Float, gaze: Float, midFront: Float, midGaze: Float }
+    private var ear: Ear?
+    /// Zuletzt mit den AirPods bewegt
+    private var stirred = -99.0
     private var line: (from: Double, long: Double, reveal: Bool)?
     fileprivate private(set) var shown: Float = 0
     /// Punkte auf dem Display je mm
@@ -53,6 +57,16 @@ final class HoloModel {
 
     /// Niemand gibt mehr vor, wohin er schaut
     func free() { goal = nil }
+
+    /// Mit AirPods im Ohr: Bewegst du den Kopf, macht er es nach wie ein Spiegel. Hältst du still, dreht er sich bald wieder von allein.
+    /// front: Grad nach vorn, gaze: Blick, links ist plus
+    func follow(_ front: Double, _ gaze: Double) {
+        let f = Float(front), g = Float(gaze)
+        guard let e = ear else { ear = Ear(front: f, gaze: g, midFront: f, midGaze: g); return }
+        // Was du sowieso die ganze Zeit machst, ist die Mitte
+        ear = Ear(front: f, gaze: g, midFront: e.midFront + (f - e.midFront) * 0.012, midGaze: e.midGaze + (g - e.midGaze) * 0.012)
+        if abs(f - e.midFront) > 9 || abs(g - e.midGaze) > 12 { stirred = clock }
+    }
 
     /// Der Finger ist jetzt hier. Die Stelle darunter wandert mit.
     func drag(_ p: CGPoint) {
@@ -96,6 +110,12 @@ final class HoloModel {
             near(&yaw, g.yaw, 15)
             near(&pitch, g.pitch, 15)
             near(&roll, g.roll, 15)
+        } else if finger == nil, let e = ear, time - stirred < 3.5 {
+            // Kürzester Weg nach vorn
+            yaw = remainder(yaw, 360)
+            near(&yaw, -(e.gaze - e.midGaze) * 1.15, 7)
+            near(&pitch, max(-40, min(40, 4 + e.front - e.midFront)), 7)
+            spin = 0
         } else if finger == nil {
             near(&spin, spin < 0 ? -calm : calm, abs(spin) > 60 ? 1.6 : 2.4)
             yaw += spin * dt
@@ -141,7 +161,12 @@ private struct HoloCanvas: UIViewRepresentable {
     let model: HoloModel
     var time: Double
 
-    func makeUIView(context: Context) -> HoloSurface { HoloSurface() }
+    func makeUIView(context: Context) -> HoloSurface {
+        let v = HoloSurface()
+        (v.isOpaque, v.isUserInteractionEnabled) = (false, false)
+        return v
+    }
+
     func updateUIView(_ v: HoloSurface, context: Context) { v.tick(model, time) }
 }
 
@@ -156,7 +181,6 @@ private final class HoloSurface: UIView {
 
     func tick(_ m: HoloModel, _ time: Double) {
         m.step(time)
-        isUserInteractionEnabled = false
         let w = Int(bounds.width * 3), h = Int(bounds.height * 3)
         guard !busy, let look = m.look, !look.forms.isEmpty, w > 60, h > 60 else { return }
         let shot = Shot(view: m.view(w, h), seen: m.seen, at: m.shown, w: w, h: h)

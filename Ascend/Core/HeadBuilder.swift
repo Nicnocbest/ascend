@@ -97,24 +97,11 @@ final class HeadBuilder {
     }
 
     func add(_ s: HeadShot) -> Result {
+        if !sure, vote(s) { return .again }
         guard let g = Self.gauge(s, s.lens.flipped(way)), g.ratio > 0.6, g.ratio < 1.6 else { return .lost }
         var pose = s.pose
         pose.t = pose.t * g.ratio
         distance = pose.t.size
-        // Ist der Kopf zur Seite gedreht, verrät sich ein gespiegeltes Bild: Die Nase wäre auf der falschen Seite.
-        if !sure {
-            let eye = pose.back(P3(0, 0, 0)), side = abs(atan2(eye.x, eye.z)), high = abs(atan2(eye.y, eye.z))
-            if side > 0.2 || high > 0.25 {
-                for n in 0..<4 { votes[n] += Self.gauge(s, s.lens.flipped(n)).map { min(0.2, $0.spread) } ?? 0.2 }
-                ballots += 1
-                let best = votes.indices.min { votes[$0] < votes[$1] } ?? 0
-                if ballots >= 5, votes[best] * 1.35 < votes.enumerated().filter({ $0.offset != best }).map(\.element).min() ?? 0 {
-                    sure = true
-                    if best != way { way = best; reset(); return .again }
-                }
-                if ballots >= 40 { sure = true }
-            }
-        }
         var list = cut(s, pose)
         guard list.count > 1500 else { return .lost }
         if shots >= 2 {
@@ -124,6 +111,23 @@ final class HeadBuilder {
         shots += 1
         for x in list { put(x.p, x.w, s.time) }
         return .added
+    }
+
+    /// Liegt das Tiefenbild gespiegelt? Dann passt das Netz schlecht darauf: Es zeigt neben das Gesicht, oder die Nase ist auf der falschen Seite.
+    /// true: Es lag anders als gedacht, und alles bisher war falsch.
+    private func vote(_ s: HeadShot) -> Bool {
+        let all = (0..<4).map { n in Self.gauge(s, s.lens.flipped(n)).map { min(0.2, $0.spread + max(0, abs($0.ratio - 1) - 0.2)) } ?? 0.2 }
+        // Genau von vorn und mitten im Bild sieht alles gleich aus, dann sagt es nichts
+        guard let low = all.min(), let high = all.max(), low < 0.1, high > low * 1.25 + 0.004 else { return false }
+        for n in 0..<4 { votes[n] += all[n] }
+        ballots += 1
+        let best = votes.indices.min { votes[$0] < votes[$1] } ?? 0, next = votes.enumerated().filter { $0.offset != best }.map(\.element).min() ?? 0
+        if ballots >= 5, votes[best] * 1.35 < next { sure = true } else if ballots >= 60 { sure = true }
+        // Eindeutig ist manchmal nur, dass es so nicht stimmt
+        guard ballots >= 5, best != way, votes[best] * 1.35 < votes[way] else { return false }
+        way = best
+        reset()
+        return true
     }
 
     private struct Bit { var p: P3, w: Float }

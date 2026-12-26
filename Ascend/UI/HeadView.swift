@@ -56,7 +56,11 @@ struct HeadView: View {
         }
         .task(id: store.data.heads) { await load() }
         .task { if Demo.value("-scan") != nil { try? await Task.sleep(for: .seconds(1)); scanning = true } }
-        .onDisappear { film?.cancel() }
+        .onAppear { PostureService.shared.onPose = { [model] front, _, gaze in model.follow(front, gaze) } }
+        .onDisappear {
+            film?.cancel()
+            PostureService.shared.onPose = nil
+        }
     }
 
     private var head: some View {

@@ -8,6 +8,7 @@ struct HeadScanView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var scanner: HeadScanner?
+    @State private var voice = Voice()
     /// Der fertige Kopf steht da
     @State private var shown = false
     @State private var round = 0
@@ -21,6 +22,7 @@ struct HeadScanView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear {
             scanner?.end()
+            voice.close(now: !shown)
             UIApplication.shared.isIdleTimerDisabled = false
         }
     }
@@ -29,8 +31,9 @@ struct HeadScanView: View {
         // Verglichen wird immer mit dem ersten, deshalb wird der neue genau darauf gelegt
         let first = HeadPlan.sorted(store.data).first { $0.day != store.today }?.file
         let before = await Task.detached(priority: .userInitiated) { first.flatMap(HeadVault.map) }.value
-        let s = HeadScanner(before: before)
+        guard !Task.isCancelled else { return }
         scanner?.end()
+        let s = HeadScanner(before: before, voice: voice)
         scanner = s
         withAnimation(.snappy) { shown = false }
         await s.begin()
@@ -52,7 +55,7 @@ struct HeadScanView: View {
                     .opacity(shown || s.trouble != nil ? 0 : 1)
                     .allowsHitTesting(false)
             }
-            .frame(height: 452)
+            .frame(minHeight: 360, maxHeight: 452)
             .padding(.horizontal, -24)
             .accessibilityHidden(true)
             Spacer(minLength: 0)
@@ -73,14 +76,15 @@ struct HeadScanView: View {
         let look = await Task.detached(priority: .userInitiated) { HoloModel.Look([map]) }.value
         let m = s.model
         // Ab hier steht er da, wie andere dich sehen
-        (m.look, m.mirror) = (look, false)
-        m.free()
-        m.stand(0, 4)
-        m.zoom = 1.46
+        (m.look, m.mirror, m.zoom) = (look, false, 1.46)
+        m.aim(Demo.isOn ? 24 : 0, -4, 0)
         if !calm { m.sweep(2.6, reveal: true) }
-        m.turns = !calm && !Demo.isOn
         _ = store.add(map)
         withAnimation(.smooth(duration: 0.9)) { shown = true }
+        // Erst die Linie, dann dreht er sich
+        try? await Task.sleep(for: .seconds(calm ? 0.5 : 2.4))
+        m.turns = !calm && !Demo.isOn
+        m.free()
     }
 
     // MARK: Worte und Knöpfe
@@ -102,16 +106,17 @@ struct HeadScanView: View {
         case .denied: return ("Die Kamera ist gesperrt", "Erlaub sie Ascend in den Einstellungen, dann geht es los.")
         case .broken: return ("Die Kamera ist gerade nicht frei", "Schließ andere Apps mit Kamera und versuch es nochmal.")
         case .unfit: return ("Hier geht es leider nicht", "Dafür braucht es ein iPhone mit Face ID.")
+        case .thin: return ("Das war zu wenig", "Geh etwas näher ran und dreh den Kopf langsamer.")
         case nil: break
         }
         if shown { return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "In einem Monat scannst du nochmal. Dann siehst du von allen Seiten, was sich verändert hat.") }
         switch s.snag {
-        case .face where s.step == .look: return ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.")
+        case .face: return s.step == .look ? ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.") : ("Etwas zurückdrehen", "Die Kamera sieht dein Gesicht gerade nicht.")
         case .near: return ("Etwas weiter weg", "Etwa 30 Zentimeter sind gut.")
         case .far: return ("Etwas näher ran", "Etwa 30 Zentimeter sind gut.")
         case .fast: return ("Langsamer", "Sonst verwischt es.")
         case .mouth: return ("Mund zu", "Und möglichst nicht reden.")
-        case .none, .face: break
+        case .none: break
         }
         switch s.step {
         case .look: return ("Schau geradeaus", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg. Brille und Mütze ab.")
@@ -131,7 +136,7 @@ struct HeadScanView: View {
             } else if s.trouble == .denied {
                 Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton())
                 quiet("Nochmal versuchen") { round += 1 }
-            } else if s.trouble == .broken {
+            } else if s.trouble == .broken || s.trouble == .thin {
                 Button("Nochmal versuchen") { round += 1 }.buttonStyle(SolidButton())
             } else if s.enough {
                 quiet("Reicht so") { s.enoughNow() }.transition(.opacity)

@@ -50,7 +50,7 @@ final class DemoHead: HeadSource {
         news = nil
     }
 
-    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap { await room.map }
+    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? { await room.map }
 
     private static func view(_ t: Float) -> (yaw: Float, pitch: Float, roll: Float) {
         let v = HeadPlay.turn(t)

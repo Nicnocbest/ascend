@@ -1,12 +1,16 @@
 import ARKit
+import AVFoundation
 import Observation
-import UIKit
 
 /// Scannt den Kopf mit der Face-ID-Kamera. Es entsteht nur die Form aus Punkten, kein Foto und kein Video, und nichts verlässt das iPhone.
 @MainActor
 @Observable
 final class HeadScanner {
-    enum Trouble { case denied, broken, unfit }
+    enum Trouble {
+        case denied, broken, unfit
+        /// Zu wenig gesehen
+        case thin
+    }
 
     /// Was gerade dazwischenkommt
     enum Snag { case none, face, near, far, fast, mouth }
@@ -26,7 +30,7 @@ final class HeadScanner {
     @ObservationIgnored let model = HoloModel()
     @ObservationIgnored private var eye: (any HeadSource)?
     @ObservationIgnored private var guide = HeadGuide()
-    @ObservationIgnored private let voice = Voice()
+    @ObservationIgnored private let voice: Voice
     @ObservationIgnored private let before: HeadMap?
     @ObservationIgnored private var over = false
     @ObservationIgnored private var bad = 0
@@ -36,8 +40,8 @@ final class HeadScanner {
     private var sign: Float { guide.sign ?? (UserDefaults.standard.integer(forKey: Self.key) < 0 ? -1 : 1) }
 
     /// before: der erste Scan. Auf den wird der neue gelegt.
-    init(before: HeadMap? = nil) {
-        self.before = before
+    init(before: HeadMap?, voice: Voice) {
+        (self.before, self.voice) = (before, voice)
         (model.turns, model.tall) = (false, 440)
         model.stand(0, 0)
     }
@@ -58,7 +62,6 @@ final class HeadScanner {
         over = true
         eye?.stop()
         eye = nil
-        voice.close(now: result == nil)
     }
 
     /// Reicht so
@@ -88,15 +91,14 @@ final class HeadScanner {
         if news { next() }
     }
 
-    /// Erst melden, wenn es ein paar Bilder lang so ist
+    /// Erst melden, wenn es ein paar Bilder lang so ist. Ganz zur Seite gedreht sieht dich die Kamera kurz nicht, das ist in Ordnung.
     private func tell(_ s: Snag) {
         bad = s == .none ? 0 : bad + 1
-        let now = bad >= 8 ? s : .none
+        let now = bad >= (s == .face && step != .look ? 60 : 8) ? s : .none
         guard now != snag else { return }
         snag = now
         switch now {
-        // Ganz zur Seite gedreht sieht dich die Kamera kurz nicht, das ist in Ordnung
-        case .face: if step == .look { say("Ich sehe dein Gesicht nicht.") }
+        case .face: say(step == .look ? "Ich sehe dein Gesicht nicht." : "Dreh den Kopf etwas zurück.")
         case .near: say("Etwas weiter weg.")
         case .far: say("Etwas näher ran.")
         case .fast: say("Langsamer.")
@@ -126,6 +128,7 @@ final class HeadScanner {
             let m = await e.finish(HeadVault.neutral, onto: before, mirrored: side < 0)
             e.stop()
             guard !over else { return }
+            guard let m else { trouble = .thin; return }
             result = m
             say("Fertig. Das bist du.")
         }
@@ -152,7 +155,8 @@ protocol HeadSource: AnyObject {
     var news: ((HeadNews) -> Void)? { get set }
     func start()
     func stop()
-    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap
+    /// nil: zu wenig gesehen
+    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap?
 }
 
 /// Die Face-ID-Kamera über ARKit
@@ -181,7 +185,7 @@ final class HeadEye: HeadSource {
         session.pause()
     }
 
-    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap {
+    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? {
         session.pause()
         return await work.finish(neutral, onto: before, mirrored: mirrored)
     }
@@ -266,7 +270,7 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
         // Dreht er sich zu schnell, passen Tiefe und Lage nicht zusammen
         if let b = before, at > b.at, acos(max(-1, min(1, b.front.dot(face.z)))) * 180 / .pi / Float(at - b.at) > 130 { return .fast }
         let away = (camera.t - face.t).size
-        return away < 200 ? .near : away > 600 ? .far : open > 0.22 ? .mouth : .none
+        return away < 200 ? .near : away > 600 ? .far : open > 0.3 ? .mouth : .none
     }
 
     private static func copy(_ d: AVDepthData) -> (values: [Float], width: Int, height: Int)? {
@@ -283,9 +287,10 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
         return (out, w, h)
     }
 
-    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap {
+    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? {
         await withCheckedContinuation { c in
             maths.async { [self] in
+                guard builder.share(.face) > 0.6 else { c.resume(returning: nil); return }
                 UserDefaults.standard.set(builder.way, forKey: Self.key)
                 c.resume(returning: builder.finish(neutral, onto: before, mirrored: mirrored))
             }
