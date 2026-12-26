@@ -69,6 +69,7 @@ enum Demo {
             if v == "once" { d.settings.wake?.once = .init(day: today + 1, hour: 5.75) }
         }
         d.settings.onboarded = true
+        d.heads = DemoHead.scans(today)
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29
         d.settings.neckCut = today - 5

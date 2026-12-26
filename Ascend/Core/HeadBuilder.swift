@@ -64,6 +64,9 @@ final class HeadBuilder {
     /// Ab diesem Gewicht gilt eine Stelle als gesehen
     static let enough: Float = 0.45
 
+    /// way: So lag das Bild beim letzten Scan, dann stimmt es meistens von Anfang an
+    init(way: Int = 0) { self.way = (0..<4).contains(way) ? way : 0 }
+
     private func reset() {
         for k in 0..<HeadMap.count { r[k] = 0; w[k] = 0; born[k] = 0; other[k] = 0; doubt[k] = 0 }
         shots = 0
@@ -147,8 +150,9 @@ final class HeadBuilder {
                     let kink = lim * 0.7, h1 = l + r - 2 * z, h2 = a + b - 2 * z
                     guard abs(h1) < kink, abs(h2) < kink else { continue }
                     let fu = Float(u), fv = Float(v), ray = lens.ray(fu, fv), c = ray * z
-                    let tu = lens.ray(fu + 2, fv) * r - lens.ray(fu - 2, fv) * l, tv = lens.ray(fu, fv + 2) * b - lens.ray(fu, fv - 2) * a
-                    let n = tu.cross(tv).unit, face = abs(n.dot(ray.unit))
+                    let r3: P3 = lens.ray(fu + 2, fv) * r, l3: P3 = lens.ray(fu - 2, fv) * l
+                    let b3: P3 = lens.ray(fu, fv + 2) * b, a3: P3 = lens.ray(fu, fv - 2) * a
+                    let n: P3 = (r3 - l3).cross(b3 - a3).unit, face = abs(n.dot(ray.unit))
                     guard face > 0.24 else { continue }
                     let p = pose.back(c), h = p.z - HeadMap.axis
                     let flat: Float = p.x * p.x + h * h
@@ -273,15 +277,32 @@ final class HeadBuilder {
         return m.smoothed(2)
     }
 
-    /// Der ganze Kopf: Gemessenes und ringsum ergänzt. before: Ein früherer Scan, auf den er gelegt wird, damit sich beide vergleichen lassen
-    func finish(_ neutral: HeadMap, onto before: HeadMap? = nil) -> HeadMap {
-        var m = measured()
-        if let before { m = m.moved(m.fit(to: before, HeadMap.bone)) } else { m = m.moved(m.fit(to: neutral.rated, HeadMap.bone)) }
-        return m.filled(neutral)
+    /// Der ganze Kopf: Gemessenes und ringsum ergänzt.
+    /// before: ein früherer Scan, auf den er gelegt wird, damit sich beide vergleichen lassen.
+    /// mirrored: Die Kamera hat links und rechts vertauscht. Gibt es einen früheren Scan, zählt, was zu dem besser passt, denn kein Gesicht ist auf beiden Seiten gleich.
+    func finish(_ neutral: HeadMap, onto before: HeadMap? = nil, mirrored: Bool = false) -> HeadMap {
+        let raw = measured()
+        func lay(_ m: HeadMap) -> HeadMap { m.moved(m.fit(to: before ?? neutral.rated, HeadMap.bone)) }
+        let m = lay(mirrored ? raw.mirrored : raw)
+        guard let before, raw.seen.contains(where: { $0 > 0 }) else { return m.filled(neutral) }
+        let other = lay(mirrored ? raw : raw.mirrored)
+        return (other.apart(from: before) < m.apart(from: before) * 0.75 ? other : m).filled(neutral)
     }
 }
 
 extension HeadMap {
+    /// Mittlerer Abstand zweier Scans im Gesicht, in mm
+    func apart(from o: HeadMap) -> Float {
+        var s: Float = 0, n: Float = 0
+        for i in stride(from: Int(Self.row(62)), to: Int(Self.row(-66)), by: 2) {
+            for a in stride(from: -100, through: 100, by: 2) {
+                let k = i * Self.cols + (a + Self.cols) % Self.cols
+                if r[k] > 0, o.r[k] > 0, seen[k] > 0.3, o.seen[k] > 0.3 { s += min(6, abs(r[k] - o.r[k])); n += 1 }
+            }
+        }
+        return n > 400 ? s / n : 9
+    }
+
     /// Derselbe Kopf, als wäre alles daran gemessen. Damit lässt sich etwas an ihm ausrichten.
     var rated: HeadMap {
         var m = self

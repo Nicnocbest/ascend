@@ -29,6 +29,7 @@ struct JourneyView: View {
                     .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { place.head = $0 }
                     // Nur hochrollen, wenn der Vergleich oben angeschnitten ist
                     StoryView(angle: angle) { if place.y > place.head + 16 { page.scrollTo(StoryView.top, anchor: .top) } }
+                    HoloCard().padding(.top, 38)
                     ModCutCard().padding(.top, 38)
                     body_.padding(.top, 38)
                     strength.padding(.top, 38)

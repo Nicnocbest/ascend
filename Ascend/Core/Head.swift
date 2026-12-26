@@ -83,6 +83,8 @@ struct HeadMap: Equatable {
 
     /// Richtung von der Achse weg. Spalte 0 zeigt nach vorn.
     static func out(_ col: Int) -> P3 { P3(sines[col], 0, cosines[col]) }
+    /// Winkel einer Spalte, 0 ist vorn, ±180 hinten
+    static func degrees(_ col: Int) -> Float { Float(col <= cols / 2 ? col : col - cols) * 360 / Float(cols) }
 
     static func point(_ row: Float, _ col: Float, _ r: Float) -> P3 {
         let a = col * turn
@@ -193,8 +195,7 @@ extension HeadMap {
         var list: [P3] = []
         for i in stride(from: 0, to: Self.rows, by: 2) {
             for j in stride(from: 0, to: Self.cols, by: 2) where seen[i * Self.cols + j] > 0.3 && r[i * Self.cols + j] > 0 {
-                let side = Float(j <= Self.cols / 2 ? j : j - Self.cols) * 360 / Float(Self.cols)
-                if fixed(Self.height(Float(i)), side) { list.append(Self.point(Float(i), Float(j), r[i * Self.cols + j])) }
+                if fixed(Self.height(Float(i)), Self.degrees(j)) { list.append(Self.point(Float(i), Float(j), r[i * Self.cols + j])) }
             }
         }
         guard list.count > 200 else { return pose }

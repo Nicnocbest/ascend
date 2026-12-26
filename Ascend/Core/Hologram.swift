@@ -6,12 +6,13 @@ struct HoloGrid {
     /// Je Punkt Höhe, Sinus und Kosinus des Winkels
     fileprivate var at: [Float] = []
     fileprivate var row: [Int32] = [], col: [Float] = []
-    /// mm zwischen zwei Punkten
-    let gap: Float
+    /// mm zwischen zwei Punkten und zwischen zwei Reihen
+    let gap: Float, high: Float
     var count: Int { row.count }
 
     init(_ m: HeadMap, every: Int = 1, gap: Float = 2) {
         self.gap = max(gap, Float(every) * HeadMap.step)
+        high = Float(every) * HeadMap.step
         let cols = HeadMap.cols
         for i in stride(from: 2, to: HeadMap.rows - 2, by: every) {
             // Von vorn nach beiden Seiten, dann trifft sich die Naht hinten
@@ -69,10 +70,14 @@ struct HoloGrid {
     /// Was beim Scannen schon da ist, und wann es dazukam
     func live(_ b: HeadBuilder) -> (form: Form, born: [Float]) {
         var m = HeadMap()
-        for k in 0..<HeadMap.count where b.w[k] >= HeadBuilder.enough { m.r[k] = b.r[k]; m.seen[k] = 1 }
+        for k in 0..<HeadMap.count where b.w[k] >= HeadBuilder.enough { m.r[k] = b.r[k] }
+        return live(m, b.born)
+    }
+
+    func live(_ m: HeadMap, _ born: [Float]) -> (form: Form, born: [Float]) {
         var f = form(m)
         for k in 0..<count { f.v[k * Form.size + 5] = 0 }
-        return (f, pick(b.born))
+        return (f, pick(born))
     }
 
     /// Ein Wert je Stelle der Karte, zum Beispiel die Veränderung, auf diesem Muster
@@ -295,5 +300,15 @@ final class HoloPaint {
                 }
             }
         }
+    }
+}
+
+extension HeadMap {
+    /// Muster für den Scan. Es reicht etwas über den neutralen Kopf hinaus, damit auch hohe Haare Punkte bekommen.
+    var roomy: HeadMap {
+        var m = self
+        let foot = Int(Self.row(118))
+        for i in 0..<foot { for j in 0..<Self.cols { m.r[i * Self.cols + j] = i > 3 ? max(20, r[foot * Self.cols + j] * (0.35 + 0.65 * Float(i) / Float(foot))) : 0 } }
+        return m
     }
 }

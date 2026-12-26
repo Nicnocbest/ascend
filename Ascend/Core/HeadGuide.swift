@@ -57,3 +57,41 @@ struct HeadGuide: Equatable {
         }
     }
 }
+
+extension HeadPose {
+    /// Wie der Kopf für jemanden steht, der von der Kamera aus auf ihn schaut und selbst aufrecht ist. In Grad: zur Seite (plus nach dessen rechts), nach oben, geneigt
+    static func facing(_ head: HeadPose, from eye: P3) -> (yaw: Float, pitch: Float, roll: Float) {
+        let to = (eye - head.t).unit
+        // Liegt das iPhone genau darüber oder darunter, gibt es kein Oben. Dann gilt das des Kopfs.
+        var right = P3(0, 1, 0).cross(to)
+        if right.size < 0.15 { right = head.y.cross(to) }
+        right = right.unit
+        let up = to.cross(right), k = 180 / Float.pi
+        let f = P3(head.z.dot(right), head.z.dot(up), head.z.dot(to)), y = P3(head.y.dot(right), head.y.dot(up), head.y.dot(to))
+        let yaw = atan2(f.x, f.z), pitch = asin(max(-1, min(1, f.y)))
+        // Was nach Drehen und Heben noch an Neigung übrig ist
+        let side = P3(cos(yaw), 0, -sin(yaw)), top = P3(f.x, f.y, f.z).cross(side)
+        return (yaw * k, pitch * k, -atan2(y.dot(side), y.dot(top)) * k)
+    }
+}
+
+/// Ein Strich im Ring um den Scan
+struct ScanTick {
+    /// Oben ist 0, im Uhrzeigersinn
+    var angle: Double
+    var long: Double, light: Double
+
+    static let count = 96
+
+    /// part: links, rechts, runter, hoch. Jedes Viertel füllt sich von seiner Mitte aus.
+    static func all(_ part: [Float], _ step: HeadGuide.Step) -> [ScanTick] {
+        guard part.count == 4 else { return [] }
+        return (0..<count).map { n in
+            let turn = Double(n) / Double(count) * 4, q = Int((turn + 0.5).rounded(.down)) % 4, off = abs(turn - (turn + 0.5).rounded(.down)) * 2
+            let k = [3, 1, 2, 0][q], lit = max(0, min(1, (Double(part[k]) * 1.2 - off) / 0.2))
+            // Wo es gerade hingeht, sind sie schon etwas heller
+            let next = step.rawValue - 1 == k ? 0.42 - 0.2 * off : 0.2
+            return ScanTick(angle: Double(n) / Double(count) * 2 * .pi, long: 10 + 9 * lit, light: next + (1 - next) * lit)
+        }
+    }
+}

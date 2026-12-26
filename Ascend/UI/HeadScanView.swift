@@ -1,0 +1,168 @@
+import SwiftUI
+import UIKit
+
+/// Der Scan: Aus deinem Gesicht werden Lichtpunkte, und der Kopf dreht sich mit wie im Spiegel.
+struct HeadScanView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var scanner: HeadScanner?
+    /// Der fertige Kopf steht da
+    @State private var shown = false
+    @State private var round = 0
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let s = scanner { page(s) }
+        }
+        .task(id: round) { await start() }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear {
+            scanner?.end()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    private func start() async {
+        // Verglichen wird immer mit dem ersten, deshalb wird der neue genau darauf gelegt
+        let first = HeadPlan.sorted(store.data).first { $0.day != store.today }?.file
+        let before = await Task.detached(priority: .userInitiated) { first.flatMap(HeadVault.map) }.value
+        let s = HeadScanner(before: before)
+        scanner?.end()
+        scanner = s
+        withAnimation(.snappy) { shown = false }
+        await s.begin()
+    }
+
+    private func page(_ s: HeadScanner) -> some View {
+        VStack(spacing: 0) {
+            Button { dismiss() } label: { GlassIcon(name: "xmark", size: 15) }
+                .buttonStyle(.plain).accessibilityLabel(shown ? "Schließen" : "Abbrechen")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
+            ZStack {
+                Hologram(model: s.model)
+                    .contentShape(.rect)
+                    .gesture(SidePan(changed: { if shown { s.model.drag($0) } }, ended: { s.model.drop() }))
+                ScanRing(part: s.part, step: s.step)
+                    .frame(width: 344, height: 344)
+                    .scaleEffect(shown ? 1.2 : 1)
+                    .opacity(shown || s.trouble != nil ? 0 : 1)
+                    .allowsHitTesting(false)
+            }
+            .frame(height: 452)
+            .padding(.horizontal, -24)
+            .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            words(s)
+            buttons(s).padding(.top, 20)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .animation(.snappy(duration: 0.3), value: s.enough)
+        .onChange(of: s.result != nil) { _, there in if there { Task { await show(s) } } }
+        .sensoryFeedback(.impact(weight: .medium), trigger: s.step) { a, b in b.rawValue > a.rawValue && b != .done }
+        .sensoryFeedback(.success, trigger: shown) { _, now in now }
+    }
+
+    /// Aus dem Gescannten wird der ganze Kopf. Hinter der Linie erscheint, was die Kamera nicht sehen konnte.
+    private func show(_ s: HeadScanner) async {
+        guard let map = s.result else { return }
+        let look = await Task.detached(priority: .userInitiated) { HoloModel.Look([map]) }.value
+        let m = s.model
+        // Ab hier steht er da, wie andere dich sehen
+        (m.look, m.mirror) = (look, false)
+        m.free()
+        m.stand(0, 4)
+        m.zoom = 1.46
+        if !calm { m.sweep(2.6, reveal: true) }
+        m.turns = !calm && !Demo.isOn
+        _ = store.add(map)
+        withAnimation(.smooth(duration: 0.9)) { shown = true }
+    }
+
+    // MARK: Worte und Knöpfe
+
+    private func words(_ s: HeadScanner) -> some View {
+        let w = said(s)
+        return VStack(spacing: 8) {
+            Text(w.big).font(.system(size: 32, weight: .bold)).minimumScaleFactor(0.7).lineLimit(2)
+                .contentTransition(.opacity).accessibilityAddTraits(.isHeader)
+            Text(w.small).font(.body).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .top)
+        .animation(.snappy(duration: 0.25), value: w.big)
+    }
+
+    private func said(_ s: HeadScanner) -> (big: String, small: String) {
+        switch s.trouble {
+        case .denied: return ("Die Kamera ist gesperrt", "Erlaub sie Ascend in den Einstellungen, dann geht es los.")
+        case .broken: return ("Die Kamera ist gerade nicht frei", "Schließ andere Apps mit Kamera und versuch es nochmal.")
+        case .unfit: return ("Hier geht es leider nicht", "Dafür braucht es ein iPhone mit Face ID.")
+        case nil: break
+        }
+        if shown { return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "In einem Monat scannst du nochmal. Dann siehst du von allen Seiten, was sich verändert hat.") }
+        switch s.snag {
+        case .face where s.step == .look: return ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.")
+        case .near: return ("Etwas weiter weg", "Etwa 30 Zentimeter sind gut.")
+        case .far: return ("Etwas näher ran", "Etwa 30 Zentimeter sind gut.")
+        case .fast: return ("Langsamer", "Sonst verwischt es.")
+        case .mouth: return ("Mund zu", "Und möglichst nicht reden.")
+        case .none, .face: break
+        }
+        switch s.step {
+        case .look: return ("Schau geradeaus", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg. Brille und Mütze ab.")
+        case .first: return ("Langsam nach links", "Nur der Kopf dreht sich, das iPhone bleibt still.")
+        case .second: return ("Langsam nach rechts", "So weit, wie es bequem geht.")
+        case .down: return ("Langsam nach unten", "Der Blick bleibt beim iPhone.")
+        case .up: return ("Langsam nach oben", "Gleich ist es geschafft.")
+        case .done: return ("Einen Moment", "Ascend setzt alles zusammen.")
+        }
+    }
+
+    @ViewBuilder private func buttons(_ s: HeadScanner) -> some View {
+        VStack(spacing: 4) {
+            if shown {
+                Button("Fertig") { dismiss() }.buttonStyle(SolidButton())
+                quiet("Nochmal scannen") { round += 1 }
+            } else if s.trouble == .denied {
+                Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }.buttonStyle(SolidButton())
+                quiet("Nochmal versuchen") { round += 1 }
+            } else if s.trouble == .broken {
+                Button("Nochmal versuchen") { round += 1 }.buttonStyle(SolidButton())
+            } else if s.enough {
+                quiet("Reicht so") { s.enoughNow() }.transition(.opacity)
+            }
+        }
+        .frame(minHeight: 108, alignment: .bottom)
+    }
+
+    private func quiet(_ name: String, _ run: @escaping () -> Void) -> some View {
+        Button(name, action: run).font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton())
+    }
+}
+
+/// Striche rundherum wie beim Einrichten von Face ID. Sie leuchten auf der Seite, zu der der Kopf schon geschaut hat.
+private struct ScanRing: View {
+    /// Links, rechts, runter, hoch, je 0 bis 1
+    var part: [Float]
+    var step: HeadGuide.Step
+
+    var body: some View {
+        Canvas { c, size in
+            let r = Double(min(size.width, size.height)) / 2 - 2, x = Double(size.width) / 2, y = Double(size.height) / 2
+            for t in ScanTick.all(part, step) {
+                let s = sin(t.angle), k = -cos(t.angle)
+                let p = Path { p in
+                    p.move(to: CGPoint(x: x + s * r, y: y + k * r))
+                    p.addLine(to: CGPoint(x: x + s * (r - t.long), y: y + k * (r - t.long)))
+                }
+                c.stroke(p, with: .color(.white.opacity(t.light)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

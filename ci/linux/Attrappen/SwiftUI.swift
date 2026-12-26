@@ -143,7 +143,8 @@ public struct Tab<V: Hashable, C: View>: Prim { public nonisolated init<S: Strin
 public protocol ToolbarContent {}
 public enum ToolbarItemPlacement { case primaryAction, confirmationAction, cancellationAction, topBarLeading, topBarTrailing }
 public struct ToolbarItem<C: View>: ToolbarContent { public init(placement: ToolbarItemPlacement, @ViewBuilder content: () -> C) {} }
-@resultBuilder public struct ToolbarBuilder { public static func buildBlock<C: ToolbarContent>(_ c: C) -> C { c }; public static func buildBlock<C: ToolbarContent, D: ToolbarContent>(_ c: C, _ d: D) -> C { c } }
+extension Optional: ToolbarContent where Wrapped: ToolbarContent {}
+@resultBuilder public struct ToolbarBuilder { public static func buildIf<C: ToolbarContent>(_ c: C?) -> C? { c }; public static func buildBlock<C: ToolbarContent>(_ c: C) -> C { c }; public static func buildBlock<C: ToolbarContent, D: ToolbarContent>(_ c: C, _ d: D) -> C { c } }
 
 // Zeichnen
 public struct GraphicsContext { public struct Shading { public static func color(_ c: Color) -> Shading { Shading() }; public static func linearGradient(_ g: Gradient, startPoint: CGPoint, endPoint: CGPoint) -> Shading { Shading() }; public static func radialGradient(_ g: Gradient, center: CGPoint, startRadius: CGFloat, endRadius: CGFloat) -> Shading { Shading() }; public static func tiledImage(_ i: Image, origin: CGPoint = .zero, scale: CGFloat = 1) -> Shading { Shading() } }
@@ -189,7 +190,7 @@ public enum Visibility { case hidden, visible, automatic }
 public struct ScrollIndicatorVisibility { public static let hidden = ScrollIndicatorVisibility() }
 public struct ButtonRepeatBehavior { public static let enabled = ButtonRepeatBehavior() }
 public enum ControlSize { case large, regular }
-public struct AccessibilityTraits: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let isHeader = Self(rawValue: 1), isSelected = Self(rawValue: 2), isButton = Self(rawValue: 4) }
+public struct AccessibilityTraits: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let isImage = Self(rawValue: 8), isHeader = Self(rawValue: 1), isSelected = Self(rawValue: 2), isButton = Self(rawValue: 4) }
 public struct AccessibilityChildBehavior { public static let ignore = AccessibilityChildBehavior(), combine = AccessibilityChildBehavior(), contain = AccessibilityChildBehavior() }
 public enum AccessibilityAdjustmentDirection { case increment, decrement }
 public enum NavigationBarDisplayMode { case inline, large }
@@ -392,6 +393,7 @@ public struct AnyTransition: Sendable {
 }
 extension View {
   public nonisolated func transition(_ t: AnyTransition) -> some View { EmptyView() }
+  public nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View, T>(_ s: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting data: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View { EmptyView() }
   public nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View>(_ s: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View { EmptyView() }
   public nonisolated func accessibilityAction<S: StringProtocol>(named name: S, _ handler: @escaping () -> Void) -> some View { EmptyView() }
 }

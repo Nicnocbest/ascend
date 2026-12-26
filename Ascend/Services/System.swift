@@ -401,8 +401,11 @@ struct BackupFile: FileDocument {
 
     struct Content: Codable {
         var data: AppData
+        /// Auch die Scans vom Kopf, mit Vorsatz am Namen
         var photos: [String: Data]
     }
+
+    private static let head = "kopf-"
 
     var raw: Data
 
@@ -410,6 +413,7 @@ struct BackupFile: FileDocument {
     init(_ store: AppStore) throws {
         var photos: [String: Data] = [:]
         for f in store.data.faces.map(\.file) + (store.data.skin ?? []).map(\.file) { if let d = try? Data(contentsOf: PhotoVault.url(f)) { photos[f] = d } }
+        for h in store.data.heads ?? [] { if let d = try? Data(contentsOf: HeadVault.url(h.file)) { photos[Self.head + h.file] = d } }
         let e = PropertyListEncoder()
         e.outputFormat = .binary
         raw = try e.encode(Content(data: store.data, photos: photos))
@@ -429,7 +433,8 @@ struct BackupFile: FileDocument {
     @MainActor
     static func restore(_ c: Content, into store: AppStore) throws {
         for (name, d) in c.photos where !name.contains("/") && !name.contains("..") {
-            try d.write(to: PhotoVault.url(name), options: [.atomic, .completeFileProtection])
+            let to = name.hasPrefix(head) ? HeadVault.url(String(name.dropFirst(head.count))) : PhotoVault.url(name)
+            try d.write(to: to, options: [.atomic, .completeFileProtection])
         }
         guard store.replace(with: c.data) else { throw CocoaError(.fileWriteUnknown) }
     }
