@@ -1,5 +1,5 @@
 @_exported import ImageIO
-open class VNRequest {}
+open class VNRequest { public var revision = 0 }
 open class VNObservation {}
 open class VNFaceObservation: VNObservation { public var boundingBox: CGRect { .zero }; public var roll: NSNumber? { nil }; public var yaw: NSNumber? { nil }; public var pitch: NSNumber? { nil }; public var landmarks: VNFaceLandmarks2D? { nil } }
 public final class VNFaceLandmarkRegion2D { public func pointsInImage(imageSize: CGSize) -> [CGPoint] { [] } }
@@ -17,3 +17,10 @@ public final class VNGeneratePersonSegmentationRequest: VNRequest { public enum 
 public struct VNImageOption: Hashable {}
 public final class VNImageRequestHandler { public init(cvPixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any]) {}; public init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any]) {}; public init(cgImage: CGImage, options: [VNImageOption: Any]) {}
   public func perform(_ r: [VNRequest]) throws {} }
+
+// Ein Bild als Zahlen. Revision 2 gibt es ab iOS 17
+open class VNImageBasedRequest: VNRequest { public var regionOfInterest = CGRect(x: 0, y: 0, width: 1, height: 1) }
+public let VNGenerateImageFeaturePrintRequestRevision1 = 1, VNGenerateImageFeaturePrintRequestRevision2 = 2
+public enum VNElementType: UInt, Sendable { case unknown, float, double }
+open class VNFeaturePrintObservation: VNObservation { public var elementType: VNElementType { .unknown }; public var elementCount: Int { 0 }; public var data: Data { Data() } }
+public final class VNGenerateImageFeaturePrintRequest: VNImageBasedRequest { public override init() {}; public var results: [VNFeaturePrintObservation]? { nil } }

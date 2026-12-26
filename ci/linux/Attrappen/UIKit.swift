@@ -1,7 +1,7 @@
 @_exported import AVFoundation
 public final class UIColor { public static let black = UIColor(), white = UIColor(), clear = UIColor(); public convenience init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) { self.init() }; public init(white: CGFloat, alpha: CGFloat) {}; public init() {}; public var cgColor: CGColor { CGColor() } }
 public final class CGColor {}
-open class UIView: NSObject { public override init() {}; public var bounds: CGRect { .zero }; open class var layerClass: AnyClass { CALayer.self }; public var layer: CALayer { CALayer() }; public var isOpaque = true; public var isUserInteractionEnabled = true; public var isAccessibilityElement = false; public var backgroundColor: UIColor? }
+open class UIView: NSObject { public override init() {}; open func layoutSubviews() {}; public func setNeedsLayout() {}; public var bounds: CGRect { .zero }; open class var layerClass: AnyClass { CALayer.self }; public var layer: CALayer { CALayer() }; public var isOpaque = true; public var isUserInteractionEnabled = true; public var isAccessibilityElement = false; public var backgroundColor: UIColor? }
 public final class UIImage: @unchecked Sendable { public init?(contentsOfFile: String) {}; public init(cgImage: CGImage) {}; public var cgImage: CGImage? { nil }; public func preparingForDisplay() -> UIImage? { self } }
 @MainActor public final class UIApplication { public static let shared = UIApplication(); public var isIdleTimerDisabled = false; public static let openSettingsURLString = ""; public static let openNotificationSettingsURLString = "" }
 @MainActor open class UIGestureRecognizer: NSObject { public enum State { case possible, began, changed, ended, cancelled, failed }; public nonisolated override init() {}; public var state: State { .possible }; public weak var delegate: UIGestureRecognizerDelegate?; public var view: UIView? { nil } }
@@ -63,4 +63,6 @@ public enum UIInterfaceOrientation: Int, Sendable { case unknown = 0, portrait, 
 
 extension UIView { public class func animate(withDuration duration: TimeInterval, animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {} }
 extension UIView { public var alpha: CGFloat { get { 1 } set {} } }
-public enum UIAccessibility { public struct Notification { public static let announcement = Notification(), layoutChanged = Notification(), screenChanged = Notification() }; public static func post(notification: Notification, argument: Any?) {} }
+
+public struct UIAccessibility { public struct Notification: RawRepresentable, Hashable, Sendable { public var rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let announcement = Notification(rawValue: 1008), layoutChanged = Notification(rawValue: 1001), screenChanged = Notification(rawValue: 1000) }
+  public static func post(notification: Notification, argument: Any?) {} }

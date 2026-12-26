@@ -76,6 +76,8 @@ enum Demo {
             d.settings.wake = d.settings.wake ?? Wake()
             d.settings.wake?.job = Wake.Job(rawValue: v) ?? .push
             d.settings.wake?.goal = Int(v)
+            // -code 4012345678901: Dieser Reiniger ist schon gemerkt
+            d.settings.wake?.code = value("-code")
         }
         // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }

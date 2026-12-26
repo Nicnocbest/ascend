@@ -502,7 +502,7 @@ final class FlowTests: XCTestCase {
         shot("wecker-schlaf")
     }
 
-    /// Klingelt er wirklich? iOS zeigt ihn selbst an, ohne eine Erweiterung in Ascend. Erst zur Probe, dann richtig, mit „Noch 9 Minuten“.
+    /// Klingelt er wirklich? iOS zeigt ihn selbst an, ohne eine Erweiterung in Ascend. Erst zur Probe, dann richtig. Schlummern gibt es nicht.
     func testAlarm() {
         launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "100"])
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -542,59 +542,45 @@ final class FlowTests: XCTestCase {
         let real = find("Guten Morgen").waitForExistence(timeout: 200)
         keep("wecker-klingelt")
         XCTAssert(real, "Klingelt")
-        press(["Noch 9 Minuten"], 0.72)
-        sleep(6)
-        keep("wecker-verschoben")
-        app.activate()
-        let again = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Nochmal klingelt es um'")).firstMatch
-        // Was „Noch 9 Minuten“ und das Ausmachen in Ascend auslösen, findet iOS nur bei einer App mit echtem Team in der Signatur.
-        // Hier gibt es keins, also muss man beides auf dem iPhone einmal selbst drücken.
-        let works = again.waitForExistence(timeout: 20)
-        if works {
-            shot("wecker-nochmal")
-            tap("Ich bin wach")
-            XCTAssert(app.staticTexts["Kein Wecker"].firstMatch.waitForExistence(timeout: 20), "Und ist dann aus")
-        } else {
-            // Er klingelt also noch. Sonst hielte der Test ihn gleich für den nächsten.
-            XCUIDevice.shared.press(.home)
-            stop()
-            XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 10), "Der alte ist aus")
-        }
-
-        // Und einmal ganz ausmachen: Ascend muss es im Hintergrund mitbekommen
-        app.terminate()
-        launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "30"])
-        sleep(5)
-        XCUIDevice.shared.press(.home)
-        XCTAssert(find("Guten Morgen").waitForExistence(timeout: 130), "Klingelt wieder")
+        XCTAssertFalse(home.buttons.matching(NSPredicate(format: "label CONTAINS '9 Minuten' OR label CONTAINS 'chlummer'")).firstMatch.exists, "Kein Schlummern")
         stop()
         XCTAssert(find("Guten Morgen").waitForNonExistence(timeout: 10), "Lässt sich ausmachen")
-        sleep(6)
+        sleep(30)
         keep("wecker-ausgemacht")
-        guard works else { return }
-        app.terminate()
-        launch(["-demo", "-tab", "0", "-open", "posture-log", "-share", "0.64"])
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wecker ausgemacht'")).firstMatch.waitForExistence(timeout: 20), "Steht im Protokoll")
-        shot("wecker-protokoll")
+        XCTAssertFalse(find("Guten Morgen").exists, "Ohne Aufgabe bleibt es dann still")
     }
 
     /// Wecker mit Aufgabe: Ausgemacht klingelt er wieder, bis die Liegestütze geschafft sind. Was die Kamera sieht, ist hier nur gespielt.
     func testTask() {
+        func starts(_ t: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch }
         launch(["-demo", "-tab", "0", "-open", "wake", "-wake", "on", "-today", "2027-01-20", "-hour", "21"])
-        let row = app.buttons["Aufgabe"].firstMatch
-        XCTAssert(row.waitForExistence(timeout: 20), "Zeile Aufgabe")
-        row.tap()
-        tap("10 Liegestütze")
-        XCTAssert(app.buttons["Nur die Liegestütze ausprobieren"].firstMatch.waitForExistence(timeout: 20), "Lässt sich ausprobieren")
+        // Lampe verbinden
+        XCTAssert(starts("Lampe, ").waitForExistence(timeout: 20), "Zeile Lampe")
+        starts("Lampe, ").tap()
+        XCTAssert(starts("Lampe 1").waitForExistence(timeout: 20), "Findet sie im WLAN")
+        starts("Lampe 1").tap()
+        XCTAssert(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Sonnenaufgang'")).firstMatch.waitForExistence(timeout: 10), "Geht vorher auf wie die Sonne")
+        shot("lampe")
+        app.navigationBars.buttons.firstMatch.tap()
+        // Aufgabe wählen
+        XCTAssert(starts("Aufgabe, ").waitForExistence(timeout: 20), "Zeile Aufgabe")
+        starts("Aufgabe, ").tap()
+        starts("Raus aus dem Bett").tap()
+        XCTAssert(starts("Raus aus dem Bett").isSelected, "Gewählt")
+        shot("aufgabe-bett")
+        starts("Liegestütze").tap()
+        XCTAssert(app.buttons["10"].firstMatch.waitForExistence(timeout: 10) && app.buttons["10"].firstMatch.isSelected, "Zehn, wenn nichts anderes gewählt ist")
         shot("aufgabe-an")
-        app.buttons["Nur die Liegestütze ausprobieren"].firstMatch.tap()
+        for _ in 0..<4 where !app.buttons["Jetzt ausprobieren"].firstMatch.isHittable { app.swipeUp() }
+        tap("Jetzt ausprobieren")
         let quit = app.buttons["Beenden"].firstMatch
         XCTAssert(quit.waitForExistence(timeout: 20), "Geht über allem auf")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Leg das iPhone'")).firstMatch.waitForExistence(timeout: 15), "Das Licht ist an, dann kommen die Liegestütze")
         shot("aufgabe-anfang")
         quit.tap()
         XCTAssert(quit.waitForNonExistence(timeout: 10), "Und wieder zu")
 
-        // Er klingelt, wird ausgemacht und klingelt eine Minute später nochmal
+        // Er klingelt, wird ausgemacht und klingelt gleich nochmal
         launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "3000", "-task", "5", "-pushes", "go"])
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func find(_ text: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }

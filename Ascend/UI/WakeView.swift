@@ -6,6 +6,8 @@ struct WakeView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @State private var blocked = false
+    /// Für die Bilder gleich eine Seite weiter: -page lamp oder job
+    @State private var ahead = Demo.value("-page")
     private let service = AlarmService.shared
 
     private var wake: Wake { store.data.settings.wake ?? Wake(work: false) }
@@ -22,6 +24,7 @@ struct WakeView: View {
         .navigationTitle("Wecker")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Ink.gain)
+        .navigationDestination(item: $ahead) { p in if p == "lamp" { LampView() } else { JobView() } }
         .task { service.sync() }
         .alert("Ascend darf keinen Wecker stellen", isPresented: $blocked) {
             Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
