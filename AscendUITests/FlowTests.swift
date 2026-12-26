@@ -44,8 +44,14 @@ final class FlowTests: XCTestCase {
         let there = save.waitForExistence(timeout: 25)
         shot("sicherung-dialog")
         guard there else { return print("Dateidialog:", app.buttons.allElementsBoundByIndex.map(\.label)) }
-        save.tap()
-        XCTAssert(app.staticTexts["Gesichert"].firstMatch.waitForExistence(timeout: 25), "Gemerkt")
+        // Ist der Dialog gerade erst da, geht der erste Tipp manchmal ins Leere
+        let safe = app.staticTexts["Gesichert"].firstMatch
+        for _ in 0..<4 where !safe.exists {
+            if save.exists, save.isHittable { save.tap() }
+            _ = safe.waitForExistence(timeout: 12)
+        }
+        shot("sicherung-danach")
+        XCTAssert(safe.exists, "Gemerkt")
         shot("gesichert")
         tap("Fertig")
         XCTAssert(card.waitForNonExistence(timeout: 10), "Der Hinweis ist weg")
@@ -143,6 +149,7 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts["Erstes Training"].waitForExistence(timeout: 20), "Das erste Abzeichen")
         shot("feier")
         tap("Weiter")
+        if !app.staticTexts["Erstes Training"].waitForNonExistence(timeout: 6) { tap("Weiter") }
 
         // Fitbit von Hand
         tap("Einstellungen")
