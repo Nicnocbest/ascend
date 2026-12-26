@@ -60,3 +60,6 @@ public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { CGColorSpace() }
 extension CGContext { public func clip() {}; public func drawRadialGradient(_ gradient: CGGradient, startCenter: CGPoint, startRadius: CGFloat, endCenter: CGPoint, endRadius: CGFloat, options: CGGradientDrawingOptions) {} }
 extension ProcessInfo { public var isLowPowerModeEnabled: Bool { false } }
 public enum UIInterfaceOrientation: Int, Sendable { case unknown = 0, portrait, portraitUpsideDown, landscapeLeft, landscapeRight }
+
+extension UIView { public class func animate(withDuration duration: TimeInterval, animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {} }
+extension UIView { public var alpha: CGFloat { get { 1 } set {} } }

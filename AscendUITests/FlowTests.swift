@@ -544,4 +544,56 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Wecker ausgemacht'")).firstMatch.waitForExistence(timeout: 20), "Steht im Protokoll")
         shot("wecker-protokoll")
     }
+
+    /// Wecker mit Aufgabe: Ausgemacht klingelt er wieder, bis die Liegestütze geschafft sind. Was die Kamera sieht, ist hier nur gespielt.
+    func testTask() {
+        launch(["-demo", "-tab", "0", "-open", "wake", "-wake", "on", "-today", "2027-01-20", "-hour", "21"])
+        let row = app.buttons["Aufgabe"].firstMatch
+        XCTAssert(row.waitForExistence(timeout: 20), "Zeile Aufgabe")
+        row.tap()
+        tap("10 Liegestütze")
+        XCTAssert(app.buttons["Nur die Liegestütze ausprobieren"].firstMatch.waitForExistence(timeout: 20), "Lässt sich ausprobieren")
+        shot("aufgabe-an")
+        app.buttons["Nur die Liegestütze ausprobieren"].firstMatch.tap()
+        let quit = app.buttons["Beenden"].firstMatch
+        XCTAssert(quit.waitForExistence(timeout: 20), "Geht über allem auf")
+        shot("aufgabe-anfang")
+        quit.tap()
+        XCTAssert(quit.waitForNonExistence(timeout: 10), "Und wieder zu")
+
+        // Er klingelt, wird ausgemacht und klingelt eine Minute später nochmal
+        launch(["-demo", "-tab", "0", "-open", "wake", "-alarm", "1", "-ring", "3000", "-task", "5", "-pushes", "go"])
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func find(_ text: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        func keep(_ name: String) {
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            (a.name, a.lifetime) = (name, .keepAlways)
+            add(a)
+        }
+        func stop() {
+            let b = home.buttons.matching(NSPredicate(format: "label IN %@", ["Stopp", "Stop", "Beenden", "Schließen", "Close"])).firstMatch
+            if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: 0.86, dy: 0.066)).tap() }
+        }
+        addTeardownBlock { if find("dann ist Ruhe").exists { stop() } }
+        let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
+        if ask.waitForExistence(timeout: 20) { ask.tap() }
+        tap("In 10 Sekunden testen")
+        XCUIDevice.shared.press(.home)
+        XCTAssert(find("dann ist Ruhe").waitForExistence(timeout: 40), "Klingelt")
+        keep("aufgabe-klingelt")
+        stop()
+        XCTAssert(find("dann ist Ruhe").waitForNonExistence(timeout: 10), "Ist kurz still")
+        let again = find("dann ist Ruhe").waitForExistence(timeout: 100)
+        keep("aufgabe-klingelt-wieder")
+        XCTAssert(again, "Klingelt wieder")
+        app.activate()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Noch 2'")).firstMatch.waitForExistence(timeout: 60), "Zählt mit")
+        shot("aufgabe-mitten")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'So geht das'")).firstMatch.waitForExistence(timeout: 40), "Geschafft")
+        XCTAssert(find("dann ist Ruhe").waitForNonExistence(timeout: 10), "Jetzt ist er still")
+        XCTAssert(app.buttons["In 10 Sekunden testen"].firstMatch.waitForExistence(timeout: 20), "Danach geht es da weiter, wo du warst")
+        sleep(75)
+        keep("aufgabe-ruhe")
+        XCTAssertFalse(find("dann ist Ruhe").exists, "Und bleibt still")
+    }
 }

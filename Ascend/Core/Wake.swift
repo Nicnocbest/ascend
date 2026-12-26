@@ -41,15 +41,17 @@ extension Wake {
 
     /// Eine offene Aufgabe
     struct Duty: Equatable {
+        /// real: Er hat geklingelt. early: Du machst sie von selbst schon kurz vorher. drill: nur zum Ausprobieren
+        enum Kind { case real, early, drill }
+
         var goal: Int
         /// Seit wann es klingelt
         var since: Date
-        /// Nur zum Ausprobieren
-        var drill = false
+        var kind = Kind.real
 
-        var ends: Date { since.addingTimeInterval(drill ? 10 * 60 : Double(Wake.patience) * 60) }
+        var ends: Date { since.addingTimeInterval(kind == .drill ? 10 * 60 : Double(Wake.patience) * 60) }
         /// So viele Minuten nach dem Ausmachen geht es weiter. Beim Ausprobieren willst du nicht lange warten.
-        var again: Double { drill ? 1 : Wake.again }
+        var again: Double { kind == .drill ? 1 : Wake.again }
     }
 
     /// Einmal Klingeln. Art und Zeitpunkt stecken in der Kennung bei iOS, so braucht es daneben keine eigene Liste, die nicht mehr stimmen könnte.
@@ -111,7 +113,7 @@ extension Wake {
         let day = Day(now, calendar: cal)
         guard let n = d.settings.wake?.task, let h = hour(d, on: day) else { return nil }
         let left = Bedtime.date(h, day, cal).timeIntervalSince(now)
-        return left > 0 && left < 2 * 3600 ? Duty(goal: n, since: now) : nil
+        return left > 0 && left < 2 * 3600 ? Duty(goal: n, since: now, kind: .early) : nil
     }
 
     /// Der nächste Morgen, an dem er klingelt. Auch nach den Ferien, obwohl er da noch nicht bei iOS steht.

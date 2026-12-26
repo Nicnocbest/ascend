@@ -2,7 +2,7 @@
 @_exported import Foundation
 public struct TypeDisplayRepresentation: ExpressibleByStringLiteral, Sendable { public init(stringLiteral v: String) {} }
 public struct DisplayRepresentation: ExpressibleByStringLiteral, Sendable { public init(stringLiteral v: String) {} }
-public struct LocalizedStringResource: ExpressibleByStringLiteral, Sendable { public init(stringLiteral v: String) {} }
+public struct LocalizedStringResource: ExpressibleByStringLiteral, ExpressibleByStringInterpolation, Sendable { public init(stringLiteral v: String) {} }
 public struct IntentDescription: Sendable { public init(_ s: LocalizedStringResource) {} }
 public protocol AppEnum: RawRepresentable, CaseIterable, Hashable, Sendable where RawValue == String { static var typeDisplayRepresentation: TypeDisplayRepresentation { get }; static var caseDisplayRepresentations: [Self: DisplayRepresentation] { get } }
 @propertyWrapper public final class IntentParameter<Value>: @unchecked Sendable {

@@ -70,19 +70,17 @@ struct PushCounter {
         switch phase {
         case .empty:
             guard d > 0.27, d < 0.95, s.fill >= Self.body else { calm = nil; break }
-            var c = calm ?? (s.t, d, d)
-            (c.low, c.high) = (min(c.low, d), max(c.high, d))
-            if c.high - c.low > 0.07 { c = (s.t, d, d) }
-            calm = c
             // Kurz stillhalten, dann weiß es, wo oben ist
-            if s.t - c.t >= 0.5 { (phase, high, calm) = (.top, c.high, nil) }
+            if rest(s.t, d, 0.07) >= 0.5 { (phase, high, calm) = (.top, calm?.high ?? d, nil) }
         case .top:
             // Rutschst du anders hin, zieht die Höhe langsam nach
             high = d > high ? min(0.95, high + (d - high) * min(1, dt * 6)) : high - (high - d) * min(1, dt * 0.12)
-            if d <= high - Self.need(high) { (phase, low, turned) = (.bottom, d, s.t) }
+            if d <= high - Self.need(high) { (phase, low, turned, calm) = (.bottom, d, s.t, nil) }
         case .bottom:
             low = min(low, d)
             if s.t - turned > 8 { leave(); break }
+            // Doch nicht unten, sondern anders hingekniet: Dann ist das jetzt oben
+            if d > 0.3, s.fill >= Self.body { if rest(s.t, d, 0.04) >= 1.5 { (phase, high, calm) = (.top, d, nil); break } } else { calm = nil }
             if d >= low + 0.65 * (high - low), d > 0.24, s.t - turned >= 0.25, s.t - counted >= 0.7 {
                 phase = .top
                 high = max(d, high * 0.9)
@@ -99,6 +97,15 @@ struct PushCounter {
     /// So weit musst du runter: gut elf Zentimeter, mit gestreckten Armen etwas mehr
     private static func need(_ top: Double) -> Double { max(0.11, 0.25 * top) }
 
+    /// So lange bleibt der Abstand schon fast gleich
+    private mutating func rest(_ t: Double, _ d: Double, _ wobble: Double) -> Double {
+        var c = calm ?? (t, d, d)
+        (c.low, c.high) = (min(c.low, d), max(c.high, d))
+        if c.high - c.low > wobble { c = (t, d, d) }
+        calm = c
+        return t - c.t
+    }
+
     private mutating func leave() { (phase, dip, calm, last) = (.empty, 0, nil, []) }
 
     /// Mittlerer von drei Werten, damit ein einzelner falscher nichts auslöst
@@ -106,7 +113,7 @@ struct PushCounter {
         var d = s.near
         if s.sees < 0.25 || d == nil {
             // Eben warst du noch dicht davor: Dann ist das Schwarze deine Brust
-            guard let l = seen, l.d < 0.4, phase != .empty, s.t - l.t < 2.5 else { return d.flatMap { s.sees < 0.25 ? nil : $0 } }
+            guard let l = seen, l.d < 0.4, phase == .bottom || phase == .top && s.t - l.t < 1.5, s.sees < 0.25 || s.t - l.t < 1.5 else { return s.sees < 0.25 ? nil : d }
             d = Self.blind
         } else if let x = d {
             seen = (s.t, x)

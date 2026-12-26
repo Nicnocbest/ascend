@@ -45,6 +45,9 @@ func testPush() {
     // Unten anfangen: Das erste Hochkommen ist noch keiner
     let floor = play(16) { t in t < 3 ? 0.14 : reps(5, every: 2, top: 0.55, low: 0.14, t - 2.5) }
     check(floor.count == 5, "Vom Boden aus angefangen: \(floor.count)")
+    // Flach unten warten, wo die Kamera noch misst
+    let shelf = play(16) { t in let u = (t - 2).truncatingRemainder(dividingBy: 6); return t < 2 || t > 14 ? 0.5 : u < 1 ? 0.5 - 0.28 * u : u < 3 ? 0.22 : u < 4 ? 0.22 + 0.28 * (u - 3) : 0.5 }
+    check(shelf.count == 2, "Unten warten: \(shelf.count)")
     // Rutscht zwischendurch auf die Knie
     let knees = play(30) { t in t < 12 ? reps(5, every: 2, top: 0.6, low: 0.15, t) : 0.42 - (t < 14 || t > 24 ? 0 : 0.24 * (0.5 - 0.5 * cos((t - 14) * .pi))) }
     check(knees.count == 10, "Erst gestreckt, dann auf den Knien: \(knees.count)")

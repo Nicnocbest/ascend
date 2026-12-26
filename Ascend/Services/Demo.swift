@@ -68,6 +68,8 @@ enum Demo {
             (d.settings.wake, d.settings.wakeWork, d.settings.wakeFree) = (Wake(free: v != "school"), 6.5, 9)
             if v == "once" { d.settings.wake?.once = .init(day: today + 1, hour: 5.75) }
         }
+        // -task 10: erst nach zehn Liegestützen ist Ruhe
+        if let n = value("-task").flatMap(Int.init) { d.settings.wake = d.settings.wake ?? Wake(); d.settings.wake?.task = n }
         d.settings.onboarded = true
         d.settings.lastCut = today - 34
         d.settings.modCut = today + 29

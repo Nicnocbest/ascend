@@ -451,3 +451,5 @@ extension View {
   public nonisolated func autocorrectionDisabled(_ disable: Bool = true) -> some View { EmptyView() }
   public nonisolated func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> some View { EmptyView() }
 }
+
+extension View { public func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, perform action: @escaping () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View { self } }

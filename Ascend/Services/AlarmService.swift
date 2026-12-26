@@ -17,11 +17,31 @@ final class AlarmService {
     private(set) var rings: [Wake.Ring] = []
     /// iOS hat einen Wecker nicht angenommen
     private(set) var trouble = false
+    /// Offene Aufgabe, auch beim Ausprobieren. Sie liegt über allem, bis sie geschafft ist.
+    private(set) var duty: Wake.Duty?
+    /// Geschafft, aber noch zu sehen
+    @ObservationIgnored private var leaving = false
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var dirty = false
 
     /// Für die Bilder steht alles so da, als hätte iOS es angenommen. Mit -alarm läuft es auch im Simulator echt.
     private static let real = !Demo.isOn || Demo.value("-alarm") != nil
+
+    /// Sagt iOS Bescheid, wenn du ihn ausmachst? nil: noch nicht ausprobiert
+    private var heard: Bool? {
+        get { UserDefaults.standard.object(forKey: "wakeHeard") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "wakeHeard") }
+    }
+    /// Wann iOS zuletzt Bescheid gesagt hat
+    private var said: Date {
+        get { UserDefaults.standard.object(forKey: "wakeSaid") as? Date ?? .distantPast }
+        set { UserDefaults.standard.set(newValue, forKey: "wakeSaid"); heard = true }
+    }
+    /// Wann die Probe mit der Aufgabe klingelt
+    private var drill: Date? {
+        get { UserDefaults.standard.object(forKey: "wakeDrill") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "wakeDrill") }
+    }
 
     // MARK: Erlaubnis
 
@@ -66,8 +86,8 @@ final class AlarmService {
         // Sind die Daten noch nicht lesbar, würde das alle Wecker löschen
         guard app.loaded else { return }
         look()
-        let want = Wake.rings(app.data, now: Demo.now)
-        guard Self.real else { rings = want; return }
+        let want = Wake.rings(app.data, now: Demo.now, heard: heard)
+        guard Self.real else { rings = want.filter { $0.kind == .wake }; return }
         let w = app.data.settings.wake, on = w.map { $0.work || $0.free || $0.once != nil } ?? false
         // Eingeschaltet, aber nie gefragt: zum Beispiel aus einer Sicherung auf einem neuen iPhone
         if on, access == .unasked, UIApplication.shared.applicationState == .active {
@@ -75,23 +95,43 @@ final class AlarmService {
             look()
         }
         guard access == .allowed, let all = try? AlarmManager.shared.alarms else { rings = []; return }
-        let c = Wake.change(want: want, have: all.compactMap { Wake.Ring($0.id) }, ringing: all.filter { $0.state == .alerting }.compactMap { Wake.Ring($0.id) }, on: on)
+        verify(all)
+        let now = Date(), have = all.compactMap { Wake.Ring($0.id) }, loud = all.filter { $0.state == .alerting }.compactMap { Wake.Ring($0.id) }
+        let open = Wake.duty(app.data, now: now)
+        // Eben fällig heißt: iOS setzt gerade an. Das darf der Abgleich nicht wegnehmen.
+        let c = Wake.change(want: want, have: have, ringing: loud + have.filter { abs(now.timeIntervalSince($0.at)) < 60 }, on: on, open: open != nil)
         for r in c.drop { try? AlarmManager.shared.cancel(id: r.id) }
         var failed = false
         for r in c.add where !(await plan(r)) { failed = true }
+        // Die Aufgabe ist offen, aber nichts weckt dich mehr
+        if let u = open, loud.isEmpty, !have.contains(where: { $0.kind != .test && $0.at.timeIntervalSince(now) > -60 && $0.at < u.ends }) {
+            _ = await plan(Wake.Ring(.again, now.addingTimeInterval(u.again * 60)))
+        }
         trouble = failed
         read()
     }
 
-    private func read() {
-        guard Self.real else { return }
-        rings = ((try? AlarmManager.shared.alarms) ?? []).compactMap { Wake.Ring($0.id) }.filter { $0.kind != .test }.sorted { $0.at < $1.at }
+    /// Ist er aus, ohne dass iOS etwas gesagt hat? Dann muss künftig alles vorher feststehen.
+    private func verify(_ all: [Alarm]) {
+        let now = Date(), last = [drill, Wake.duty(AppStore.shared.data, now: now)?.since].compactMap { $0 }.filter { now.timeIntervalSince($0) > 8 }.max()
+        guard let at = last, said < at, !all.contains(where: { a in Wake.Ring(a.id).map { $0.at == at } ?? false }), heard != false else { return }
+        PostureLog.shared.add("Wecker: iOS sagt beim Ausmachen nicht Bescheid")
+        heard = false
+        dirty = true
     }
 
-    /// Solange die Seite offen ist: Klingelt er oder schläfst du nach, steht das gleich da
+    private func read() {
+        guard Self.real else { return }
+        rings = ((try? AlarmManager.shared.alarms) ?? []).compactMap { Wake.Ring($0.id) }.filter { $0.kind == .wake || $0.kind == .nap }.sorted { $0.at < $1.at }
+    }
+
+    /// Solange die App offen ist: Klingelt er oder schläfst du nach, steht das gleich da
     func follow() async {
         guard Self.real else { return }
-        for await _ in AlarmManager.shared.alarmUpdates { read() }
+        for await _ in AlarmManager.shared.alarmUpdates {
+            read()
+            check()
+        }
     }
 
     // MARK: Klingeln
@@ -107,40 +147,139 @@ final class AlarmService {
     }
 
     private static func setup(_ r: Wake.Ring) -> AlarmManager.AlarmConfiguration<WakeInfo> {
-        let test = r.kind == .test
-        let title: LocalizedStringResource = test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen"
-        let nap: AlarmButton? = test ? nil : AlarmButton(text: "Noch 9 Minuten", textColor: .white, systemImageName: "zzz")
+        let test = r.kind == .test, goal = AppStore.shared.data.settings.wake?.task
+        let title: LocalizedStringResource
+        if let goal, test || r.kind == .again { title = "\(goal) Liegestütze, dann ist Ruhe" } else { title = test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen" }
+        // Mit Aufgabe gibt es kein Weiterschlafen, dafür geht sie von hier aus gleich auf
+        let more: AlarmButton? = goal != nil ? AlarmButton(text: "Liegestütze", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
+            : test ? nil : AlarmButton(text: "Noch 9 Minuten", textColor: .white, systemImageName: "zzz")
         let alert: AlarmPresentation.Alert
         if #available(iOS 26.1, *) {
-            alert = AlarmPresentation.Alert(title: title, secondaryButton: nap, secondaryButtonBehavior: test ? nil : .custom)
+            alert = AlarmPresentation.Alert(title: title, secondaryButton: more, secondaryButtonBehavior: more == nil ? nil : .custom)
         } else {
-            alert = AlarmPresentation.Alert(title: title, stopButton: AlarmButton(text: "Aus", textColor: .white, systemImageName: "stop.fill"), secondaryButton: nap, secondaryButtonBehavior: test ? nil : .custom)
+            alert = AlarmPresentation.Alert(title: title, stopButton: AlarmButton(text: "Aus", textColor: .white, systemImageName: "stop.fill"), secondaryButton: more, secondaryButtonBehavior: more == nil ? nil : .custom)
         }
+        let second: (any LiveActivityIntent)? = goal != nil ? DoTask(r) : test ? nil : NapWake(r)
         return AlarmManager.AlarmConfiguration(
             countdownDuration: nil, schedule: .fixed(r.at),
             attributes: AlarmAttributes(presentation: AlarmPresentation(alert: alert), metadata: WakeInfo(), tintColor: Ink.gain),
-            stopIntent: test ? nil : StopWake(r), secondaryIntent: test ? nil : NapWake(r), sound: .default)
+            stopIntent: StopWake(r), secondaryIntent: second, sound: .default)
     }
 
-    /// Klingelt in ein paar Sekunden einmal zur Probe
+    /// Klingelt in ein paar Sekunden zur Probe. Mit Aufgabe läuft alles ab wie am Morgen, nur schneller.
     func test(after seconds: Double) async -> Bool {
         guard await allow() else { return false }
-        return Self.real ? await plan(Wake.Ring(.test, Date().addingTimeInterval(seconds))) : true
+        guard Self.real else { return true }
+        let r = Wake.Ring(.test, Date().addingTimeInterval(seconds))
+        if AppStore.shared.data.settings.wake?.task != nil {
+            drill = r.at
+            // Falls iOS beim Ausmachen nichts sagt, klingelt es trotzdem nochmal
+            if heard != true { _ = await plan(Wake.Ring(.test, r.at.addingTimeInterval(60))) }
+            Task {
+                try? await Task.sleep(for: .seconds(seconds + 12))
+                sync()
+            }
+        }
+        return await plan(r)
     }
 
     /// Ausgemacht heißt: Du bist wach. Die Mitteilung vom Morgen kommt sofort, ohne auf die Fitbit zu warten.
+    /// Mit Aufgabe gilt das erst, wenn sie geschafft ist.
     func stopped(_ id: UUID) async {
-        PostureLog.shared.add("Wecker ausgemacht")
+        let test = Wake.Ring(id)?.kind == .test
+        said = Date()
+        PostureLog.shared.add(test ? "Probe ausgemacht" : "Wecker ausgemacht")
         try? AlarmManager.shared.stop(id: id)
+        check()
+        if let u = duty {
+            await rearm(u.again)
+            Notifier.duty(u)
+        } else if !test {
+            await up()
+        }
+    }
+
+    // MARK: Aufgabe
+
+    /// Ist gerade eine offen? Bei jedem Öffnen, bei jedem Klingeln und solange sie zu sehen ist
+    func check() {
+        guard !leaving, !Demo.isOn || Self.real else { return }
+        look()
+        let app = AppStore.shared, now = Date()
+        var u: Wake.Duty?
+        if let at = drill, let n = app.data.settings.wake?.task {
+            let d = Wake.Duty(goal: n, since: at, kind: .drill)
+            if now >= d.ends { drill = nil } else if now >= at { u = d }
+        }
+        if u == nil, app.loaded, access == .allowed { u = Wake.duty(app.data, now: now) }
+        // Selbst angefangen: Das endet auch nur von selbst
+        if u == nil, let mine = duty, mine.kind != .real, now < mine.ends, drill == nil { return }
+        if u != duty { duty = u }
+    }
+
+    /// Von Hand: nur zum Ausprobieren, oder kurz vor dem Wecker schon richtig
+    func start(_ u: Wake.Duty) { duty = u }
+
+    /// „Liegestütze“ auf dem Wecker angetippt, Ascend geht gerade auf
+    func begin(_ id: UUID) async {
+        said = Date()
+        try? AlarmManager.shared.stop(id: id)
+        check()
+        await rearm(calm)
+    }
+
+    /// So viele Minuten bleibt es still, während du dabei bist
+    private var calm: Double { duty?.kind == .drill ? 2 : 5 }
+
+    /// Solange du dabei bist, ist es still. Schläfst du dabei ein oder gehst weg, klingelt es wieder.
+    func hold() async {
+        guard Self.real, duty != nil else { return }
+        await rearm(calm)
+        for a in (try? AlarmManager.shared.alarms) ?? [] where a.state == .alerting && Wake.Ring(a.id) != nil { try? AlarmManager.shared.stop(id: a.id) }
+    }
+
+    /// Verschiebt das nächste Klingeln. Erst steht das neue, dann geht das alte weg, so ist immer eins da.
+    private func rearm(_ minutes: Double) async {
+        guard Self.real, let u = duty, u.kind != .early, u.kind == .real || drill != nil, let all = try? AlarmManager.shared.alarms else { return }
+        let new = Wake.Ring(u.kind == .drill ? .test : .again, Date().addingTimeInterval(minutes * 60))
+        if new.at < u.ends, !(await plan(new)) { return }
+        for r in waiting(all, u) where r != new { try? AlarmManager.shared.cancel(id: r.id) }
+    }
+
+    /// Was für diese Aufgabe noch klingeln würde
+    private func waiting(_ all: [Alarm], _ u: Wake.Duty) -> [Wake.Ring] {
+        all.filter { $0.state != .alerting }.compactMap { Wake.Ring($0.id) }.filter { $0.kind == (u.kind == .drill ? .test : .again) && $0.at < u.ends }
+    }
+
+    /// Geschafft oder für heute ausgelassen. Zu sehen ist sie noch, bis `close` kommt.
+    func finish(skipped: Bool = false) async {
+        guard let u = duty, !leaving else { return }
+        leaving = true
+        Notifier.undone()
+        if Self.real, let all = try? AlarmManager.shared.alarms {
+            for r in waiting(all, u) { try? AlarmManager.shared.cancel(id: r.id) }
+            for a in all where a.state == .alerting && Wake.Ring(a.id) != nil { try? AlarmManager.shared.stop(id: a.id) }
+        }
+        drill = nil
+        guard u.kind != .drill else { return }
+        PostureLog.shared.add(skipped ? "Aufgabe ausgelassen" : "Aufgabe geschafft")
+        AppStore.shared.update { $0.tasked = Day(Demo.now) }
+        AppStore.shared.save()
         await up()
+    }
+
+    func close() {
+        (leaving, duty) = (false, nil)
+        if drill != nil { drill = nil }
+        check()
     }
 
     /// Der Wecker von heute ist aus, aber iOS hat nichts gesagt. Das passiert, wenn du ihn wegwischst, statt auf den Knopf zu tippen.
     func over() -> Bool {
         let now = Date()
-        guard Self.real, access == .allowed, let h = Wake.hour(AppStore.shared.data, on: Day(now)), let all = try? AlarmManager.shared.alarms else { return false }
+        guard Self.real, access == .allowed, Wake.duty(AppStore.shared.data, now: now) == nil, let h = Wake.hour(AppStore.shared.data, on: Day(now)), let all = try? AlarmManager.shared.alarms else { return false }
         let since = now.timeIntervalSince(Bedtime.date(h, Day(now)))
-        return since > 0 && since < 3 * 3600 && !all.contains { a in Wake.Ring(a.id).map { $0.kind == .nap || $0.kind == .wake && $0.at <= now } ?? false }
+        return since > 0 && since < 3 * 3600 && !all.contains { a in Wake.Ring(a.id).map { $0.kind == .nap || $0.kind != .test && $0.at <= now } ?? false }
     }
 
     /// Auch von Hand, wenn nach „Noch 9 Minuten“ schon alles wach ist
@@ -196,6 +335,23 @@ struct NapWake: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         if let id = UUID(uuidString: ring) { await AlarmService.shared.napped(id) }
+        return .result()
+    }
+}
+
+/// Mit Aufgabe steht statt „Noch 9 Minuten“ gleich der Weg zu den Liegestützen da
+struct DoTask: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Liegestütze"
+    static let isDiscoverable = false
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Kennung") var ring: String
+
+    init() {}
+    init(_ r: Wake.Ring) { ring = r.id.uuidString }
+
+    func perform() async throws -> some IntentResult {
+        if let id = UUID(uuidString: ring) { await AlarmService.shared.begin(id) }
         return .result()
     }
 }

@@ -22,7 +22,7 @@ struct WakeView: View {
         .navigationTitle("Wecker")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Ink.gain)
-        .task { service.sync(); await service.follow() }
+        .task { service.sync() }
         .alert("Ascend darf keinen Wecker stellen", isPresented: $blocked) {
             Button("Einstellungen öffnen") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
             Button("Abbrechen", role: .cancel) {}
@@ -40,6 +40,9 @@ struct WakeView: View {
                 if service.rings.contains(where: { $0.kind == .nap && $0.at > now }) {
                     Button("Ich bin wach") { Task { await service.up() } }.buttonStyle(SolidButton()).padding(.bottom, 26)
                 }
+                if let u = Wake.early(store.data, now: now) {
+                    Button("Schon wach? Jetzt erledigen") { service.start(u) }.buttonStyle(SolidButton()).padding(.bottom, 26)
+                }
                 Hairline()
                 row("Schultage", "Mo bis Fr, ohne Ferien", false)
                 Hairline()
@@ -47,7 +50,13 @@ struct WakeView: View {
                 Hairline()
                 single(day, Day(now))
                 Hairline()
+                chore
+                Hairline()
                 CountButton(title: "In 10 Sekunden testen", seconds: 10) { await ring() }.padding(.top, 26)
+                if let n = wake.task {
+                    Button("Nur die Liegestütze ausprobieren") { service.start(Wake.Duty(goal: n, since: Date(), kind: .drill)) }
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton()).padding(.top, 6)
+                }
                 notes(next, now).padding(.top, 20)
             }
             .padding(.horizontal, 24)
@@ -187,6 +196,38 @@ struct WakeView: View {
         }
     }
 
+    // MARK: Aufgabe
+
+    /// Ausmachen allein reicht dann nicht
+    private var chore: some View {
+        line {
+            two("Aufgabe", wake.task == nil ? "Damit du wirklich aufstehst" : "Klingelt wieder, bis sie geschafft ist")
+        } value: {
+            Menu {
+                Picker("Aufgabe", selection: Binding(get: { wake.task ?? 0 }, set: { n in
+                    store.update { d in
+                        var w = d.settings.wake ?? Wake(work: false)
+                        w.task = n == 0 ? nil : n
+                        d.settings.wake = w
+                    }
+                })) {
+                    Text("Keine").tag(0)
+                    ForEach(Wake.goals, id: \.self) { Text("\($0) Liegestütze").tag($0) }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(wake.task.map { "\($0) Liegestütze" } ?? "Keine")
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(wake.task == nil ? Ink.soft : .white)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(.rect)
+            }
+            .accessibilityLabel("Aufgabe")
+            .accessibilityValue(wake.task.map { "\($0) Liegestütze" } ?? "Keine")
+        }
+    }
+
     // MARK: Uhrzeit wählen
 
     private func time(_ free: Bool) -> Binding<Date> {
@@ -212,8 +253,9 @@ struct WakeView: View {
 
     /// Was nach dem Ausmachen passiert. Die Mitteilung kommt nur, wenn du sie willst.
     private var after: String {
-        let s = store.data.settings
-        return "Machst du ihn aus, weiß Ascend, dass du wach bist\(s.morningReminder && News.waits(store.data) ? ", und schickt dir deinen Morgen" : "")."
+        let s = store.data.settings, sends = s.morningReminder && News.waits(store.data)
+        if let n = wake.task { return "Ausmachen bringt nur drei Minuten Ruhe. Erst nach \(n) Liegestützen bleibt er still\(sends ? ", dann kommt dein Morgen" : ""). Die Kamera vom iPhone zählt mit, auch im Dunkeln." }
+        return "Machst du ihn aus, weiß Ascend, dass du wach bist\(sends ? ", und schickt dir deinen Morgen" : "")."
     }
 
     /// Ohne Erlaubnis klingelt nichts, deshalb steht das ganz oben
@@ -260,7 +302,7 @@ struct WakeView: View {
 }
 
 /// Erstes Licht hinter dem Horizont, 0 ist tief in der Nacht
-private struct Horizon: View, Animatable {
+struct Horizon: View, Animatable {
     var rise: Double
 
     var animatableData: Double {

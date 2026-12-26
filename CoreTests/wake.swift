@@ -139,7 +139,7 @@ func testWake() {
     c = Wake.change(want: Wake.rings(d, now: noon, cal), have: Wake.rings(push, now: noon, cal), on: true)
     check(c.drop.map(\.kind) == [.again] && c.add.isEmpty, "Aufgabe ausgeschaltet: Die Reserve geht mit")
     check(News.clock(push, on: wed + 1) == (7, 15) && News.clock(d, on: wed + 1) == (7, 0), "Die Mitteilung wartet auf die Aufgabe: \(News.clock(push, on: wed + 1))")
-    check(Wake.Duty(goal: 10, since: ring, drill: true).ends == at(wed, 6, 40) && Wake.Duty(goal: 10, since: ring, drill: true).again == 1, "Beim Ausprobieren geht alles schneller")
+    check(Wake.Duty(goal: 10, since: ring, kind: .drill).ends == at(wed, 6, 40) && Wake.Duty(goal: 10, since: ring, kind: .drill).again == 1, "Beim Ausprobieren geht alles schneller")
 
     // Texte
     check(Wake.left(29_999) == "in 8\u{00A0}Stunden 20\u{00A0}Minuten" && Wake.left(3600) == "in 1\u{00A0}Stunde" && Wake.left(61) == "in 2\u{00A0}Minuten" && Wake.left(5) == "in 1\u{00A0}Minute", "Wie lange noch: \(Wake.left(29_999))")

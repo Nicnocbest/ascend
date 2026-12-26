@@ -20,7 +20,7 @@ public final class AVCaptureDevice: NSObject, @unchecked Sendable {
 public final class AVCaptureDeviceInput: AVCaptureInput { public init(device: AVCaptureDevice) throws {} }
 public let AVCaptureSessionInterruptionReasonKey = ""
 public final class AVCaptureSession: NSObject, @unchecked Sendable {
-  public struct Preset: Equatable { public static let photo = Preset(), hd1920x1080 = Preset() }
+  public struct Preset: Equatable { public static let photo = Preset(), hd1920x1080 = Preset(), vga640x480 = Preset() }
   public enum InterruptionReason: Int { case videoDeviceNotAvailableInBackground = 1, audioDeviceInUseByAnotherClient, videoDeviceInUseByAnotherClient, videoDeviceNotAvailableWithMultipleForegroundApps, videoDeviceNotAvailableDueToSystemPressure, sensitiveContentMitigationActivated }
   public static let wasInterruptedNotification = NSNotification.Name("a"), interruptionEndedNotification = NSNotification.Name("b"), runtimeErrorNotification = NSNotification.Name("c")
   public var sessionPreset = Preset(); public func canSetSessionPreset(_ p: Preset) -> Bool { true }

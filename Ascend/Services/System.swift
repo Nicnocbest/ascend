@@ -116,7 +116,7 @@ enum Notifier {
             // Das Ende der Pause siehst und hörst du im Training schon, und was morgens offen ist, steht auf Home. Wer die Anleitung offen hat, braucht keine Erinnerung daran.
             let guided = Thread.isMainThread && MainActor.assumeIsolated { CareRouter.shared.open != nil }
             // Bei der Haltung entscheidet schon der Dienst: Er schickt nur eine, wenn du die Seite nicht offen hast.
-            let seen = id == "rest" || id == "posture-lost" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
+            let seen = id == "rest" || id == "task" || id == "posture-lost" || id.hasPrefix("morning") || (guided && CareRouter.moment(id) != nil)
             completionHandler(seen ? [] : notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
         }
 
@@ -139,6 +139,8 @@ enum Notifier {
             case News.night: Way.shared.open = .sleep
             case News.sick: Way.shared.open = .warn
             case "posture", "posture-lost": Way.shared.open = .posture
+            // Die Aufgabe geht beim Öffnen von allein auf
+            case "task": break
             case _ where id.hasPrefix("photo"): Way.shared.camera = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
@@ -314,6 +316,16 @@ enum Notifier {
 
     static func unslouch() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["posture", "posture-lost"]) }
 
+    // MARK: Wecker
+
+    /// Er ist aus, aber die Aufgabe ist noch offen
+    static func duty(_ u: Wake.Duty) {
+        let n = Int(u.again)
+        add(Note(id: "task", title: "\(u.goal) Liegestütze, dann ist Ruhe", body: "Tipp hier und leg das iPhone auf den Boden. Sonst klingelt es in \(n == 1 ? "einer Minute" : "\(n) Minuten") wieder.", when: .now, urgent: true))
+    }
+
+    static func undone() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["task"]) }
+
     // MARK: Pflege
 
     /// Nach dem Training ans Gesicht erinnern. Gleiche Kennung, deshalb gibt es sie nie doppelt.
@@ -363,7 +375,8 @@ extension AppStore {
     /// rose: Du hast gerade den Wecker ausgemacht, also bist du wach
     func tell(tapped: News.Card? = nil, rose: Bool = false) async {
         let cards = await Notifier.cards() + [tapped].compactMap { $0 }, may = await Notifier.allowed(), stirred = rose ? [] : await moves()
-        guard loaded else { return }
+        // Solange die Aufgabe vom Wecker offen ist, fängt der Morgen noch nicht an
+        guard loaded, rose || Wake.duty(data, now: Date()) == nil else { return }
         // Ab hier ohne Pause bis zum Speichern, sonst käme bei zwei Meldungen kurz hintereinander alles doppelt.
         // Beim Öffnen ist die App einen Moment lang weder im Hintergrund noch ganz da. Das zählt schon als offen.
         let now = Date(), day = Day(now), open = UIApplication.shared.applicationState != .background

@@ -47,6 +47,7 @@ struct RootView: View {
     /// Anleitung zur Pflege, von Home oder aus einer Mitteilung
     @State private var router = CareRouter.shared
     @State private var way = Way.shared
+    private let alarm = AlarmService.shared
 
     private var guarded: Bool { store.data.settings.faceLock && store.data.settings.onboarded }
     /// Nur Vorhang für die App-Übersicht, nichts zum Entsperren
@@ -82,6 +83,8 @@ struct RootView: View {
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
         .task { PostureService.shared.auto(); AlarmService.shared.sync() }
+        .task { await AlarmService.shared.follow() }
+        .onChange(of: alarm.duty, initial: true) { _, u in TaskWindow.shared.show(u, lock) }
         .onChange(of: store.data.settings.wakeWork) { rang() }
         .onChange(of: store.data.settings.wakeFree) { rang() }
         .onChange(of: store.data.settings.wake) { rang() }
@@ -92,6 +95,7 @@ struct RootView: View {
                 store.refreshDay()
                 Background.shared.start()
                 PostureService.shared.auto()
+                AlarmService.shared.check()
                 AlarmService.shared.sync()
                 lock.back()
                 Task {
@@ -143,6 +147,10 @@ struct RootView: View {
             store.update { $0.care = c }
         }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
+        if Demo.value("-open") == "task" {
+            let kind: [String: Wake.Duty.Kind] = ["early": .early, "drill": .drill]
+            AlarmService.shared.start(Wake.Duty(goal: store.data.settings.wake?.task ?? 10, since: Date(), kind: kind[Demo.value("-duty") ?? ""] ?? .real))
+        }
         if let o = Demo.value("-open"), let s = Way.Spot(rawValue: o.hasPrefix("posture") ? "posture" : o) { way.open = s }
     }
 
