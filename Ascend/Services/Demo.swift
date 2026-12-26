@@ -74,7 +74,8 @@ enum Demo {
         // -task 10: erst nach zehn Liegestützen ist Ruhe, -task bed oder math: die anderen Aufgaben
         if let v = value("-task") {
             d.settings.wake = d.settings.wake ?? Wake()
-            (d.settings.wake?.job, d.settings.wake?.goal) = (Wake.Job(rawValue: v) ?? .push, Int(v))
+            d.settings.wake?.job = Wake.Job(rawValue: v) ?? .push
+            d.settings.wake?.goal = Int(v)
         }
         // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }

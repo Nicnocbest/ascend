@@ -6,7 +6,7 @@ enum Install { static let ends: Date? = nil }
 @MainActor final class Background { static let shared = Background(); func later() {} }
 @MainActor final class HealthService { static let shared = HealthService(); func moves(since: Date, _ now: Date) async -> [Date] { [] } }
 enum BustStage { enum Look { case idle, good, bent, warned } }
-enum Demo { static let isOn = false; static let hears = true; static var today: Day? { nil }; static var now: Date { Date() }; static func value(_ k: String) -> String? { nil }; static func data(today: Day) -> AppData { AppData(startDay: today) }
+enum Demo { static let isOn = false; static let lamps: [Bulb] = []; static let hears = true; static var today: Day? { nil }; static var now: Date { Date() }; static func value(_ k: String) -> String? { nil }; static func data(today: Day) -> AppData { AppData(startDay: today) }
   @MainActor static var head: HeadSensor? { Script.shared }
   @MainActor static var nodder: HeadSensor? { Script.nod }
   @MainActor static func hurry(_ f: inout NodFlow) {} }

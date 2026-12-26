@@ -35,7 +35,23 @@ public final class AlarmManager: @unchecked Sendable {
             stop = unsafeBitCast(stopIntent, to: (any LiveActivityIntent & Sendable)?.self); more = unsafeBitCast(secondaryIntent, to: (any LiveActivityIntent & Sendable)?.self)
         }
     }
-    public struct AlarmUpdates: AsyncSequence, Sendable { public typealias Element = [Alarm]; public struct AsyncIterator: AsyncIteratorProtocol { public mutating func next() async -> [Alarm]? { nil } }; public func makeAsyncIterator() -> AsyncIterator { AsyncIterator() } }
+    /// Meldet sich, sobald ein Wecker dazukommt, verschwindet oder klingelt
+    public struct AlarmUpdates: AsyncSequence, Sendable {
+        public typealias Element = [Alarm]
+        public struct AsyncIterator: AsyncIteratorProtocol {
+            var last: [UUID: Alarm.State]?
+            @MainActor func now() -> [Alarm] { (try? AlarmManager.shared.alarms) ?? [] }
+            public mutating func next() async -> [Alarm]? {
+                while !Task.isCancelled {
+                    let all = await now(), s = Dictionary(all.map { ($0.id, $0.state) }, uniquingKeysWith: { a, _ in a })
+                    if s != last { last = s; return all }
+                    try? await Task.sleep(for: .milliseconds(4))
+                }
+                return nil
+            }
+        }
+        public func makeAsyncIterator() -> AsyncIterator { AsyncIterator() }
+    }
     public struct Full: Error {}
     public struct Item { public let at: Date, title: String, second: String?; let stop: (any LiveActivityIntent)?, more: (any LiveActivityIntent)? }
 

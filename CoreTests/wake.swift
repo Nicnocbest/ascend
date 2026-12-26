@@ -70,26 +70,28 @@ func testWake() {
     check(times(match, at(sat, 8)).first == "25 6:30", "Danach zählt es nicht mehr")
 
     // Kennungen: hin und zurück, fremde bleiben fremd
-    for k in [Wake.Ring.Kind.wake, .nap, .test, .again, .must] {
-        let r = Wake.Ring(k, at(wed, 6, 30, 12))
-        check(Wake.Ring(r.id) == r, "Rundreise \(k): \(r.id)")
+    for k in [Wake.Ring.Kind.wake, .test, .again, .must] {
+        for l in [0, 1, 4, 300] {
+            let r = Wake.Ring(k, at(wed, 6, 30, 12), look: l)
+            check(Wake.Ring(r.id) == r, "Rundreise \(k): \(r.id)")
+        }
     }
     check(Set(Wake.rings(d, now: noon, cal).map(\.id)).count == 5, "Jeder Tag hat seine eigene Kennung")
     check(Wake.Ring(UUID()) == nil && Wake.Ring(UUID(uuidString: "A5CE4D00-0000-4000-8009-0000676C1234")!) == nil, "Fremde Wecker bleiben, wo sie sind")
     check(Wake.Ring(.wake, at(wed, 6, 30)).id != Wake.Ring(.wake, at(wed, 6, 45)).id, "Andere Zeit, andere Kennung")
 
     // Abgleich mit iOS
-    let want = Wake.rings(d, now: noon, cal), old = Wake.Ring(.wake, at(wed + 1, 7)), nap = Wake.Ring(.nap, at(wed, 12, 9)), test = Wake.Ring(.test, at(wed, 12, 0, 10))
-    var c = Wake.change(want: want, have: [], on: true)
+    let want = Wake.rings(d, now: noon, cal), old = Wake.Ring(.wake, at(wed + 1, 7)), test = Wake.Ring(.test, at(wed, 12, 0, 10))
+    var c = Wake.change(want: want, have: [])
     check(c.drop.isEmpty && c.add == want, "Alles neu")
-    c = Wake.change(want: want, have: want, on: true)
+    c = Wake.change(want: want, have: want)
     check(c.drop.isEmpty && c.add.isEmpty, "Nichts zu tun")
-    c = Wake.change(want: want, have: [old, want[1], nap, test], on: true)
-    check(c.drop == [old] && c.add == want.filter { $0 != want[1] }, "Alte Zeit weg, Rest dazu, Nachschlafen und Test bleiben")
-    c = Wake.change(want: [], have: want + [nap, test], on: false)
-    check(c.drop == want + [nap] && c.add.isEmpty, "Ganz aus: auch das Nachschlafen ist weg")
+    c = Wake.change(want: want, have: [old, want[1], test])
+    check(c.drop == [old] && c.add == want.filter { $0 != want[1] }, "Alte Zeit weg, Rest dazu, der Test bleibt")
+    c = Wake.change(want: [], have: want + [test])
+    check(c.drop == want && c.add.isEmpty, "Ganz aus")
     let now6 = Wake.Ring(.wake, at(wed, 6, 30))
-    c = Wake.change(want: want, have: [now6], ringing: [now6], on: true)
+    c = Wake.change(want: want, have: [now6], ringing: [now6])
     check(c.drop.isEmpty, "Was gerade klingelt, klingelt weiter")
 
     // Mitteilung am Morgen: nie, bevor der Wecker geklingelt hat
@@ -109,37 +111,83 @@ func testWake() {
 
     // Die Aufgabe: Ausmachen reicht nicht
     var push = d
-    push.settings.wake?.task = 10
+    push.settings.wake?.job = .push
+    push.settings.wake?.goal = 10
     func tasks(_ d: AppData, _ now: Date, _ heard: Bool? = nil) -> [String] { Wake.rings(d, now: now, heard: heard, cal).filter { $0.kind == .again }.map { r in let c = cal.dateComponents([.day, .hour, .minute], from: r.at); return "\(c.day!) \(c.hour!):\(c.minute!)" } }
     check(tasks(d, noon).isEmpty && times(d, noon).count == 5 && Wake.rings(d, now: noon, cal).allSatisfy { $0.kind == .wake } && Wake.rings(push, now: noon, cal).first?.kind == .must, "Ohne Aufgabe bleibt alles wie vorher")
     check(tasks(push, noon) == ["21 6:35"] && tasks(push, noon, true) == ["21 6:35"], "Eine Reserve, nur für den nächsten Morgen: \(tasks(push, noon))")
-    check(tasks(push, noon, false) == ["21 6:35", "21 6:40", "21 6:45"], "Sagt iOS nie Bescheid, steht mehr bereit: \(tasks(push, noon, false))")
+    let dense = tasks(push, noon, false)
+    check(dense.count == 10 && dense.first == "21 6:32" && dense.last == "21 7:0", "Sagt iOS nie Bescheid, steht mehr bereit: \(dense)")
     let ring = at(wed, 6, 30)
     check(Wake.duty(d, now: ring, cal) == nil && Wake.duty(push, now: at(wed, 6, 29, 59), cal) == nil && Wake.duty(push, now: at(wed, 7, 15), cal) == nil, "Vorher, danach und ohne Aufgabe ist nichts offen")
-    check(Wake.duty(push, now: ring, cal) == Wake.Duty(goal: 10, since: ring) && Wake.duty(push, now: at(wed, 7, 14, 59), cal)?.since == ring, "Ab dem Klingeln eine Dreiviertelstunde lang")
+    check(Wake.duty(push, now: ring, cal) == Wake.Duty(steps: [.push(10)], since: ring) && Wake.duty(push, now: at(wed, 7, 14, 59), cal)?.since == ring, "Ab dem Klingeln eine Dreiviertelstunde lang")
     var fit = push
     fit.tasked = wed
     check(Wake.duty(fit, now: at(wed, 6, 40), cal) == nil && Wake.hour(fit, on: wed) == nil && Wake.hour(fit, on: wed + 1) == 6.5, "Geschafft")
     check(times(fit, at(wed, 5)).first == "21 6:30" && Wake.next(fit, now: at(wed, 5), cal)?.day == wed + 1, "Schon vorher gemacht: Heute klingelt nichts mehr")
-    fit.settings.wake?.task = nil
+    fit.settings.wake?.job = nil
     check(times(fit, at(wed, 5)).first == "20 6:30", "Ohne Aufgabe zählt das nicht")
-    check(Wake.early(push, now: at(wed, 5), cal)?.goal == 10 && Wake.early(push, now: at(wed, 4, 20), cal) == nil && Wake.early(push, now: ring, cal) == nil && Wake.early(d, now: at(wed, 5), cal) == nil, "Kurz vorher geht es auch schon")
+    check(Wake.early(push, now: at(wed, 5), cal)?.steps == [.push(10)] && Wake.early(push, now: at(wed, 4, 20), cal) == nil && Wake.early(push, now: ring, cal) == nil && Wake.early(d, now: at(wed, 5), cal) == nil, "Kurz vorher geht es auch schon")
     var skip = push
     Wake.once(&skip, wed + 1, nil)
     check(Wake.duty(skip, now: at(wed + 1, 6, 31), cal) == nil && tasks(skip, noon) == ["22 6:35"], "Kein Wecker, keine Aufgabe: \(tasks(skip, noon))")
     // Abgleich: Solange sie offen ist, bleibt alles stehen, was noch wecken soll
     let soon = Wake.Ring(.again, at(wed, 6, 37)), spare = Wake.Ring(.again, at(wed, 6, 35))
     let after = Wake.rings(push, now: at(wed, 6, 34), cal)
-    c = Wake.change(want: after, have: [soon, spare] + after, on: true, open: true)
+    c = Wake.change(want: after, have: [soon, spare] + after, open: true)
     check(c.drop.isEmpty && c.add.isEmpty, "Offen: Alles bleibt")
     fit = push
     fit.tasked = wed
-    c = Wake.change(want: Wake.rings(fit, now: at(wed, 6, 34), cal), have: [soon, spare] + after, on: true)
+    c = Wake.change(want: Wake.rings(fit, now: at(wed, 6, 34), cal), have: [soon, spare] + after)
     check(c.drop == [soon, spare] && c.add.isEmpty, "Geschafft: Nur das von heute fällt weg")
-    c = Wake.change(want: Wake.rings(d, now: noon, cal), have: Wake.rings(push, now: noon, cal), on: true)
+    c = Wake.change(want: Wake.rings(d, now: noon, cal), have: Wake.rings(push, now: noon, cal))
     check(c.drop.count == 6 && c.add == Wake.rings(d, now: noon, cal), "Aufgabe ausgeschaltet: Jeder Morgen bekommt wieder den normalen Wecker, die Reserve geht mit")
     check(News.clock(push, on: wed + 1) == (7, 15) && News.clock(d, on: wed + 1) == (7, 0), "Die Mitteilung wartet auf die Aufgabe: \(News.clock(push, on: wed + 1))")
-    check(Wake.Duty(goal: 10, since: ring, kind: .drill).ends == at(wed, 6, 40) && Wake.Duty(goal: 10, since: ring, kind: .drill).again == 1, "Beim Ausprobieren geht alles schneller")
+    check(Wake.Duty(steps: [.push(10)], since: ring, kind: .drill).ends == at(wed, 6, 40), "Beim Ausprobieren ist nach zehn Minuten Schluss")
+
+    // Raus aus dem Bett, mit Lampe
+    let bulb = Bulb(mac: "a8bb50000001", host: "192.168.1.20", kind: .color)
+    var bed = d
+    bed.settings.wake?.job = .bed
+    bed.settings.lamps = [bulb]
+    check(Wake.steps(bed, on: wed) == [.light, .pants, .code(nil)], "Licht, Hose, Strichcode: \(Wake.steps(bed, on: wed))")
+    bed.settings.wake?.code = "3337875597197"
+    check(Wake.steps(bed, on: wed) == [.light, .pants, .code("3337875597197")], "Danach nur noch dein Reiniger")
+    bed.placeFor[(wed + 1).iso] = .dad
+    check(Wake.steps(bed, on: wed + 1) == [.pants, .code(nil)], "Bei Papa ohne Lampe und mit irgendeinem Strichcode")
+    // Nur die Lampe: Der Wecker gibt Ruhe, sobald sie leuchtet
+    var glow = d
+    glow.settings.lamps = [bulb]
+    glow.placeFor[(wed + 1).iso] = .dad
+    let kinds = Wake.rings(glow, now: at(wed, 5), cal).filter { $0.kind != .again }.map(\.kind)
+    check(kinds.prefix(3) == [.must, .wake, .must], "Bei Papa klingelt es ganz normal: \(kinds)")
+    check(tasks(glow, at(wed, 5)) == ["20 6:35"] && tasks(glow, noon).isEmpty, "Und braucht da auch keine Reserve: \(tasks(glow, noon))")
+    check(Wake.duty(glow, now: ring, cal)?.easy == true && Wake.duty(bed, now: ring, cal)?.easy == false && Wake.early(glow, now: at(wed, 5), cal) == nil, "Dafür musst du nichts tun")
+    glow.tasked = wed
+    check(Wake.duty(glow, now: at(wed, 6, 31), cal) == nil && Wake.hour(glow, on: wed) == 6.5, "Einmal geleuchtet, dann ist Ruhe")
+    glow.settings.lamps = []
+    check(Wake.steps(glow, on: wed).isEmpty, "Ohne Lampe nichts zu tun")
+    var sums = d
+    sums.settings.wake?.job = .math
+    check(Wake.steps(sums, on: wed) == [.math(3)] && Wake.Job.allCases.allSatisfy { $0.goals.isEmpty || $0.goals.count > 1 }, "Drei Aufgaben, wenn nichts anderes gewählt ist")
+
+    // Andere Aufgabe gewählt: iOS bekommt alle neu, sonst stünde noch die alte darauf
+    var other = push
+    other.settings.wake?.job = .bed
+    c = Wake.change(want: Wake.rings(other, now: noon, cal), have: Wake.rings(push, now: noon, cal))
+    check(c.drop.count == 6 && c.add.count == 6, "Andere Aufgabe: \(c.drop.count), \(c.add.count)")
+
+    // Was auf dem Wecker und in der Mitteilung steht
+    check(Wake.banner(.must, [.light, .pants, .code(nil)]) == ("Guten Morgen", "Hose scannen", "viewfinder") && Wake.banner(.again, [.pants, .code(nil)]).title == "Raus aus dem Bett", "Raus aus dem Bett")
+    check(Wake.banner(.wake, []).button == nil && Wake.banner(.wake, []).title == "Guten Morgen" && Wake.banner(.test, []).title == "So klingelt es", "Ohne Aufgabe gibt es keinen zweiten Knopf, auch kein Schlummern")
+    check(Wake.banner(.again, [.light]).title == "Erst Licht, dann Ruhe" && Wake.banner(.again, [.push(5)]).title == "Erst Liegestütze, dann Ruhe" && Wake.banner(.test, [.math(3)]).title == "Erst rechnen, dann Ruhe", "Beim zweiten Mal steht da, was fehlt")
+    for s in [[Wake.Step.light], [.pants, .code(nil)], [.light, .push(10)], [.math(5)]] {
+        let t = Wake.call(s)
+        check(t.title.count <= 32 && t.body.count <= 90 && t.body.hasSuffix("."), "Mitteilung: \(t)")
+    }
+    // Neue Felder: Was ältere Fassungen gespeichert haben, bleibt lesbar
+    let old1 = try? JSONDecoder().decode(Wake.self, from: Data(#"{"work":true,"free":false}"#.utf8))
+    check(old1 == Wake(), "Alter Stand lässt sich lesen")
 
     // Texte
     check(Wake.left(29_999) == "in 8\u{00A0}Stunden 20\u{00A0}Minuten" && Wake.left(3600) == "in 1\u{00A0}Stunde" && Wake.left(61) == "in 2\u{00A0}Minuten" && Wake.left(5) == "in 1\u{00A0}Minute", "Wie lange noch: \(Wake.left(29_999))")
