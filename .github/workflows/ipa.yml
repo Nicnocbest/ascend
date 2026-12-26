@@ -81,8 +81,15 @@ jobs:
           xcodebuild test-without-building -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath flow.xcresult $ONLY $SIGN > flow.log 2>&1 || R=$?
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|^Protokoll:" flow.log | sort -u | head -40 || true
           mkdir -p flow && xcrun xcresulttool export attachments --path flow.xcresult --output-path flow >/dev/null 2>&1 || true
+          # „[team]“: dasselbe nochmal mit erfundenem Team in der Signatur, siehe ci/team.py
+          if [[ "$MSG" == *"[team]"* ]]; then
+            A=build/Build/Products/Debug-iphonesimulator/Ascend.app; python3 ci/team.py $A/Ascend || true; codesign -dvv $A 2>&1 | grep -E "Team|Identifier|flags" || true
+            xcodebuild test-without-building -project Ascend.xcodeproj -scheme Ascend -destination "id=$DEV" -derivedDataPath build -resultBundlePath team.xcresult -only-testing:AscendUITests/FlowTests/testAlarm $SIGN > team.log 2>&1 && echo "Mit Team: klappt" || echo "Mit Team: klappt nicht"
+            grep -E "error:|Test Case .*(passed|failed)" team.log | sort -u | head -20 || true
+            mkdir -p flow/team && xcrun xcresulttool export attachments --path team.xcresult --output-path flow/team >/dev/null 2>&1 || true
+          fi
           # Klappt am Wecker etwas nicht, steht hier, warum
-          xcrun simctl spawn "$DEV" log show --last 12m --style compact --predicate 'eventMessage CONTAINS "NapWake" OR eventMessage CONTAINS "StopWake" OR subsystem CONTAINS[c] "alarmkit" OR (process == "Ascend" AND subsystem CONTAINS[c] "appintents") OR (process == "linkd" AND eventMessage CONTAINS "nicnocc")' 2>/dev/null | tail -400 > flow/wecker.log || true
+          xcrun simctl spawn "$DEV" log show --last 14m --style compact --predicate 'eventMessage CONTAINS "NapWake" OR eventMessage CONTAINS "StopWake" OR subsystem CONTAINS[c] "alarmkit" OR (process == "Ascend" AND subsystem CONTAINS[c] "appintents") OR (process == "linkd" AND eventMessage CONTAINS "nicnocc")' 2>/dev/null | tail -400 > flow/wecker.log || true
           exit $R
       - uses: actions/upload-artifact@v4
         if: always()

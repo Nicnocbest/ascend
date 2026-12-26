@@ -1,7 +1,7 @@
 import Foundation
 
 /// Spielt einen Kopf vor, so wie ihn die AirPods sehen
-struct HeadPlay {
+struct NodPlay {
     typealias Way = (Double) -> Double
 
     var hz = 25.0
@@ -89,9 +89,9 @@ struct HeadPlay {
     }
 }
 
-extension HeadPlay {
+extension NodPlay {
     /// Zehn Minuten wie im echten Training: Liegestütze, Klimmzüge, Curls, Pausen mit Blick aufs iPhone, Trinken, Handtuch, Reden, Gehen, Musik
-    static func gym(_ seed: UInt64) -> HeadPlay {
+    static func gym(_ seed: UInt64) -> NodPlay {
         struct Bit { var a: Double, b: Double, body: Way = { _ in 0 }, pitch: Way = { _ in 0 }, yaw: Way = { _ in 0 }, roll: Way = { _ in 0 }, jolt: Way = { _ in 0.02 } }
         var g = Rng(s: seed &* 7919), bits: [Bit] = [], t = 0.0
         func n(_ r: ClosedRange<Double>) -> Double { Double.random(in: r, using: &g) }
@@ -137,7 +137,7 @@ extension HeadPlay {
             guard let b = bits.first(where: { $0.a <= u && u < $0.b }) else { return rest }
             return k(b)(u) * min(1, (u - b.a) / 0.35, (b.b - u) / 0.35)
         }
-        return HeadPlay(body: { pick($0) { $0.body } }, pitch: { pick($0) { $0.pitch } }, yaw: { pick($0) { $0.yaw } }, roll: { pick($0) { $0.roll } }, jolt: { max(0.015, pick($0) { $0.jolt }) }, seed: seed)
+        return NodPlay(body: { pick($0) { $0.body } }, pitch: { pick($0) { $0.pitch } }, yaw: { pick($0) { $0.yaw } }, roll: { pick($0) { $0.roll } }, jolt: { max(0.015, pick($0) { $0.jolt }) }, seed: seed)
     }
 }
 
@@ -151,7 +151,7 @@ extension Array where Element == (t: Double, move: NodReader.Move) {
 
 @MainActor
 func testNod() {
-    typealias P = HeadPlay
+    typealias P = NodPlay
     testNodFlow()
 
     // Die Achsen stimmen: nach vorn heißt für die Haltung und fürs Nicken dasselbe
@@ -289,7 +289,7 @@ func testNod() {
 struct SetPlay {
     enum Reply { case nod(Int), shake, nothing }
 
-    var head = HeadPlay()
+    var head = NodPlay()
     var job = NodFlow.Job(reps: 8, seconds: 20)
     /// Antworten der Reihe nach, jede eine gute Sekunde nach der Frage
     var replies: [Reply] = []
@@ -312,8 +312,8 @@ struct SetPlay {
     private func once(_ placed: [(Double, Reply)]) -> [Event] {
         var h = head
         let (pitch, yaw) = (head.pitch, head.yaw)
-        h.pitch = { t in placed.reduce(pitch(t)) { sum, m in if case let .nod(n) = m.1 { return (0..<n).reduce(sum) { $0 + HeadPlay.dip(t, m.0 + Double($1) * 0.55, 15, 0.5) } }; return sum } }
-        h.yaw = { t in placed.reduce(yaw(t)) { sum, m in if case .shake = m.1 { return sum + HeadPlay.wag(t, m.0, 20, 0.5) }; return sum } }
+        h.pitch = { t in placed.reduce(pitch(t)) { sum, m in if case let .nod(n) = m.1 { return (0..<n).reduce(sum) { $0 + NodPlay.dip(t, m.0 + Double($1) * 0.55, 15, 0.5) } }; return sum } }
+        h.yaw = { t in placed.reduce(yaw(t)) { sum, m in if case .shake = m.1 { return sum + NodPlay.wag(t, m.0, 20, 0.5) }; return sum } }
         var flow = NodFlow(), out: [Event] = [], voice: [(Double, Double)] = [], talking = false
         func hear(_ l: [NodFlow.Out], _ now: Double) {
             for o in l {
@@ -360,7 +360,7 @@ extension Array where Element == SetPlay.Event {
 
 @MainActor
 func testNodFlow() {
-    typealias P = HeadPlay
+    typealias P = NodPlay
     // Liegestütze: nach zwei Sekunden im Stütz, nach 32 wieder hoch
     let push = P(body: { P.ramp($0, 1, 2.5, 0, 84) - P.ramp($0, 30, 32, 0, 84) + ($0 > 3 && $0 < 29 ? 4 * sin(2 * .pi * 0.45 * $0) : 0) }, jolt: { $0 > 1 && $0 < 32 ? 0.12 : 0.015 })
     let floor = NodFlow.Job(reps: 15, floor: true, seconds: 54)

@@ -51,6 +51,16 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 **Stimme im Training**
 
 - `Core/Coach.swift`: was sie wann sagt. `Services/CoachService.swift`: die Uhr dazu, läuft auch bei gesperrtem iPhone weiter. Von allein nur mit Kopfhörern.
+- `Core/Nod.swift`: liest aus der Drehrate der AirPods Nicken und Kopfschütteln, auch im Liegen und im Stütz. Wer zur Musik wippt, hört dazwischen nicht auf, deshalb zählt ein Nicken erst, wenn der Kopf danach kurz still hält.
+- `Core/NodFlow.swift`: wann die Stimme „Geschafft?“ fragt und was ein Nicken gerade heißt. Zweimal nicken heißt immer fertig. `Services/NodService.swift` trägt ein und führt das Training auch bei gesperrtem iPhone weiter.
+
+**Hologramm**
+
+- `Core/Head.swift`: Der Kopf ist eine aufgeschnittene Rolle, je Stelle ein Abstand zur Mittelachse in Millimetern. So lassen sich zwei Scans Stelle für Stelle vergleichen, und eine Datei hat nur 300 KB.
+- `Services/HeadScanner.swift`, `Core/HeadBuilder.swift`: setzt aus den Tiefenbildern der Face-ID-Kamera einen Kopf zusammen. ARKits Gesichtsnetz liegt oft ein paar Zentimeter neben der Tiefe, das gleicht jedes Bild für sich aus. Ob das Bild gespiegelt ankommt, findet es selbst heraus.
+- Was die Kamera nicht sieht, meist Hinterkopf und sehr dunkle Haare, füllt der neutrale Kopf `Kopf.bin` auf (aus `Bust.bin`).
+- `Core/Hologram.swift` zeichnet die Punkte in reinem Swift, `UI/HologramView.swift` zeigt sie. Unter 2 Millimetern Unterschied leuchtet nichts, das ist Messrauschen.
+- Gespeichert wird nur die Form, kein Foto (`Services/HeadVault.swift`). Ein Scan im Monat, pro Tag zählt der letzte.
 
 **Journey**
 

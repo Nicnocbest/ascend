@@ -58,7 +58,7 @@ func go(to d: Date) { setClock(getClock() + Int64(d.timeIntervalSinceNow.rounded
   await store.tell()
   check(store.data.up == nil && center.seen.count == cards + 1, "Der Morgen fängt noch nicht an")
   jump(3.1)
-  check(titles() == ["Erst die Liegestütze, dann ist Ruhe"], "Klingelt wieder: \(titles())")
+  check(titles() == ["Erst Liegestütze, dann Ruhe"], "Klingelt wieder: \(titles())")
   await clock.press()
   check(soon() == [3], "Und nochmal: \(soon())")
 

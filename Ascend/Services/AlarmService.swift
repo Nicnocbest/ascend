@@ -148,7 +148,7 @@ final class AlarmService {
 
     private static func setup(_ r: Wake.Ring) -> AlarmManager.AlarmConfiguration<WakeInfo> {
         let test = r.kind == .test, task = r.kind == .must || r.kind == .again || test && AppStore.shared.data.settings.wake?.task != nil
-        let title: LocalizedStringResource = task && r.kind != .must ? "Erst die Liegestütze, dann ist Ruhe" : test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen"
+        let title: LocalizedStringResource = task && r.kind != .must ? "Erst Liegestütze, dann Ruhe" : test ? "So klingelt es" : r.kind == .nap ? "Jetzt aber raus" : "Guten Morgen"
         // Mit Aufgabe gibt es kein Weiterschlafen, dafür geht sie von hier aus gleich auf
         let more: AlarmButton? = task ? AlarmButton(text: "Liegestütze", textColor: .white, systemImageName: "figure.strengthtraining.traditional")
             : test ? nil : AlarmButton(text: "Noch 9 Minuten", textColor: .white, systemImageName: "zzz")

@@ -574,27 +574,27 @@ final class FlowTests: XCTestCase {
             let b = home.buttons.matching(NSPredicate(format: "label IN %@", ["Stopp", "Stop", "Beenden", "Schließen", "Close"])).firstMatch
             if b.waitForExistence(timeout: 3) { b.tap() } else { home.coordinate(withNormalizedOffset: .init(dx: 0.86, dy: 0.066)).tap() }
         }
-        addTeardownBlock { if find("dann ist Ruhe").exists { stop() } }
+        addTeardownBlock { if find("dann Ruhe").exists { stop() } }
         let ask = home.buttons.matching(NSPredicate(format: "label IN {'Erlauben', 'Allow'}")).firstMatch
         if ask.waitForExistence(timeout: 20) { ask.tap() }
         tap("In 10 Sekunden testen")
         XCUIDevice.shared.press(.home)
-        XCTAssert(find("dann ist Ruhe").waitForExistence(timeout: 40), "Klingelt")
+        XCTAssert(find("dann Ruhe").waitForExistence(timeout: 40), "Klingelt")
         keep("aufgabe-klingelt")
         stop()
-        XCTAssert(find("dann ist Ruhe").waitForNonExistence(timeout: 10), "Ist kurz still")
-        let again = find("dann ist Ruhe").waitForExistence(timeout: 100)
+        XCTAssert(find("dann Ruhe").waitForNonExistence(timeout: 10), "Ist kurz still")
+        let again = find("dann Ruhe").waitForExistence(timeout: 100)
         keep("aufgabe-klingelt-wieder")
         XCTAssert(again, "Klingelt wieder")
         app.activate()
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Noch 2'")).firstMatch.waitForExistence(timeout: 60), "Zählt mit")
         shot("aufgabe-mitten")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'So geht das'")).firstMatch.waitForExistence(timeout: 40), "Geschafft")
-        XCTAssert(find("dann ist Ruhe").waitForNonExistence(timeout: 10), "Jetzt ist er still")
+        XCTAssert(find("dann Ruhe").waitForNonExistence(timeout: 10), "Jetzt ist er still")
         XCTAssert(app.buttons["In 10 Sekunden testen"].firstMatch.waitForExistence(timeout: 20), "Danach geht es da weiter, wo du warst")
         sleep(75)
         keep("aufgabe-ruhe")
-        XCTAssertFalse(find("dann ist Ruhe").exists, "Und bleibt still")
+        XCTAssertFalse(find("dann Ruhe").exists, "Und bleibt still")
         // Hat iOS beim Ausmachen Bescheid gesagt? Steht nur im Protokoll, denn im Simulator klappt das nicht immer.
         app.terminate()
         launch(["-demo", "-tab", "0", "-open", "posture-log", "-share", "0.64"])
