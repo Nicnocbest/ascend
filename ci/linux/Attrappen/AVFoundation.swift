@@ -43,7 +43,7 @@ public protocol AVCapturePhotoCaptureDelegate: NSObjectProtocol {
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
   func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) }
 public struct AVLayerVideoGravity { public static let resizeAspectFill = AVLayerVideoGravity() }
-open class CALayer: NSObject { public var contents: Any?; public var contentsScale: CGFloat = 1 }
+open class CALayer: NSObject { public var contents: Any?; public var contentsScale: CGFloat = 1; public var frame: CGRect = .zero; public var superlayer: CALayer? { nil }; public func addSublayer(_ layer: CALayer) {}; public func removeFromSuperlayer() {} }
 public final class AVCaptureVideoPreviewLayer: CALayer { public var session: AVCaptureSession?; public var videoGravity = AVLayerVideoGravity() }
 public let AVAudioSessionInterruptionTypeKey = "type"
 public final class AVAudioSession { public class var interruptionNotification: NSNotification.Name { .init("i") }; public class var routeChangeNotification: NSNotification.Name { .init("route") }; public class var mediaServicesWereResetNotification: NSNotification.Name { .init("reset") }; public enum InterruptionType: UInt { case began = 1, ended = 0 }; public struct Category { public static let playback = Category() }; public struct CategoryOptions: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let duckOthers = CategoryOptions(rawValue: 1), mixWithOthers = CategoryOptions(rawValue: 2) }
@@ -113,3 +113,24 @@ public final class AVCaptureDepthDataOutput: AVCaptureOutput { public override i
 public func CMFormatDescriptionGetMediaSubType(_ f: CMFormatDescription) -> UInt32 { 0 }
 extension AVCaptureDevice.Format { public var supportedDepthDataFormats: [AVCaptureDevice.Format] { [] } }
 extension AVCaptureDevice { public var activeDepthDataFormat: Format? { get { nil } set {} } }
+
+// Scannen: Strichcodes, Taschenlampe, nah scharfstellen
+open class AVMetadataObject: NSObject { public struct ObjectType: RawRepresentable, Hashable, Sendable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }
+    public static let ean13 = ObjectType(rawValue: "org.gs1.EAN-13"), ean8 = ObjectType(rawValue: "org.gs1.EAN-8"), upce = ObjectType(rawValue: "org.gs1.UPC-E"), itf14 = ObjectType(rawValue: "org.gs1.ITF14"), code128 = ObjectType(rawValue: "org.iso.Code128"), code39 = ObjectType(rawValue: "org.iso.Code39"), qr = ObjectType(rawValue: "org.iso.QRCode"), dataMatrix = ObjectType(rawValue: "org.iso.DataMatrix") }
+  public var type: ObjectType { .ean13 }; public var bounds: CGRect { .zero } }
+open class AVMetadataMachineReadableCodeObject: AVMetadataObject { public var stringValue: String? { nil }; public var corners: [CGPoint] { [] } }
+public protocol AVCaptureMetadataOutputObjectsDelegate: NSObjectProtocol { func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) }
+public final class AVCaptureMetadataOutput: AVCaptureOutput { public override init() {}; public func setMetadataObjectsDelegate(_ objectsDelegate: (any AVCaptureMetadataOutputObjectsDelegate)?, queue objectsCallbackQueue: DispatchQueue?) {}; public var availableMetadataObjectTypes: [AVMetadataObject.ObjectType] { [] }; public var metadataObjectTypes: [AVMetadataObject.ObjectType]!; public var rectOfInterest: CGRect = .zero }
+extension AVCaptureDevice {
+  public enum TorchMode: Int, Sendable { case off, on, auto }
+  public var hasTorch: Bool { true }
+  public var isTorchAvailable: Bool { true }
+  public var torchMode: TorchMode { get { .off } set {} }
+  public func setTorchModeOn(level torchLevel: Float) throws {}
+  public enum AutoFocusRangeRestriction: Int, Sendable { case none, near, far }
+  public var isAutoFocusRangeRestrictionSupported: Bool { true }
+  public var autoFocusRangeRestriction: AutoFocusRangeRestriction { get { .none } set {} }
+}
+extension AVCaptureSession { public var automaticallyConfiguresApplicationAudioSession: Bool { get { true } set {} } }
+extension AVCaptureVideoPreviewLayer { public convenience init(session: AVCaptureSession) { self.init() } }
+public final class CATransaction: NSObject { public class func begin() {}; public class func commit() {}; public class func setDisableActions(_ flag: Bool) {} }

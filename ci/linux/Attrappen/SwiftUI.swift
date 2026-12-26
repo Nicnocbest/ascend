@@ -455,3 +455,7 @@ extension View {
 }
 
 extension View { public func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, perform action: @escaping () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View { self } }
+
+// Text in einer Zeichnung
+extension GraphicsContext { public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {} }
+extension Text { public nonisolated func font(_ font: Font?) -> Text { self }; public nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text { self } }
