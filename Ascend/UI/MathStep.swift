@@ -122,7 +122,7 @@ struct MathStep: View {
     private func answer(_ room: SumRoom) -> some View {
         let s = quiz.sum
         return HStack(alignment: .lastTextBaseline, spacing: 12) {
-            if !s.lead.isEmpty { Text(s.lead).font(.tall(room.digits)).foregroundStyle(.white.opacity(0.5)) }
+            if !s.lead.isEmpty { Text(s.lead).font(.tall(room.digits)).foregroundStyle(.white.opacity(0.5)).frame(height: room.line) }
             // Der Platz für zwei Ziffern ist immer da, sonst sähe man vorher nicht, wo etwas hinkommt
             Text(quiz.typed.isEmpty ? " " : quiz.typed).font(.tall(room.digits)).contentTransition(.numericText())
                 .animation(calm ? nil : .snappy(duration: 0.2), value: quiz.typed)
