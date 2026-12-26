@@ -18,6 +18,7 @@ let parts: [String: @MainActor () -> Void] = [
     "wake": { testWake() },
     "push": { testPush() },
     "pants": { testPants() },
+    "sums": { testSums() },
     "coach": testCoach,
     "nod": { testNod() },
     "skinpage": { testSkinPage() }, "rear": { testRear() }, "level": testLevel, "head": { testHead() },
