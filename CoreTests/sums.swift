@@ -165,29 +165,29 @@ func testSums() {
 
     // Tippen
     var q = Quiz(seed: 3)
-    func press(_ t: String) { t.compactMap(\.wholeNumberValue).forEach { q.type($0) } }
+    func type(_ t: String) { t.compactMap(\.wholeNumberValue).forEach { q.press($0) } }
     check(q.typed.isEmpty && q.enter() == nil && !q.closed, "Ohne Zahl passiert nichts")
     q.back()
-    press("0"); check(q.typed == "0", "Null geht")
-    press("07"); check(q.typed == "7", "Vorne steht keine Null: \(q.typed)")
-    press("12345"); check(q.typed == "7123", "Vier Stellen sind genug: \(q.typed)")
+    type("0"); check(q.typed == "0", "Null geht")
+    type("07"); check(q.typed == "7", "Vorne steht keine Null: \(q.typed)")
+    type("12345"); check(q.typed == "7123", "Vier Stellen sind genug: \(q.typed)")
     q.back(); q.back(); check(q.typed == "71", "Löschen: \(q.typed)")
     q.back(); q.back(); q.back(); check(q.typed.isEmpty, "Bis nichts mehr da ist")
 
     // Falsch: neue Aufgabe, der Zähler bleibt. Richtig: einer mehr.
     let first = q.sum
-    press("\(first.answer + 1)")
+    type("\(first.answer + 1)")
     check(q.enter() == false && q.closed && q.solved == 0 && q.missed == 1 && q.sum == first, "Falsch")
-    press("5"); q.back()
+    type("5"); q.back()
     check(q.typed == "\(first.answer + 1)" && q.enter() == nil && q.missed == 1, "Solange sie wackelt, zählt nichts")
     q.next()
     check(q.sum != first && q.sum.kind != first.kind && q.typed.isEmpty && !q.closed && q.solved == 0 && q.turn == 1, "Dann eine andere")
     for n in 1...5 {
-        press("\(q.sum.answer)")
+        type("\(q.sum.answer)")
         check(q.enter() == true && q.solved == n && q.missed == 1 && q.enter() == nil, "Richtig, \(n) geschafft")
         if n < 5 { q.next() }
     }
-    press("1")
+    type("1")
     check(q.closed && q.solved == 5 && q.turn == 5, "Danach ist Schluss")
 
     // Platz: Es geht immer genau auf, und die Tasten bleiben groß

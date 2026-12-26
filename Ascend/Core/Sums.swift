@@ -281,7 +281,7 @@ struct Quiz {
     }
 
     /// Mehr als vier Stellen hat keine Antwort, und vorne steht keine Null
-    mutating func type(_ digit: Int) {
+    mutating func press(_ digit: Int) {
         guard !closed, typed.count < 4 else { return }
         typed = typed == "0" ? "\(digit)" : typed + "\(digit)"
     }

@@ -390,6 +390,7 @@ public struct AnyTransition: Sendable {
   public static func move(edge: Edge) -> AnyTransition { AnyTransition() }
   public static var opacity: AnyTransition { AnyTransition() }
   public func combined(with other: AnyTransition) -> AnyTransition { self }
+  public static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition { AnyTransition() }
 }
 extension View {
   public nonisolated func transition(_ t: AnyTransition) -> some View { EmptyView() }

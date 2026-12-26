@@ -63,3 +63,4 @@ public enum UIInterfaceOrientation: Int, Sendable { case unknown = 0, portrait, 
 
 extension UIView { public class func animate(withDuration duration: TimeInterval, animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {} }
 extension UIView { public var alpha: CGFloat { get { 1 } set {} } }
+public enum UIAccessibility { public struct Notification { public static let announcement = Notification(), layoutChanged = Notification(), screenChanged = Notification() }; public static func post(notification: Notification, argument: Any?) {} }
