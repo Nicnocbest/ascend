@@ -150,7 +150,8 @@ final class HeadBuilder {
                     let tu = lens.ray(fu + 2, fv) * r - lens.ray(fu - 2, fv) * l, tv = lens.ray(fu, fv + 2) * b - lens.ray(fu, fv - 2) * a
                     let n = tu.cross(tv).unit, face = abs(n.dot(ray.unit))
                     guard face > 0.24 else { continue }
-                    let p = pose.back(c), x = p.x, h = p.z - HeadMap.axis, flat = x * x + h * h
+                    let p = pose.back(c), h = p.z - HeadMap.axis
+                    let flat: Float = p.x * p.x + h * h
                     // Schultern und Wand gehören nicht dazu
                     guard p.y < HeadMap.top - 2, p.y > -142, flat < (p.y < -92 ? 118 * 118 : 160 * 160), flat > 100 else { continue }
                     out.append(Bit(p: p, w: face * face * min(1.4, 350 * 350 / (z * z))))
@@ -242,7 +243,7 @@ final class HeadBuilder {
     func measured() -> HeadMap {
         let c = HeadMap.cols
         var m = HeadMap()
-        for k in 0..<HeadMap.count where w[k] >= 1.2 { m.r[k] = r[k]; m.seen[k] = min(1, 0.4 + w[k] / 12) }
+        for k in 0..<HeadMap.count where w[k] >= 0.8 { m.r[k] = r[k]; m.seen[k] = min(1, 0.4 + w[k] / 12) }
         // Was mit seinen Nachbarn nichts zu tun hat, ist ein Krümel
         let old = m
         for i in 0..<HeadMap.rows {

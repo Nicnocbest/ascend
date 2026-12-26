@@ -31,7 +31,7 @@ func testHead() {
     // Scannen, klein und mit wenigen Bildern, damit es schnell geht
     func scan(_ m: HeadMap, _ f: HeadPlay.Fault, onto: HeadMap? = nil, seed: UInt64 = 3) -> (HeadMap, HeadBuilder) {
         let b = HeadBuilder(), lens = HeadPlay.lens(320), q = HeadPose(yaw: 0, roll: 90)
-        for (n, t) in stride(from: Float(0), to: 18, by: 0.95).enumerated() {
+        for (n, t) in stride(from: Float(0), to: 18.5, by: 0.72).enumerated() {
             let v = HeadPlay.turn(t), up = HeadPose(yaw: v.yaw, pitch: v.pitch, t: P3(5 * sin(t), 4 * cos(t), -330)), s = HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t))
             _ = b.add(HeadPlay.shot(m, s, lens, f, seed: seed &+ UInt64(n) &* 31, time: t, hop: 3))
         }
