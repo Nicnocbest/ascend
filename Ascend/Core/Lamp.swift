@@ -1,7 +1,7 @@
 import Foundation
 
 /// Eine WiZ-Lampe im WLAN. Ascend spricht direkt mit ihr, ohne Internet und ohne die WiZ-App.
-struct Lamp: Codable, Equatable, Identifiable {
+struct Bulb: Codable, Equatable, Identifiable {
     enum Kind: String, Codable {
         /// Farben, Weiß von warm bis kalt, nur heller und dunkler, Steckdose
         case color, white, dim, plug
@@ -45,7 +45,7 @@ enum Wiz {
     private static func ask(_ method: String) -> String { #"{"method":"\#(method)","params":{}}"# }
 
     /// nil heißt: Das kann diese Lampe nicht, dann bleibt sie, wie sie ist
-    static func set(_ g: Glow, _ l: Lamp) -> String? {
+    static func set(_ g: Glow, _ l: Bulb) -> String? {
         func out(_ p: String) -> String { #"{"method":"setPilot","params":{\#(p)}}"# }
         func light(_ p: Int) -> String { #""dimming":\#(min(100, max(10, p)))"# }
         switch g {
@@ -98,7 +98,7 @@ enum Wiz {
     }
 
     /// "ESP01_SHRGB1C_31" kann Farben, "ESP21_SHTW_01" nur Weiß. nil: keine Lampe, zum Beispiel ein Schalter oder Bewegungsmelder
-    static func kind(_ module: String?) -> Lamp.Kind? {
+    static func kind(_ module: String?) -> Bulb.Kind? {
         // Ganz alte sagen nichts über sich, die können aber alle heller und dunkler
         guard let m = module?.uppercased() else { return .dim }
         if m.contains("RGB") { return .color }

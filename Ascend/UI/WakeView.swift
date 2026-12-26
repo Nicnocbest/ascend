@@ -37,9 +37,6 @@ struct WakeView: View {
             head(next, now)
             VStack(alignment: .leading, spacing: 0) {
                 if service.access == .denied, store.data.settings.wake != nil { shut.padding(.bottom, 18) }
-                if service.rings.contains(where: { $0.kind == .nap && $0.at > now }) {
-                    Button("Ich bin wach") { Task { await service.up() } }.buttonStyle(SolidButton()).padding(.bottom, 26)
-                }
                 if let u = Wake.early(store.data, now: now) {
                     Button("Schon wach? Jetzt erledigen") { service.start(u) }.buttonStyle(SolidButton()).padding(.bottom, 26)
                 }
@@ -50,13 +47,11 @@ struct WakeView: View {
                 Hairline()
                 single(day, Day(now))
                 Hairline()
-                chore
+                NavigationLink { JobView() } label: { way("Aufgabe", wake.job == nil ? "Damit du wirklich aufstehst" : "Klingelt, bis sie geschafft ist", chore, wake.job != nil) }.buttonStyle(RowButton())
+                Hairline()
+                NavigationLink { LampView() } label: { way("Lampe", lamps.isEmpty ? "Geht mit dem Wecker an" : wake.dawn == false ? "Geht mit dem Wecker an" : "Geht vorher auf wie die Sonne", lamps.isEmpty ? "Verbinden" : lamps.count == 1 ? "Verbunden" : "\(lamps.count) Lampen", !lamps.isEmpty) }.buttonStyle(RowButton())
                 Hairline()
                 CountButton(title: "In 10 Sekunden testen", seconds: 10) { await ring() }.padding(.top, 26)
-                if let n = wake.task {
-                    Button("Nur die Liegestütze ausprobieren") { service.start(Wake.Duty(goal: n, since: Date(), kind: .drill)) }
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton()).padding(.top, 6)
-                }
                 notes(next, now).padding(.top, 20)
             }
             .padding(.horizontal, 24)
@@ -75,8 +70,7 @@ struct WakeView: View {
 
     /// Je näher er rückt, desto höher steht das erste Licht
     private func head(_ next: (day: Day, hour: Double)?, _ now: Date) -> some View {
-        let nap = service.rings.first { $0.kind == .nap && $0.at > now }
-        let at = nap?.at ?? next.map { Bedtime.date($0.hour, $0.day) }
+        let at = next.map { Bedtime.date($0.hour, $0.day) }
         let hours = at.map { $0.timeIntervalSince(now) / 3600 } ?? 24
         return ZStack(alignment: .topLeading) {
             if at != nil {
@@ -85,9 +79,7 @@ struct WakeView: View {
                     .transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 0) {
-                if let nap {
-                    big("Nochmal", Bedtime.text(Bedtime.hour(nap.at, Day(nap.at))), Wake.left(nap.at.timeIntervalSince(now)))
-                } else if let next, let at {
+                if let next, let at {
                     big(title(next.day, Day(now)), Bedtime.text(next.hour), hours < 48 ? Wake.left(at.timeIntervalSince(now)) : "Bis dahin ist frei")
                 } else {
                     Text("Kein Wecker").font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
@@ -196,36 +188,26 @@ struct WakeView: View {
         }
     }
 
-    // MARK: Aufgabe
+    // MARK: Aufgabe und Lampe
 
-    /// Ausmachen allein reicht dann nicht
-    private var chore: some View {
+    private var lamps: [Bulb] { store.data.settings.lamps ?? [] }
+
+    /// „10 Liegestütze“, „Raus aus dem Bett“ oder „Keine“
+    private var chore: String {
+        guard let j = wake.job else { return "Keine" }
+        return j == .push ? "\(wake.goal ?? j.goals[1]) Liegestütze" : j.title
+    }
+
+    private func way(_ title: String, _ note: String, _ value: String, _ on: Bool) -> some View {
         line {
-            two("Aufgabe", wake.task == nil ? "Damit du wirklich aufstehst" : "Klingelt, bis sie geschafft ist")
+            two(title, note)
         } value: {
-            Menu {
-                Picker("Aufgabe", selection: Binding(get: { wake.task ?? 0 }, set: { n in
-                    store.update { d in
-                        var w = d.settings.wake ?? Wake(work: false)
-                        w.task = n == 0 ? nil : n
-                        d.settings.wake = w
-                    }
-                })) {
-                    Text("Keine").tag(0)
-                    ForEach(Wake.goals, id: \.self) { Text("\($0) Liegestütze").tag($0) }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Text(wake.task.map { "\($0) Liegestütze" } ?? "Keine")
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(wake.task == nil ? Ink.soft : .white)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(.rect)
+            HStack(spacing: 6) {
+                Text(value).foregroundStyle(on ? .white : Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
             }
-            .accessibilityLabel("Aufgabe")
-            .accessibilityValue(wake.task.map { "\($0) Liegestütze" } ?? "Keine")
         }
+        .contentShape(.rect)
     }
 
     // MARK: Uhrzeit wählen
@@ -254,7 +236,8 @@ struct WakeView: View {
     /// Was nach dem Ausmachen passiert. Die Mitteilung kommt nur, wenn du sie willst.
     private var after: String {
         let s = store.data.settings, sends = s.morningReminder && News.waits(store.data)
-        if let n = wake.task { return "Ausmachen bringt nur drei Minuten Ruhe. Erst nach \(n) Liegestützen bleibt er still\(sends ? ", dann kommt dein Morgen" : ""). Die Kamera vom iPhone zählt mit, auch im Dunkeln." }
+        if wake.job != nil { return "Schlummern gibt es nicht. Machst du ihn aus, klingelt er gleich wieder, bis alles geschafft ist\(sends ? ". Dann kommt dein Morgen" : "")." }
+        if !lamps.isEmpty { return "Machst du ihn aus, klingelt er gleich wieder, bis deine Lampe leuchtet." }
         return "Machst du ihn aus, weiß Ascend, dass du wach bist\(sends ? ", und schickt dir deinen Morgen" : "")."
     }
 

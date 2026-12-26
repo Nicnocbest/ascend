@@ -5,8 +5,8 @@ func testLamp() {
     func dict(_ s: String?) -> [String: Any] { s.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:] }
     func params(_ s: String?) -> [String: Any] { dict(s)["params"] as? [String: Any] ?? [:] }
     func n(_ p: [String: Any], _ k: String) -> Int? { (p[k] as? NSNumber)?.intValue }
-    let color = Lamp(mac: "a8bb50000001", host: "192.168.1.20", kind: .color, warm: 2200, cold: 6500), white = Lamp(mac: "a8bb50000002", host: "192.168.1.21", kind: .white, warm: 2700, cold: 5000)
-    let dim = Lamp(mac: "a8bb50000003", host: "192.168.1.22", kind: .dim), plug = Lamp(mac: "a8bb50000004", host: "192.168.1.23", kind: .plug)
+    let color = Bulb(mac: "a8bb50000001", host: "192.168.1.20", kind: .color, warm: 2200, cold: 6500), white = Bulb(mac: "a8bb50000002", host: "192.168.1.21", kind: .white, warm: 2700, cold: 5000)
+    let dim = Bulb(mac: "a8bb50000003", host: "192.168.1.22", kind: .dim), plug = Bulb(mac: "a8bb50000004", host: "192.168.1.23", kind: .plug)
 
     for q in [Wiz.state, Wiz.who, Wiz.model, Wiz.user] { check((dict(q)["method"] as? String)?.hasPrefix("get") == true && dict(q)["params"] is [String: Any], "Frage: \(q)") }
     check(Wiz.set(.day, color) == #"{"method":"setPilot","params":{"state":true,"temp":6500,"dimming":100}}"#, Wiz.set(.day, color) ?? "")

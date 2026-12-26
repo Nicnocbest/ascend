@@ -66,7 +66,7 @@ enum News {
     static func clock(_ d: AppData, on day: Day) -> (hour: Int, minute: Int) {
         let t = time(d, free: free(day), today: day)
         guard waits(d), let w = Wake.hour(d, on: day) else { return t }
-        let m = min(1439, max(t.hour * 60 + t.minute, Int((w * 60).rounded()) + (d.settings.wake?.task == nil ? Wake.after : Wake.patience)))
+        let m = min(1439, max(t.hour * 60 + t.minute, Int((w * 60).rounded()) + (d.settings.wake?.job == nil ? Wake.after : Wake.patience)))
         return (m / 60, m % 60)
     }
 

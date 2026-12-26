@@ -320,8 +320,8 @@ enum Notifier {
 
     /// Er ist aus, aber die Aufgabe ist noch offen
     static func duty(_ u: Wake.Duty) {
-        let n = Int(u.again)
-        add(Note(id: "task", title: "\(u.goal) Liegestütze, dann ist Ruhe", body: "Tipp hier und leg das iPhone auf den Boden. Sonst klingelt es in \(n == 1 ? "einer Minute" : "\(n) Minuten") wieder.", when: .now, urgent: true))
+        let t = Wake.call(u.steps)
+        add(Note(id: "task", title: t.title, body: t.body, when: .now, urgent: true))
     }
 
     static func undone() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["task"]) }

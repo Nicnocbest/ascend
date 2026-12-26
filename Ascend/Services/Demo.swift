@@ -21,6 +21,9 @@ enum Demo {
     /// Bei den Bildern bleibt alles stumm. Mit -audio läuft der Ton wie auf dem iPhone, damit sich der Hintergrund testen lässt.
     static var hears: Bool { !isOn || value("-audio") != nil }
 
+    /// Was die Suche im WLAN in den Bildern findet
+    static let lamps = [Bulb(mac: "a8bb50c4e1f2", host: "192.168.1.20", kind: .color, warm: 2200, cold: 6500), Bulb(mac: "a8bb50c4e2a7", host: "192.168.1.21", kind: .white, warm: 2700, cold: 6500)]
+
     /// Fester Tag für die Bilder, damit immer das Gleiche ansteht
     static var today: Day? { value("-today").flatMap { Day(iso: $0) } }
 
@@ -68,8 +71,13 @@ enum Demo {
             (d.settings.wake, d.settings.wakeWork, d.settings.wakeFree) = (Wake(free: v != "school"), 6.5, 9)
             if v == "once" { d.settings.wake?.once = .init(day: today + 1, hour: 5.75) }
         }
-        // -task 10: erst nach zehn Liegestützen ist Ruhe
-        if let n = value("-task").flatMap(Int.init) { d.settings.wake = d.settings.wake ?? Wake(); d.settings.wake?.task = n }
+        // -task 10: erst nach zehn Liegestützen ist Ruhe, -task bed oder math: die anderen Aufgaben
+        if let v = value("-task") {
+            d.settings.wake = d.settings.wake ?? Wake()
+            (d.settings.wake?.job, d.settings.wake?.goal) = (Wake.Job(rawValue: v) ?? .push, Int(v))
+        }
+        // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
+        if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }
         d.settings.onboarded = true
         d.heads = DemoHead.scans(today)
         d.settings.lastCut = today - 34

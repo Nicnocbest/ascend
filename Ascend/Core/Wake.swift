@@ -14,50 +14,73 @@ struct Wake: Codable, Equatable {
     /// Am Wochenende und in den Ferien
     var free = false
     var once: Once? = nil
-    /// So viele Liegestütze, bis er Ruhe gibt. nil heißt: Ausmachen reicht
-    var task: Int? = nil
+    /// Was du machen musst, bis er Ruhe gibt. nil heißt: Ausmachen reicht
+    var job: Job? = nil
+    /// So viele Liegestütze oder Rechenaufgaben. nil heißt: so viele wie vorgegeben
+    var goal: Int? = nil
+    /// Strichcode vom Reiniger im Bad. nil heißt: Der erste, den du scannst, wird es
+    var code: String? = nil
+    /// Geht die Lampe schon vorher langsam auf? nil heißt: ja
+    var dawn: Bool? = nil
+
+    enum Job: String, Codable, CaseIterable, Identifiable {
+        /// Raus aus dem Bett: erst die Hose scannen, dann im Bad den Reiniger
+        case bed
+        case push
+        case math
+        var id: String { rawValue }
+    }
+
+    /// Ein Schritt davon
+    enum Step: Equatable {
+        /// Eine deiner Lampen muss leuchten
+        case light
+        case pants
+        /// nil heißt: irgendein Strichcode im Bad
+        case code(String?)
+        case push(Int)
+        case math(Int)
+    }
 }
 
 extension Wake {
     /// So weit im Voraus steht er bei iOS. Mehr braucht es nicht: Alle sieben Tage muss Ascend ohnehin neu aufs iPhone.
     static let ahead = 8
-    /// So viele Minuten gibt „Noch 9 Minuten“ dazu, wie beim Wecker von Apple
-    static let nap = 9.0
     /// Früher kommt die Mitteilung vom Morgen auch dann nicht, wenn du den Wecker nicht ausmachst
     static let after = 10
 
-    // Die Aufgabe: Solange sie offen ist, bringt Ausmachen nur kurz Ruhe
-    /// So viele Liegestütze gibt es zur Auswahl
-    static let goals = [5, 10, 15, 20]
-    /// So viele Minuten nach dem Ausmachen klingelt er wieder
-    static let again = 3.0
-    /// So lange bleibt sie offen, in Minuten. Danach ist der Morgen auch ohne sie vorbei.
+    // Schlummern gibt es nicht. Solange noch ein Schritt offen ist, bringt Ausmachen nur kurz Ruhe.
+    /// So viele Sekunden nach dem Ausmachen klingelt er wieder
+    static let again = 20.0
+    /// Bist du dabei, bleibt es so viele Sekunden still. Wer weitermacht, schiebt es immer weiter.
+    static let calm = 75.0
+    /// So lange bleibt die Aufgabe offen, in Minuten. Danach ist der Morgen auch ohne sie vorbei.
     static let patience = 45
 
     /// Was schon vorher bei iOS bereitsteht, in Minuten nach dem Wecker. Normal rückt Ascend beim Ausmachen selbst nach, das hier ist nur die Reserve.
     /// heard false: iOS sagt beim Ausmachen nie Bescheid, dann muss alles vorher feststehen. Sonst so wenig wie möglich:
     /// Klingeln mehrere übereinander, weil keiner sie ausmacht, verstummen bei iOS manchmal alle.
-    static func spare(_ heard: Bool?) -> [Double] { heard == false ? [5, 10, 15] : [5] }
+    static func spare(_ heard: Bool?) -> [Double] { heard == false ? [2, 4, 6, 8, 10, 13, 16, 20, 25, 30] : [5] }
 
     /// Eine offene Aufgabe
     struct Duty: Equatable {
         /// real: Er hat geklingelt. early: Du machst sie von selbst schon kurz vorher. drill: nur zum Ausprobieren
         enum Kind { case real, early, drill }
 
-        var goal: Int
+        var steps: [Step]
         /// Seit wann es klingelt
         var since: Date
         var kind = Kind.real
 
         var ends: Date { since.addingTimeInterval(kind == .drill ? 10 * 60 : Double(Wake.patience) * 60) }
-        /// So viele Minuten nach dem Ausmachen geht es weiter. Beim Ausprobieren willst du nicht lange warten.
-        var again: Double { kind == .drill ? 1 : Wake.again }
+        /// Nur das Licht: Das macht Ascend selbst, dafür musst du nichts tun
+        var easy: Bool { steps == [.light] }
     }
 
     /// Einmal Klingeln. Art und Zeitpunkt stecken in der Kennung bei iOS, so braucht es daneben keine eigene Liste, die nicht mehr stimmen könnte.
     struct Ring: Hashable {
         /// must: Der Wecker mit Aufgabe, er sieht anders aus als der ohne. again: Die Aufgabe ist noch offen.
-        enum Kind: Int { case wake = 1, nap, test, again, must }
+        enum Kind: Int { case wake = 1, test = 3, again, must }
 
         var kind: Kind
         var at: Date
@@ -82,12 +105,27 @@ extension Wake {
         }
     }
 
+    // MARK: Aufgabe
+
+    /// Was an diesem Tag zu tun ist, bis er Ruhe gibt. Leer heißt: Ausmachen reicht
+    static func steps(_ d: AppData, on day: Day) -> [Step] {
+        let w = d.settings.wake, home = d.place(on: day) != .dad
+        // Die Lampe hängt zuhause. Bei Papa könnte sie nie angehen, und der Reiniger steht vielleicht auch nicht da.
+        let light: [Step] = home && d.settings.lamps?.isEmpty == false ? [.light] : []
+        switch w?.job {
+        case nil: return light
+        case .bed: return light + [.pants, .code(home ? w?.code : nil)]
+        case .push: return light + [.push(w?.goal ?? Job.push.goals[1])]
+        case .math: return light + [.math(w?.goal ?? Job.math.goals[1])]
+        }
+    }
+
     // MARK: Wann
 
     /// Wann er an diesem Tag klingelt, in Stunden. nil heißt: gar nicht
     static func hour(_ d: AppData, on day: Day) -> Double? {
         // Die Aufgabe schon vorher geschafft: Dann bleibt es an diesem Tag still
-        guard let w = d.settings.wake, w.task == nil || d.tasked != day else { return nil }
+        guard let w = d.settings.wake, w.job == nil || d.tasked != day else { return nil }
         if let o = w.once, o.day == day { return o.hour }
         return (Bedtime.free(day) ? w.free : w.work) ? Bedtime.wake(d, on: day).hour : nil
     }
@@ -95,26 +133,32 @@ extension Wake {
     /// Alles, was ab jetzt bei iOS stehen soll. heard: siehe `spare`
     static func rings(_ d: AppData, now: Date, heard: Bool? = nil, _ cal: Calendar = .current) -> [Ring] {
         let today = Day(now, calendar: cal)
-        let all = (0..<ahead).compactMap { i in hour(d, on: today + i).map { Bedtime.date($0, today + i, cal) } }.filter { $0 > now }
-        guard d.settings.wake?.task != nil else { return all.map { Ring(.wake, $0) } }
-        let more = all.first.map { at in spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60)) } } ?? []
-        return all.map { Ring(.must, $0) } + more
+        var out: [Ring] = [], more: [Ring] = []
+        for day in (0..<ahead).map({ today + $0 }) {
+            guard let at = hour(d, on: day).map({ Bedtime.date($0, day, cal) }), at > now else { continue }
+            let busy = !steps(d, on: day).isEmpty
+            // Die Reserve steht nur für den nächsten Morgen da
+            if busy, out.isEmpty { more = spare(heard).map { Ring(.again, at.addingTimeInterval($0 * 60)) } }
+            out.append(Ring(busy ? .must : .wake, at))
+        }
+        return out + more
     }
 
     /// Es hat heute geklingelt, und die Aufgabe ist noch nicht geschafft
     static func duty(_ d: AppData, now: Date, _ cal: Calendar = .current) -> Duty? {
-        let day = Day(now, calendar: cal)
-        guard let n = d.settings.wake?.task, let h = hour(d, on: day) else { return nil }
-        let u = Duty(goal: n, since: Bedtime.date(h, day, cal))
+        let day = Day(now, calendar: cal), s = steps(d, on: day)
+        // Ist nur das Licht dran, ist es mit dem ersten Leuchten erledigt
+        guard !s.isEmpty, d.tasked != day, let h = hour(d, on: day) else { return nil }
+        let u = Duty(steps: s, since: Bedtime.date(h, day, cal))
         return now >= u.since && now < u.ends ? u : nil
     }
 
     /// Schon vor dem Wecker wach: So kurz davor kannst du sie gleich erledigen, dann klingelt es heute gar nicht
     static func early(_ d: AppData, now: Date, _ cal: Calendar = .current) -> Duty? {
         let day = Day(now, calendar: cal)
-        guard let n = d.settings.wake?.task, let h = hour(d, on: day) else { return nil }
+        guard d.settings.wake?.job != nil, let h = hour(d, on: day) else { return nil }
         let left = Bedtime.date(h, day, cal).timeIntervalSince(now)
-        return left > 0 && left < 2 * 3600 ? Duty(goal: n, since: now, kind: .early) : nil
+        return left > 0 && left < 2 * 3600 ? Duty(steps: steps(d, on: day), since: now, kind: .early) : nil
     }
 
     /// Der nächste Morgen, an dem er klingelt. Auch nach den Ferien, obwohl er da noch nicht bei iOS steht.
@@ -132,15 +176,14 @@ extension Wake {
         return Bedtime.date(hour(d, on: today) ?? Bedtime.wake(d, on: today).hour, today, cal) > now ? today : today + 1
     }
 
-    /// Was bei iOS wegmuss und was fehlt. Was gerade klingelt, bleibt. „Noch 9 Minuten“ fällt nur weg, wenn der Wecker ganz aus ist.
+    /// Was bei iOS wegmuss und was fehlt. Was gerade klingelt, bleibt.
     /// open: Die Aufgabe ist offen. Dann bleibt alles stehen, was dich noch wecken soll.
-    static func change(want: [Ring], have: [Ring], ringing: [Ring] = [], on: Bool, open: Bool = false) -> (drop: [Ring], add: [Ring]) {
+    static func change(want: [Ring], have: [Ring], ringing: [Ring] = [], open: Bool = false) -> (drop: [Ring], add: [Ring]) {
         let drop = have.filter { r in
             guard !ringing.contains(r) else { return false }
             switch r.kind {
             case .wake, .must: return !want.contains(r)
             case .again: return !open && !want.contains(r)
-            case .nap: return !on
             case .test: return false
             }
         }
@@ -168,6 +211,30 @@ extension Wake {
 
     // MARK: Texte
 
+    /// Was auf dem Wecker steht: Titel, Knopf und sein Zeichen. Der Knopf fehlt, wenn es nichts zu tun gibt.
+    static func banner(_ kind: Ring.Kind, _ steps: [Step]) -> (title: String, button: String?, icon: String) {
+        let first = steps.first { $0 != .light }
+        let (more, button, icon): (String, String?, String)
+        switch first {
+        case nil: (more, button, icon) = ("Erst Licht, dann Ruhe", steps.isEmpty ? nil : "Licht an", "lightbulb.fill")
+        case .push: (more, button, icon) = ("Erst Liegestütze, dann Ruhe", "Liegestütze", "figure.strengthtraining.traditional")
+        case .math: (more, button, icon) = ("Erst rechnen, dann Ruhe", "Rechnen", "function")
+        default: (more, button, icon) = ("Raus aus dem Bett", "Hose scannen", "viewfinder")
+        }
+        return (kind == .test && steps.isEmpty ? "So klingelt es" : kind == .again || kind == .test ? more : "Guten Morgen", button, icon)
+    }
+
+    /// Die Mitteilung, wenn du ihn nur ausgemacht hast
+    static func call(_ steps: [Step]) -> (title: String, body: String) {
+        let end = "Sonst klingelt es gleich wieder."
+        switch steps.first(where: { $0 != .light }) {
+        case nil: return ("Erst Licht, dann Ruhe", "Deine Lampe ist noch aus. Drück auf den Lichtschalter.")
+        case let .push(n): return ("\(n) Liegestütze, dann ist Ruhe", "Tipp hier und leg das iPhone auf den Boden. \(end)")
+        case let .math(n): return ("\(n) Aufgaben, dann ist Ruhe", "Tipp hier und rechne los. \(end)")
+        default: return ("Raus aus dem Bett", "Tipp hier und scann deine Hose. \(end)")
+        }
+    }
+
     /// "Morgen", "Heute", "Donnerstag", "7. Januar"
     static func name(_ day: Day, today: Day) -> String {
         switch day - today {
@@ -191,4 +258,25 @@ extension Wake {
         let gap = n.day - Day(now, calendar: cal), day = name(n.day, today: Day(now, calendar: cal))
         return "Klingelt \(gap < 2 ? day.lowercased() : "am \(day)") um \(Bedtime.text(n.hour))"
     }
+}
+
+extension Wake.Job {
+    var title: String {
+        switch self {
+        case .bed: return "Raus aus dem Bett"
+        case .push: return "Liegestütze"
+        case .math: return "Rechnen"
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .bed: return "Erst deine Hose scannen, dann im Bad den Reiniger"
+        case .push: return "Die Kamera zählt mit, auch im Dunkeln"
+        case .math: return "Falsch heißt neue Aufgabe"
+        }
+    }
+
+    /// So viele gibt es zur Auswahl. Leer: Da gibt es nichts zu zählen
+    var goals: [Int] { self == .push ? [5, 10, 15, 20] : self == .math ? [2, 3, 5] : [] }
 }

@@ -88,6 +88,7 @@ struct RootView: View {
         .onChange(of: store.data.settings.wakeWork) { rang() }
         .onChange(of: store.data.settings.wakeFree) { rang() }
         .onChange(of: store.data.settings.wake) { rang() }
+        .onChange(of: store.data.settings.lamps) { rang() }
         .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store); await SkinRefresh.run(store) } }
         .onChange(of: phase) { _, p in
             TaskWindow.shared.turn(p == .active)
@@ -150,7 +151,8 @@ struct RootView: View {
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }
         if Demo.value("-open") == "task" {
             let kind: [String: Wake.Duty.Kind] = ["early": .early, "drill": .drill]
-            AlarmService.shared.start(Wake.Duty(goal: store.data.settings.wake?.task ?? 10, since: Date(), kind: kind[Demo.value("-duty") ?? ""] ?? .real))
+            let steps = Wake.steps(store.data, on: store.today)
+            AlarmService.shared.start(Wake.Duty(steps: steps.isEmpty ? [.push(10)] : steps, since: Date(), kind: kind[Demo.value("-duty") ?? ""] ?? .real))
         }
         if let o = Demo.value("-open"), let s = Way.Spot(rawValue: o.hasPrefix("posture") ? "posture" : o) { way.open = s }
     }
