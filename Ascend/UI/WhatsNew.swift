@@ -44,7 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln heißt: einer weniger."),
+        ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln zieht eine Wiederholung ab."),
         ("Dein Kopf als Hologramm", "Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten. Du findest ihn unter Journey."),
         ("Wecker mit Aufgabe", "Er klingelt auch bei Stumm und „Nicht stören“. Mit Aufgabe gibt er erst Ruhe, wenn die Kamera deine Liegestütze gezählt hat. Beides steht unter Schlaf."),
         ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt."),

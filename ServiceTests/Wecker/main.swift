@@ -149,7 +149,7 @@ func go(to d: Date) { setClock(getClock() + Int64(d.timeIntervalSinceNow.rounded
   _ = await evening()
   UserDefaults.standard.removeObject(forKey: "wakeHeard")
   var ok = await w.test(after: 10)
-  check(ok && clock.items.values.filter { $0.title.hasPrefix("Erst die") }.count == 3, "Probe und Reserve")
+  check(ok && clock.items.values.filter { $0.title.hasPrefix("Erst Liegestütze") }.count == 3, "Probe und Reserve")
   jump(0.2)
   check(titles().count == 1, "Klingelt zur Probe")
   await clock.press()
