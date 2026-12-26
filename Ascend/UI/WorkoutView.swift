@@ -231,7 +231,7 @@ struct WorkoutView: View {
             if e.kind == .hold {
                 Button { w.startHold(); learn(1) } label: { press("Los", "Oder nick") }.buttonStyle(SolidButton()).accessibilityLabel("Los")
             } else {
-                Button { learn(1); w.completeSet(); beat += 1; keep(w) } label: { press("Satz fertig", "Oder nick zweimal") }.buttonStyle(SolidButton()).accessibilityLabel("Satz fertig")
+                Button { learn(1); w.completeSet(); beat += 1; keep(w) } label: { press("Satz fertig", ask == nil ? "Oder nick zweimal" : "Oder nick einmal") }.buttonStyle(SolidButton()).accessibilityLabel("Satz fertig")
             }
             Button("Übung überspringen") { w.skip(); keep(w) }
                 .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, room.tight ? 0 : 4)
@@ -244,7 +244,7 @@ struct WorkoutView: View {
     private func press(_ title: String, _ also: String) -> some View {
         VStack(spacing: 0) {
             Text(title)
-            if nod.ready, hints < 6 { Text(also).font(.caption.weight(.medium)).opacity(nod.ask == nil ? 0.55 : 0).transition(.opacity) }
+            if nod.ready, hints < 6 { Text(also).font(.caption.weight(.medium)).opacity(0.55).contentTransition(.opacity).transition(.opacity) }
         }
     }
 
