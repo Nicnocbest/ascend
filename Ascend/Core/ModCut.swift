@@ -7,13 +7,14 @@ struct ModCut: Equatable {
     static let name = "Mittellanger Stufenschnitt mit Locken, kurzer Nacken"
     /// Derselbe Name in zwei Zeilen, sonst trennt iOS ihn mitten im Wort
     static let lines = "Mittellanger Stufenschnitt\nmit Locken, kurzer Nacken"
-    /// So soll er aussehen. Steht neben der Vorlage und auf der Karte für den Friseur.
+    /// So soll er aussehen. Neben der Vorlage steht es schmal, deshalb die Umbrüche, auf der Karte für den Friseur ohne, siehe `plain`.
     static let look = [
-        ("Oben", "Jetzige Länge behalten, stufig, viel Textur, lockere Locken"),
-        ("Pony", "Einzelne Strähnen locker in die Stirn"),
-        ("Seiten", "Gleichmäßig bis oben ans Ohr, auch die untere Schicht"),
-        ("Nacken", "Kurz und anliegend, sauberer Haaransatz"),
+        ("Oben", "Jetzige Länge behalten,\nstufig, viel Textur,\nlockere Locken"),
+        ("Pony", "Einzelne Strähnen\nlocker in die Stirn"),
+        ("Seiten", "Gleichmäßig bis oben ans Ohr,\nauch die untere Schicht"),
+        ("Nacken", "Kurz und anliegend,\nsauberer Haaransatz"),
     ]
+    static func plain(_ s: String) -> String { s.replacingOccurrences(of: "\n", with: " ") }
     static let never = "Kein Fade, kein Undercut"
 
     /// Der Zeitplan: ab dem 27. Dezember, Ende Februar der Blick auf die Seiten, spätestens Ende März zum Friseur
@@ -91,7 +92,7 @@ struct ModCut: Equatable {
             switch kind {
             case .sides: return "Untere Seiten wachsen lassen"
             case .neck: return "Nur Nacken kürzen lassen"
-            case .ears: return "Prüfen, ob die Seiten bis\(Num.gap)ans\(Num.gap)Ohr reichen"
+            case .ears: return "Prüfen, ob die Seiten bis\(Num.gap)ans\(Num.gap)Ohr\(Num.gap)reichen"
             case .cut: return "Friseur mit Vorlage"
             }
         }
@@ -205,10 +206,10 @@ struct ModCut: Equatable {
         d.checks[day.iso] = c
     }
 
-    /// „2- bis 3-mal pro Woche, diese Woche schon 1-mal“
+    /// „2- bis 3-mal pro Woche, bisher 1-mal“
     static func often(_ d: AppData, _ today: Day) -> String {
         let n = (0..<7).filter { washed(d, today.weekStart + $0) }.count
-        return "2- bis 3-mal pro Woche" + (n == 0 ? "" : ", diese Woche schon \(n)-mal")
+        return "2- bis 3-mal pro Woche" + (n == 0 ? "" : ", bisher \(n)-mal")
     }
 
     // MARK: Beim Friseur

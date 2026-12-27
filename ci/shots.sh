@@ -7,6 +7,10 @@ DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=jso
 xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl ui "$DEV" appearance dark
 xcrun simctl status_bar "$DEV" override --time 7:02 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+# „[probe]“ legt ein Testbild dorthin, wo beim Verpacken die echten Produktbilder landen. So zeigt sich, ob die App sie findet.
+if [[ "${MSG:-}" == *"[probe]"* ]]; then
+  mkdir -p "$APP/Produkte"; cp "$(find "$APP" -maxdepth 1 -name 'AppIcon*.png' | head -1)" "$APP/Produkte/acid.png" && codesign -f -s - "$APP"; ls -la "$APP/Produkte"
+fi
 xcrun simctl install "$DEV" "$APP"
 # Die älteren Macs brauchen für alles länger
 SLOW=1; [ "$(uname -m)" = x86_64 ] && SLOW=3

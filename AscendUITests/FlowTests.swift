@@ -83,7 +83,7 @@ final class FlowTests: XCTestCase {
         tap("Routine für Waschtage")
         XCTAssert(app.staticTexts["2- bis 3-mal pro Woche"].waitForExistence(timeout: 6), "Wie oft")
         for s in ["Shampoo auf die Kopfhaut", "Mit T-Shirt ausdrücken", "Hitzeschutz", "Pony und Seiten", "Oben lockig"] { rows(s).firstMatch.tap() }
-        XCTAssert(app.staticTexts["2- bis 3-mal pro Woche, diese Woche schon 1-mal"].waitForExistence(timeout: 6), "Ein Waschtag geschafft")
+        XCTAssert(app.staticTexts["2- bis 3-mal pro Woche, bisher 1-mal"].waitForExistence(timeout: 6), "Ein Waschtag geschafft")
         XCTAssert(rows("Hitzeschutz").firstMatch.isSelected && !rows("Bei Bedarf").firstMatch.isSelected, "Haken sitzen")
         shot("haar-waschtag")
         app.buttons["Bild ändern, Shampoo"].firstMatch.tap()
@@ -101,7 +101,9 @@ final class FlowTests: XCTestCase {
         let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'")).element(boundBy: 0)
         if photo.waitForExistence(timeout: 25) {
             sleep(2)
-            photo.tap()
+            // Die Auswahl läuft in einem eigenen Prozess, deshalb auf die Stelle tippen und nicht aufs Bild
+            let f = photo.frame
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
             let mine = app.buttons["Vorlage ansehen"].firstMatch
             XCTAssert(mine.waitForExistence(timeout: 40), "Vorlage steht beim Haarziel")
             shot("haar-vorlage")

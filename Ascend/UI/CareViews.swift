@@ -921,7 +921,7 @@ struct CareSetup: View {
                 let on = care.serumFrom != nil
                 Button {
                     if on { care.serumFrom = nil; care.serumDue = nil } else { arrive() }
-                } label: { Tick(done: on).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                } label: { Tick(done: on).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
                     .buttonStyle(RowButton())
                     .accessibilityLabel(CareItem.serum.label)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -950,7 +950,7 @@ struct CareSetup: View {
                 .buttonStyle(RowButton())
             default:
                 let on = state != .none
-                Button { if on { care.acid?.off = true } else { bring() } } label: { Tick(done: on).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                Button { if on { care.acid?.off = true } else { bring() } } label: { Tick(done: on).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
                     .buttonStyle(RowButton())
                     .accessibilityLabel(CareItem.acid.label)
                     .accessibilityAddTraits(on ? .isSelected : [])

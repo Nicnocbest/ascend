@@ -457,7 +457,7 @@ struct BarberCard: View {
             ForEach(ModCut.look, id: \.0) { name, text in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.subheadline).foregroundStyle(Ink.soft)
-                    Text(text).font(.title3.weight(.semibold))
+                    Text(ModCut.plain(text)).font(.title3.weight(.semibold))
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

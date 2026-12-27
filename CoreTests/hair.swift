@@ -13,7 +13,7 @@ func testHair() {
 
     // Name, Beschreibung und Routine, so wie bestellt
     check(ModCut.name == "Mittellanger Stufenschnitt mit Locken, kurzer Nacken" && ModCut.lines.replacingOccurrences(of: "\n", with: " ") == ModCut.name, "Name")
-    check(ModCut.look.map { "\($0.0): \($0.1)" } == [
+    check(ModCut.look.map { "\($0.0): \(ModCut.plain($0.1))" } == [
         "Oben: Jetzige Länge behalten, stufig, viel Textur, lockere Locken", "Pony: Einzelne Strähnen locker in die Stirn",
         "Seiten: Gleichmäßig bis oben ans Ohr, auch die untere Schicht", "Nacken: Kurz und anliegend, sauberer Haaransatz",
     ] && ModCut.never == "Kein Fade, kein Undercut", "Beschreibung")
@@ -123,7 +123,7 @@ func testHair() {
             for k in stride(from: 0, through: p.span, by: 7) { all.append(p.words(on: last + k)) }
         }
     }
-    all += now.stages.flatMap { [$0.title, $0.note ?? $0.title] } + [cut.words, now.words(on: goal)] + ModCut.look.map(\.1) + ModCut.wash.map(\.what)
+    all += now.stages.flatMap { [$0.title, $0.note ?? $0.title] } + [cut.words, now.words(on: goal)] + ModCut.look.map { ModCut.plain($0.1) } + ModCut.wash.map(\.what)
     check(all.allSatisfy { !$0.isEmpty && $0.count <= 125 && !$0.contains("!") && !$0.contains("–") && !$0.contains("—") && !$0.contains("  ") && !$0.contains("Mod") }, "Texte: \(all.max { $0.count < $1.count } ?? "")")
     check(all.filter { $0.contains("cm") }.allSatisfy { $0.contains("twa ") }, "Zentimeter sind geschätzt")
     check(flat(now.words) == "Die Seiten sind etwa 0,7 cm gewachsen. Stehen sie ab, ist das normal und geht vorbei.", "Heute: \(now.words)")
@@ -145,12 +145,12 @@ private func washing() {
     for i in 1...4 { ModCut.tick(&d, i, on: day) }
     check(d.checks[day.iso]?.hair == [1, 2, 3, 4] && !ModCut.washed(d, day), "Einer fehlt noch")
     ModCut.tick(&d, 5, on: day)
-    check(ModCut.washed(d, day) && ModCut.often(d, day) == "2- bis 3-mal pro Woche, diese Woche schon 1-mal", "Fertig, auch ohne Paste")
+    check(ModCut.washed(d, day) && ModCut.often(d, day) == "2- bis 3-mal pro Woche, bisher 1-mal", "Fertig, auch ohne Paste")
     ModCut.tick(&d, 3, on: day)
     check(d.checks[day.iso]?.hair == [1, 2, 4, 5] && !ModCut.washed(d, day), "Haken wieder weg")
     ModCut.tick(&d, 3, on: day)
     for i in 1...6 { ModCut.tick(&d, i, on: day - 2) }
-    check(ModCut.often(d, day).hasSuffix("schon 2-mal") && ModCut.often(d, day + 5) == "2- bis 3-mal pro Woche", "Neue Woche, neu gezählt")
+    check(ModCut.often(d, day).hasSuffix("bisher 2-mal") && ModCut.often(d, day + 5) == "2- bis 3-mal pro Woche", "Neue Woche, neu gezählt")
     var one = AppData(startDay: day); one.checks[day.iso] = DayChecks(creatine: true)
     ModCut.tick(&one, 2, on: day); ModCut.tick(&one, 2, on: day)
     check(one.checks[day.iso] == DayChecks(creatine: true), "Andere Haken bleiben, wie sie sind")

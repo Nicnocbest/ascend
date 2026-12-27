@@ -351,7 +351,7 @@ enum CarePlan {
         if puff { out.append(cool(creams ? nil : less)) }
         if let first = drops, !red { out.append(eyes(first, c)) }
         if let peel { out.append(peel) }
-        if creams { out.append(cream(again, less, c)) }
+        if creams { out.append(cream(again, less, c, after: bare)) }
         if puff, !red { out.append(drain) }
         if whole, c.items.contains(.sun), sunny(today) || peels(data, on: today) { out.append(sun(c)) }
         return out
@@ -384,7 +384,7 @@ enum CarePlan {
             switch water {
             case .morning: why = "Nur lauwarmes Wasser, kein Reiniger. Den nimmst du abends."
             case .used: why = "Nur lauwarmes Wasser. Der Reiniger war heute schon dran."
-            case .acid: why = both ? "Nur lauwarmes Wasser. In deinem Reiniger steckt auch Salicylsäure, das wäre zu viel." : "Nur lauwarmes Wasser, gleich kommt das Serum mit Salicylsäure."
+            case .acid: why = both ? "Nur lauwarmes Wasser. In deinem Reiniger steckt auch Salicylsäure, beides wäre zu viel." : "Nur lauwarmes Wasser, gleich kommt das Serum mit Salicylsäure."
             }
             return CareStep(item: .wash, title: "Mit Wasser waschen", picture: .water, lines: [
                 why, water == .acid ? "Tupf dich danach mit einem sauberen Handtuch ganz trocken." : "Tupf dich danach mit einem sauberen Handtuch sanft ab.",
@@ -430,7 +430,7 @@ enum CarePlan {
     /// Erst am Unterarm, dort sieht man am besten, ob die Haut es verträgt
     private static func tryOut(_ n: Int, _ c: Care) -> CareStep {
         CareStep(item: .acid, title: "Am Unterarm testen", product: c.product(.acid), picture: .acid, word: "Salicylsäure testen", lines: [
-            "Gib einen Tropfen auf eine saubere Stelle am Unterarm. Lass ihn dran und die Stelle trocken.",
+            "Gib einen Tropfen auf eine saubere Stelle am Unterarm. Lass ihn dran und halt die Stelle trocken.",
             "Das ist Abend \(n) von \(tests). Nimm jedes Mal dieselbe Stelle.",
             "Brennt es, juckt es oder wird es rot, wasch es ab und lass es weg.",
         ], zones: [], motion: .pat)
@@ -444,14 +444,16 @@ enum CarePlan {
         ], zones: [.forehead, .nose, .chin], motion: .spread)
     }
 
-    private static func cream(_ again: Bool, _ less: String?, _ c: Care) -> CareStep {
-        CareStep(item: .cream, title: "Eincremen", product: c.product(.cream), picture: .cream, lines: again ? [
+    /// after: Gerade kam das Serum mit Salicylsäure drauf
+    private static func cream(_ again: Bool, _ less: String?, _ c: Care, after: Bool) -> CareStep {
+        CareStep(item: .cream, title: "Eincremen", product: c.product(.cream), picture: .cream, lines: again && !after ? [
             "Gewaschen hast du vorhin schon, das reicht.",
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
             "Verteil sie sanft nach außen und lass die Augen frei.",
         ] : [
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
-            less == nil ? "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist." : "Verteil sie sanft nach außen und lass die Augen frei.",
+            after ? "Warte kurz, bis das Serum eingezogen ist, und verteil sie sanft nach außen."
+                : less == nil ? "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist." : "Verteil sie sanft nach außen und lass die Augen frei.",
             less ?? "Die Augen lässt du frei.",
         ], zones: [.forehead, .nose, .cheeks, .chin], motion: .spread)
     }

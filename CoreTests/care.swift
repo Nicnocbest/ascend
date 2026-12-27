@@ -156,6 +156,7 @@ func testCare() {
     check(night(come + 3) == .pause(come + 4) && night(come + 4) == .tonight(first: true), "Nach drei Abenden ins Gesicht")
     let firstTime = evening(come + 4)
     check(firstTime.map(\.item) == [.wash, .acid, .cream] && firstTime[0].title == "Mit Wasser waschen" && firstTime[0].lines[0].contains("In deinem Reiniger steckt auch Salicylsäure") && firstTime[1].zones == [.forehead, .nose, .chin] && firstTime[1].lines[0].hasPrefix("Der Test war gut."), "Davor nur Wasser: \(firstTime[0].lines)")
+    check(firstTime[2].lines[1] == "Warte kurz, bis das Serum eingezogen ist, und verteil sie sanft nach außen.", "Creme erst danach")
     use(come + 4)
     check((5...6).allSatisfy { night(come + $0) == .pause(come + 7) } && night(come + 7) == .tonight(first: false) && night(come + 9) == .tonight(first: false), "Dann jeden dritten Abend, und was ausfällt, bleibt dran")
     check(CarePlan.peels(peel, on: come + 4) && CarePlan.peels(peel, on: come + 11) && !CarePlan.peels(peel, on: come + 12), "Sonnencreme bis eine Woche danach")
