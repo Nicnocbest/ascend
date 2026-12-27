@@ -57,6 +57,66 @@ final class FlowTests: XCTestCase {
         XCTAssert(card.waitForNonExistence(timeout: 10), "Der Hinweis ist weg")
     }
 
+    /// Das Haarziel: Zeitplan abhaken, Waschtag, Karte für den Friseur, Besuch eintragen, geschnitten, Abzeichen, Einstellungen
+    func testHair() {
+        let name = "Mittellanger Stufenschnitt, wellig"
+        func stage(_ s: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch }
+        func says(_ e: XCUIElement, _ v: String, _ line: UInt = #line) {
+            let there = expectation(for: NSPredicate(format: "value == %@", v), evaluatedWith: e)
+            XCTAssertEqual(XCTWaiter().wait(for: [there], timeout: 10), .completed, "\(e.label): \(e.value ?? "") statt \(v)", line: line)
+        }
+        launch(["-demo", "-tab", "2", "-y", "2060", "-today", "2026-12-27"])
+        XCTAssert(app.staticTexts[name].firstMatch.waitForExistence(timeout: 20), "Steht auf Journey")
+        XCTAssertFalse(app.staticTexts["Mod Cut"].exists, "Der alte Name ist weg")
+        let tidy = stage("Nur Konturen sauber machen"), flat = stage("Seiten flach föhnen"), ears = stage("Prüfen, ob die Seiten")
+        says(tidy, "jetzt dran")
+        says(flat, "Ende Januar")
+        says(ears, "Ende Februar")
+        shot("haar-zeitplan")
+        tidy.tap()
+        says(tidy, "erledigt")
+        shot("haar-abgehakt")
+        tidy.tap()
+        says(tidy, "jetzt dran")
+
+        tap("Routine für Waschtage")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Erbsengroß matte Paste'")).firstMatch.waitForExistence(timeout: 6), "Sechs Schritte")
+        shot("haar-waschtag")
+        tap("Schließen")
+        tap("Karte für den Friseur")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kein Fade'")).firstMatch.waitForExistence(timeout: 6), "Karte für den Friseur")
+        shot("haar-friseur")
+        tap("Schließen")
+
+        tap("Ich war beim Friseur")
+        XCTAssert(app.buttons["Nur Konturen"].waitForExistence(timeout: 6), "Was gemacht wurde")
+        XCTAssertFalse(app.buttons[name].exists, "Noch zu früh für den fertigen Schnitt")
+        shot("haar-besuch")
+        tap("Nur Konturen")
+        says(tidy, "erledigt")
+
+        // Kurz vorm Ziel
+        launch(["-demo", "-tab", "2", "-y", "2060", "-today", "2027-03-27", "-cut", "4"])
+        tap("Ich war beim Friseur")
+        XCTAssert(app.buttons[name].waitForExistence(timeout: 6), "Jetzt steht er zur Wahl")
+        shot("haar-besuch-am-ziel")
+        tap(name)
+        XCTAssert(app.staticTexts["Fertig"].waitForExistence(timeout: 10), "Geschnitten")
+        shot("haar-fertig")
+
+        // Abzeichen und Einstellungen
+        launch(["-demo", "-tab", "0", "-open", "level", "-done", "1", "-y", "1210", "-today", "2027-03-31", "-cut", "done"])
+        XCTAssert(app.buttons[name].firstMatch.waitForExistence(timeout: 20), "Abzeichen")
+        app.buttons[name].firstMatch.tap()
+        XCTAssert(app.staticTexts[name].waitForExistence(timeout: 6), "Abzeichen offen")
+        shot("haar-abzeichen")
+        launch(["-demo", "-tab", "0", "-open", "settings", "-today", "2026-12-27"])
+        XCTAssert(app.staticTexts["Erinnerungen"].waitForExistence(timeout: 20), "Einstellungen offen")
+        for _ in 0..<6 where !(app.staticTexts["Letzter Haarschnitt"].exists && app.staticTexts["Letzter Haarschnitt"].isHittable) { app.swipeUp() }
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.exists, "Ziel in den Einstellungen")
+        shot("haar-einstellungen")
+    }
+
     func testFirstDay() {
         launch()
         // Einführung
@@ -139,7 +199,7 @@ final class FlowTests: XCTestCase {
 
         // Journey und Report öffnen sich ohne Daten
         app.tabBars.buttons["Journey"].tap()
-        XCTAssert(app.staticTexts["Mod Cut"].waitForExistence(timeout: 4))
+        XCTAssert(app.staticTexts["Mittellanger Stufenschnitt, wellig"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Report"].tap()
         XCTAssert(app.staticTexts["Was ansteht"].waitForExistence(timeout: 4) || app.staticTexts["Report"].exists)
         shot("report")

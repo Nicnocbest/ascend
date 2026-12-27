@@ -241,8 +241,8 @@ enum Hair {
     ])
     /// Hier hört das Haar im fertigen Schnitt auf: Nacken, hinter dem Ohr, über dem Ohr, Kotelette, Schläfe, Pony
     private static let cut: [Pt] = pairs([
-        -9, 6.8, -7, 6.6, -6, 5.9, -5, 4.6, -4, 2.6, -3.2, 0.6, -2.4, -0.7, -1, -1.3, 0.2, -0.9, 0.8, 1.7, 1.35, 2.7, 2.0, 2.0, 2.6, 0.8,
-        3.2, -0.4, 4.1, -1.8, 5.3, -3.25, 6.7, -4.35, 8, -4.9, 11, -5.05,
+        -9, 6.9, -7, 6.7, -6, 5.8, -5, 4.0, -4.2, 1.6, -3.6, -1.6, -2.6, -3.1, -1.2, -3.4, 0.1, -3.0, 0.7, -1.0, 1.3, 0.4, 2.0, 0.1, 2.6, -0.8,
+        3.2, -1.7, 4.1, -2.8, 5.3, -3.7, 6.7, -4.4, 8, -4.8, 11, -5.05,
     ])
     /// Zusätzliche Büschel an den Kanten, damit Kotelette, Nacken und Pony dicht sind
     private static let dense: [Double] = [
@@ -294,7 +294,7 @@ enum Hair {
             let flow = (w * w.dot(pole) - pole).unit
             let pull = 0.7 + 1.4 * smooth((q.y + 5.5) / 5)
             let fall = (Pt3(x: 0, y: 1, z: 0) - w * w.y) * pull
-            let ahead = (flow + fall).unit, a = bend.turn + bend.wave * sin(s * 0.9 + bend.phase)
+            let ahead = (flow + fall).unit, a = bend.turn + bend.wave * smooth(s / 1.6) * sin(s * 1.12 + bend.phase)
             w = (w * d.skin + (ahead * cos(a) + w.cross(ahead) * sin(a)) * step).unit
         }
         return way
@@ -328,7 +328,8 @@ enum Hair {
         }
         for (c, own) in seeds {
             var turn = 0.10 * r.sym()
-            let wave = 0.09 * r.sym(), phase = 6.28 * r.next()
+            // Gewellt: Büschel, die nebeneinander liegen, schwingen im Gleichtakt
+            let wave = 0.58 + 0.14 * r.sym(), phase = 2.4 * atan2(c.z, -c.y) + 1.8 * c.x + 0.7 * r.sym()
             var layer = 0.36 + 0.64 * r.next()
             let size = r.sym()
             if own != nil { layer = 0.72 + 0.28 * r.next(); turn *= 0.35 }
@@ -346,12 +347,16 @@ enum Hair {
                 let l = min(1, max(0.12, layer + 0.14 * e1))
                 let way = walk(w, from: pole, (turn + 0.05 * e2, wave, phase), layer: l)
                 var full = limit(root) * (1 + 0.10 * size + 0.05 * e3)
-                if let c = way.cut { full = min(full, c * (1 + 0.05 * e3 + 0.03 * size)) }
+                if let c = way.cut {
+                    // Der Pony fällt in lockeren Strähnen: Die meisten Büschel enden auf der Stirn, ein paar hängen tiefer
+                    let tip = way.skin[min(way.skin.count - 1, Int(c / step))], front = smooth((tip.x - 4.6) / 2.6), u = (size + 1) / 2
+                    full = min(full, c * (1 + 0.05 * e3 + 0.03 * size * (1 - front) + front * (0.66 * u * u - 0.22)))
+                }
                 guard full >= 0.8 else { continue }
                 // Zur Spitze hin läuft das Büschel zusammen
                 var s = Strand(skin: [], lift: [], out: way.out, full: full, layer: l, mood: mood, turn: k)
                 for i in way.skin.indices {
-                    let f = 0.5 * smooth(Double(i) * step / full)
+                    let f = 0.84 * smooth(Double(i) * step / full)
                     s.skin.append(way.skin[i] + (lead.skin[i] - way.skin[i]) * f)
                     s.lift.append(way.lift[i] + (lead.lift[i] - way.lift[i]) * f)
                 }

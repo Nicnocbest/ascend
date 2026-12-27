@@ -149,7 +149,7 @@ struct SettingsView: View {
         Section {
             SettingsTitle("Ziele")
             DatePicker("Dein Zieltag", selection: date(\.goalDay), in: (max(store.today, store.data.startDay) + 1).date..., displayedComponents: .date)
-            DatePicker("Mod Cut ab", selection: date(\.settings.modCut), displayedComponents: .date)
+            DatePicker(ModCut.name, selection: date(\.settings.hairGoal), displayedComponents: .date)
             DatePicker("Letzter Haarschnitt", selection: date(\.settings.lastCut), displayedComponents: .date)
             Stepper(value: bind(\.settings.creatineGrams), in: 0.5...10, step: 0.5) { Text("Kreatin: \(Num.with(store.data.settings.creatineGrams, "g"))") }
         }

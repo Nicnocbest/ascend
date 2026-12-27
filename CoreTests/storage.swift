@@ -12,6 +12,9 @@ func testStorage() {
             check(d.sessions.count == 1 && d.sessions[0].logs[0].sets[0].load == 18.75 && d.settings.onboarded && d.state("bench").load == 20, "Datei aus \(version): Trainings und Stand")
             check(!d.faces.isEmpty && d.checks["2026-12-03"]?.creatine == true && d.health["2026-12-03"]?.sleep == 7.5 && d.place(on: Day(2026, 12, 20)) == .dad, "Datei aus \(version): Fotos, Haken, Nächte")
             check(try Storage.decode(Storage.encode(d)) == d, "Datei aus \(version) übersteht Speichern und Laden")
+            // Das neue Haarziel gilt, die alten Angaben bleiben trotzdem stehen
+            check(d.settings.hairGoal == Day(2027, 3, 31) && d.settings.cutGoal == nil && d.settings.modCut == Day(2027, 2, 10) && d.settings.lastCut == Day(2026, 12, 9), "Datei aus \(version): Haarziel")
+            check(String(decoding: try Storage.encode(d), as: UTF8.self).contains("2027-02-10"), "Datei aus \(version): Der alte Termin wird weiter mitgespeichert")
             // Damit muss auch jede Ansicht rechnen können
             _ = Report.week(d, monday: today.weekStart, today: today); _ = HealthBaseline.reading(d, today: today)
             check(Ascent.shape(d, today: today).ticks >= 2 && Planner.week(d, containing: today).count == 7 && Readiness.of(d, on: today).score == nil, "Datei aus \(version): Rechnen geht")

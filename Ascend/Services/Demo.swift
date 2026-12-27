@@ -83,15 +83,15 @@ enum Demo {
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }
         d.settings.onboarded = true
         d.heads = DemoHead.scans(today)
-        d.settings.lastCut = today - 34
-        d.settings.modCut = today + 29
-        d.settings.neckCut = today - 5
-        // -cut 4: noch vier Tage bis zum Mod Cut
-        if let k = value("-cut").flatMap(Int.init) {
-            d.settings.modCut = today + k
-            d.settings.lastCut = today + k - 63
-            d.settings.neckCut = today + k - 34
-            d.settings.cutBooked = today + k - 13
+        // -cut 4: noch vier Tage bis zum fertigen Schnitt, done: heute geschnitten
+        if let v = value("-cut") {
+            let goal = today + (Int(v) ?? 0)
+            d.settings.hairGoal = goal
+            d.settings.lastCut = goal - 112
+            d.settings.neckCut = goal - 90
+            d.settings.sidesFlat = goal - 58
+            d.settings.earsChecked = goal - 30
+            if v == "done" { d.settings.modDone = today }
         }
         if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
         for i in 0...150 {

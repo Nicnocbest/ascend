@@ -71,7 +71,7 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 **Journey**
 
 - `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
-- `Core/Hair.swift`, `Core/ModCut.swift`: der gezeichnete Kopf, die Etappen und die Karte für den Friseur
+- `Core/Hair.swift`, `Core/ModCut.swift`: das Haarziel „Mittellanger Stufenschnitt, wellig“ mit gezeichnetem Kopf, Zeitplan bis Ende März, Routine für Waschtage und Karte für den Friseur. Alte Felder wie `modCut` bleiben in den Daten stehen.
 - `Core/Recap.swift`: der Rückblick am Monatsende
 - Fotos werden nur gedreht und zugeschnitten, nie verzogen. `Core/Perspective.swift` und `Services/PhotoRepair.swift` rechnen einmalig die Fotos zurück, die Version 1.4 schmaler oder breiter gemacht hat.
 - Prozente vergleichen die ersten mit den letzten Fotos und nur solche mit gleichmäßigem Licht (`FaceTrend`).
