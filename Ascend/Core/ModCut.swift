@@ -104,9 +104,9 @@ struct ModCut: Equatable {
             case .neck, .ears: return nil
             }
         }
-        /// „Ende Februar“ am letzten Tag im Monat, sonst „24. Januar“. Erledigt steht immer der genaue Tag da.
+        /// „Ende Februar“ am letzten Tag im Monat, sonst „24. Januar“, und kurz, sobald es erledigt ist. Ausgeschrieben bricht „27. Dezember“ die Zeile um.
         var label: String {
-            if done { return day.dayMonth }
+            if done { return day.short }
             let when = ModCut.when(day)
             return kind == .cut ? "bis \(when)" : when
         }
