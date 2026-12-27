@@ -88,10 +88,15 @@ enum Demo {
             let goal = today + (Int(v) ?? 0)
             d.settings.hairGoal = goal
             d.settings.lastCut = goal - 112
-            d.settings.neckCut = goal - 90
-            d.settings.sidesFlat = goal - 58
+            for i in [66, 38, 10] { ModCut.trimmed(&d.settings, on: goal - i) }
             d.settings.earsChecked = goal - 30
             if v == "done" { d.settings.modDone = today }
+        }
+        // -neck 2027-01-23: An dem Tag wurde der Nacken gekürzt, -rinse 3: drei Schritte vom Waschtag sind abgehakt
+        for s in (value("-neck") ?? "").split(separator: ",") { if let day = Day(iso: String(s)) { ModCut.trimmed(&d.settings, on: day) } }
+        if let n = value("-rinse").flatMap(Int.init), n > 0 {
+            for i in 1...n { ModCut.tick(&d, i, on: today) }
+            for i in 1...5 where today.weekday > 0 { ModCut.tick(&d, i, on: today.weekStart) }
         }
         if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
         for i in 0...150 {

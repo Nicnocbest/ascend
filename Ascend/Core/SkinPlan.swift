@@ -67,7 +67,8 @@ struct SkinPlan: Equatable {
         var out = [Step(
             id: "wash", title: gentle || !gel ? "Abends eine Minute waschen" : "Morgens und abends waschen",
             text: "Massier \(gel ? "deinen Reiniger" : "einen Reiniger mit Salicylsäure") auf \(at) ein und spül erst nach einer Minute. "
-                + (known || !gel ? "Die Salicylsäure löst, was in den Poren steckt." : "Am besten hilft einer mit Salicylsäure, die löst, was in den Poren steckt."),
+                + (known || !gel ? "Die Salicylsäure löst, was in den Poren steckt." : "Am besten hilft einer mit Salicylsäure, die löst, was in den Poren steckt.")
+                + (CarePlan.peels(d, on: today) ? " An den Abenden mit dem Serum nimmst du nur Wasser." : ""),
             finding: "skin-salicyl")]
         // Auf der Stirn kommt es oft aus den Haaren
         if s.clogged(.forehead) >= 8 {

@@ -97,6 +97,8 @@ final class Way {
     var camera = false
     /// Der Tab Training soll aufgehen
     var training = false
+    /// Journey soll aufgehen, gleich beim Haarziel
+    var hair = false
 }
 
 enum Notifier {
@@ -143,6 +145,7 @@ enum Notifier {
             case "task": break
             case "expiry": Way.shared.open = .backup
             case _ where id.hasPrefix("photo"): Way.shared.camera = true
+            case _ where id.hasPrefix("hair"): Way.shared.hair = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
                 let d = AppStore.shared.data
@@ -233,12 +236,15 @@ enum Notifier {
 
     /// Trägt alles neu ein, was regelmäßig kommt. Nach jedem Haken aufrufen, dann meldet sich nichts, was schon erledigt ist.
     static func schedule(_ d: AppData) {
-        let n = UNUserNotificationCenter.current(), l = News.plan(d, now: Date())
+        let n = UNUserNotificationCenter.current(), l = News.plan(d, now: Date()) + News.hair(d, now: Date())
         // Gleiche Kennungen ersetzt iOS selbst. Würden sie erst gelöscht, könnte das Löschen die neuen mitnehmen.
-        n.removePendingNotificationRequests(withIdentifiers: News.ids.filter { id in !l.contains { $0.id == id } })
+        n.removePendingNotificationRequests(withIdentifiers: (News.ids + News.hairIDs).filter { id in !l.contains { $0.id == id } })
         l.forEach(add)
         if d.settings.perfume == false || News.done(d, .perfume, .today) { n.removeDeliveredNotifications(withIdentifiers: News.ids.filter { $0.hasPrefix("perfume") }) }
     }
+
+    /// Auf der Zeitleiste abgehakt: Dann braucht auch in der Mitteilungszentrale nichts mehr zu liegen
+    static func clearHair() { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: News.hairIDs) }
 
     // MARK: Neuigkeiten
 

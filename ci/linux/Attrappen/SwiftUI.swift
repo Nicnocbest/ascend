@@ -216,6 +216,9 @@ public struct UIGestureRecognizerRepresentableContext<R> { public struct Convert
 public struct UIViewRepresentableContext<R> {}
 @MainActor @preconcurrency public protocol UIViewRepresentable: View where Body == Never { associatedtype UIViewType: UIView; typealias Context = UIViewRepresentableContext<Self>; func makeUIView(context: Context) -> UIViewType; func updateUIView(_ v: UIViewType, context: Context) }
 extension UIViewRepresentable { public var body: Never { fatalError() } }
+public struct UIViewControllerRepresentableContext<R: UIViewControllerRepresentable> { public var coordinator: R.Coordinator { fatalError() } }
+@MainActor @preconcurrency public protocol UIViewControllerRepresentable: View where Body == Never { associatedtype UIViewControllerType: UIViewController; associatedtype Coordinator = Void; typealias Context = UIViewControllerRepresentableContext<Self>; func makeUIViewController(context: Context) -> UIViewControllerType; func updateUIViewController(_ v: UIViewControllerType, context: Context); func makeCoordinator() -> Coordinator }
+extension UIViewControllerRepresentable { public var body: Never { fatalError() } }
 
 // Weitergeben
 public struct Anchor<T> { public struct Source {} }

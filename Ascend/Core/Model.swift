@@ -170,6 +170,8 @@ struct DayChecks: Codable, Equatable {
     var habits: [SkinHabit]? = nil
     /// Kissenbezug gewechselt
     var pillow: Bool? = nil
+    /// Welche Schritte vom Waschtag für die Haare abgehakt sind, siehe `ModCut.wash`
+    var hair: [Int]? = nil
 }
 
 struct Settings: Codable, Equatable {
@@ -207,15 +209,18 @@ struct Settings: Codable, Equatable {
     var plates: [String: Int]? = nil
     /// Wann die AirPods vor krummer Haltung warnen. nil heißt: wie in `PostureRules` vorgegeben
     var posture: PostureRules? = nil
-    /// Auf dem Weg zum Haarziel: Konturen gemacht, Friseurtermin (nur im früheren Plan), Schnitt fertig
+    /// Auf dem Weg zum Haarziel: Nacken zuletzt gekürzt, Friseurtermin (nur im früheren Plan), Schnitt fertig
     var neckCut: Day? = nil
     var cutBooked: Day? = nil
     var modDone: Day? = nil
     /// Wann das Haarziel dran ist. nil heißt: Ende März, wie im Zeitplan in `ModCut`
     var cutGoal: Day? = nil
-    /// Abgehakt: Seiten flach geföhnt, nachgesehen, ob sie ans Ohr reichen
-    var sidesFlat: Day? = nil
+    /// Jedes Mal, das der Nacken gekürzt wurde. Der letzte Tag steht auch in `neckCut`.
+    var neckCuts: [Day]? = nil
+    /// Nachgesehen, ob die Seiten bis ans Ohr reichen
     var earsChecked: Day? = nil
+    /// An Nacken, Seiten und Friseur erinnern. nil heißt: an
+    var hairNews: Bool? = nil
     /// Der Wecker. nil heißt: aus
     var wake: Wake? = nil
     /// Wann du zuletzt eine Sicherung gespeichert hast

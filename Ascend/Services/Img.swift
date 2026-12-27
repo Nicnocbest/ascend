@@ -3,6 +3,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import Vision
 
 /// Bilder umwandeln
 enum Img {
@@ -64,6 +65,26 @@ enum Img {
         guard let d = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(d, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(d) ? out as Data : nil
+    }
+
+    /// Stellt frei, was im Vordergrund steht, direkt auf dem iPhone. Klappt es nicht, bleibt das Foto, wie es ist.
+    static func lift(_ image: CGImage) -> CGImage? {
+        let ask = VNGenerateForegroundInstanceMaskRequest(), h = VNImageRequestHandler(cgImage: image)
+        guard (try? h.perform([ask])) != nil, let found = ask.results?.first, !found.allInstances.isEmpty,
+              let cut = try? found.generateMaskedImage(ofInstances: found.allInstances, from: h, croppedToInstancesExtent: true) else { return nil }
+        let i = CIImage(cvPixelBuffer: cut)
+        // Ein winziger Rest ist kein Produkt
+        guard i.extent.width * i.extent.height > CGFloat(image.width * image.height) * 0.02 else { return nil }
+        return context.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: rgb)
+    }
+
+    /// Verkleinert auf höchstens side Pixel. Was durchsichtig ist, bleibt es auch.
+    static func small(_ image: CGImage, _ side: Int) -> CGImage? {
+        let k = min(1, CGFloat(side) / CGFloat(max(image.width, image.height, 1))), w = max(1, Int(CGFloat(image.width) * k)), h = max(1, Int(CGFloat(image.height) * k))
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
     }
 
     /// Zeichnet ein Bild in eine neue Fläche. transform rechnet Bildpixel in Zielpixel um, beide mit y nach unten.

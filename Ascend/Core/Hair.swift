@@ -137,14 +137,14 @@ enum Head {
     /// Der fertige Schnitt von der Seite, vom Pony über den Scheitel in den Nacken
     static let goal = curve([
         10.95, -4.9, 11.05, -6.6, 10.9, -8.4, 10.0, -10.2, 8.7, -12.6, 5.0, -14.95, 0.0, -15.2, -5.4, -15.45, -10.6, -11.9, -10.9, -6.4,
-        -11.0, -3.5, -10.1, -1.0, -9.0, 1.2, -8.1, 3.0, -7.4, 4.8, -7.05, 6.9,
+        -11.0, -4.2, -10.3, -2.0, -9.0, 0.0, -8.0, 1.5, -7.1, 2.9, -6.62, 4.6,
     ], 24)
     private static let skull = curve([
         10.05, -5.15, 9.85, -7.5, 8.5, -10.1, 6.3, -11.5, 4.4, -12.75, 1.9, -13.4, -0.6, -13.4, -4.7, -13.4, -9.35, -10.4, -9.45, -5.4,
         -9.5, -2.9, -8.9, -0.8, -8.0, 0.8, -7.1, 2.3, -6.35, 4.4, -6.15, 6.8, -6.1, 8, -6.2, 10, -6.7, 12,
     ], 60)
     /// Unter dem Nacken geht der Zielumriss am Hals weiter, dort endet kein Haar mehr
-    private static let around = goal + curve([-7.05, 6.9, -6.9, 8.4, -7.0, 10, -7.4, 12], 24).dropFirst()
+    private static let around = goal + curve([-6.62, 4.6, -6.4, 5.6, -6.35, 6.4, -6.35, 7.2, -6.35, 8.6, -6.5, 10, -7.0, 12], 24).dropFirst()
 
     /// Abstand von der Mitte für jeden Winkel, in halben Grad von vorn über oben nach hinten
     struct Rim {
@@ -215,6 +215,8 @@ struct Strand {
     var out: [Pt3]
     /// So lang ist sie im fertigen Schnitt, in cm
     var full: Double
+    /// 0…1, wie viel davon bis dahin noch wächst. Oben und im Nacken bleibt die Länge, wie sie ist.
+    var gain: Double
     /// 0 liegt unten, 1 obenauf
     var layer: Double
     /// 0…1, macht jede Strähne etwas anders
@@ -224,13 +226,13 @@ struct Strand {
 
     /// Länge in cm. t: 0 frisch geschnitten, 1 am Ziel. grow: so viel wächst dazwischen.
     func length(_ t: Double, grow: Double) -> Double { let s = short(grow); return s + (full - s) * t }
-    func short(_ grow: Double) -> Double { max(0.45, full - grow) }
+    func short(_ grow: Double) -> Double { max(min(full, 0.45), full - grow * gain) }
 }
 
 enum Hair {
     static let step = 0.3
     /// Oben, an den Seiten und hinten, in cm, wenn der Schnitt fertig ist
-    static let top = 7.0, side = 3.8, back = 4.8
+    static let top = 7.0, side = 3.8, back = 4.8, nape = 1.0
 
     static func smooth(_ v: Double) -> Double { let x = min(1, max(0, v)); return x * x * (3 - 2 * x) }
 
@@ -241,7 +243,7 @@ enum Hair {
     ])
     /// Hier hört das Haar im fertigen Schnitt auf: Nacken, hinter dem Ohr, über dem Ohr, Kotelette, Schläfe, Pony
     private static let cut: [Pt] = pairs([
-        -9, 6.9, -7, 6.7, -6, 5.8, -5, 4.0, -4.2, 1.6, -3.6, -1.6, -2.6, -3.1, -1.2, -3.4, 0.1, -3.0, 0.7, -1.0, 1.3, 0.4, 2.0, 0.1, 2.6, -0.8,
+        -9, 4.7, -7, 4.7, -6, 4.3, -5, 3.3, -4.2, 1.4, -3.6, -1.6, -2.6, -3.1, -1.2, -3.4, 0.1, -3.0, 0.7, -1.0, 1.3, 0.4, 2.0, 0.1, 2.6, -0.8,
         3.2, -1.7, 4.1, -2.8, 5.3, -3.7, 6.7, -4.4, 8, -4.8, 11, -5.05,
     ])
     /// Zusätzliche Büschel an den Kanten, damit Kotelette, Nacken und Pony dicht sind
@@ -250,6 +252,9 @@ enum Hair {
         0.9, -4.0, 7.4, -2.8, -3.6, 7.2, -3.7, -0.8, 6.6, -3.9, 0.8, 6.2, -4.6, 2.2, 5.4, -5.2, 3.2, 4.4, -5.9, 3.4, 3.2, -6.4, 3.0, 1.8,
         -6.6, 3.6, 0.6, -5.6, 2.2, 4.6, 8.1, -9.6, 0.3, 7.9, -9.8, 1.1, 8.0, -9.6, 2.0, 7.8, -9.6, 2.9, 7.4, -9.5, 3.8, 7.0, -9.1, 4.8,
     ]
+
+    /// Bis hier sollen die Seiten reichen: hinter dem Ohr hoch, oben am Ohr entlang und vorn zur Schläfe
+    static let mark: [Pt] = Head.curve([-4.7, 0.9, -4.3, -0.6, -3.9, -2.4, -2.7, -3.35, -1.9, -4.0, -0.7, -3.95, 0.2, -3.2, 1.0, -2.4, 0.9, -0.2, 1.75, 0.35, 2.7, 0.4, 3.0, -1.6, 4.3, -2.7], 16)
 
     private static func pairs(_ v: [Double]) -> [Pt] { stride(from: 0, to: v.count - 1, by: 2).map { Pt(x: v[$0], y: v[$0 + 1]) } }
 
@@ -270,14 +275,24 @@ enum Hair {
         return cut[cut.count - 1].y
     }
 
+    /// 0 oben und an der Seite, 1 ganz unten im Nacken. Dort ist es kurz und liegt an.
+    private static func neck(_ p: Pt3) -> Double { smooth((p.y + 4.2) / 5.4) * smooth((-p.x - 2.6) / 2.2) }
+
+    /// 1 an den Seiten bis zum Ohr, dort soll es wachsen. Oben und im Nacken bleibt die Länge.
+    private static func grows(_ p: Pt3) -> Double { smooth((p.y + 9.4) / 3) * (1 - neck(p)) * smooth((p.x + 6.5) / 3) }
+
     /// So lang wird das Haar höchstens, je nach Stelle
     private static func limit(_ p: Pt3) -> Double {
         let high = smooth((-p.y - 7.2) / 4.2), rear = smooth((-p.x - 3) / 4)
-        return side + (back - side) * rear * (1 - high) + (top - side) * high
+        let long = side + (back - side) * rear * (1 - high) + (top - side) * high
+        return long + (nape - long) * neck(p)
     }
 
     /// Punkt auf dem Scheitel, von dem die Haare weglaufen, in Grad
     private static func whorl(_ degrees: Double) -> Pt3 { Pt3(x: cos(degrees * .pi / 180), y: sin(degrees * .pi / 180), z: 0) }
+
+    /// Oben lockig, an den Seiten und vorn nach unten geföhnt
+    private static func curl(_ p: Pt3) -> Double { 0.24 + 0.76 * smooth((-p.y - 7.4 + 4.2 * smooth((-p.x - 1) / 4)) / 3.4) * (1 - 0.65 * smooth((p.x - 6.2) / 2.4)) }
 
     private struct Way { var skin: [Pt3] = [], lift: [Pt3] = [], out: [Pt3] = []; var cut: Double? }
 
@@ -294,7 +309,7 @@ enum Hair {
             let flow = (w * w.dot(pole) - pole).unit
             let pull = 0.7 + 1.4 * smooth((q.y + 5.5) / 5)
             let fall = (Pt3(x: 0, y: 1, z: 0) - w * w.y) * pull
-            let ahead = (flow + fall).unit, a = bend.turn + bend.wave * smooth(s / 1.6) * sin(s * 1.12 + bend.phase)
+            let ahead = (flow + fall).unit, a = bend.turn + bend.wave * curl(q) * smooth(s / 1.4) * sin(s * 1.34 + bend.phase)
             w = (w * d.skin + (ahead * cos(a) + w.cross(ahead) * sin(a)) * step).unit
         }
         return way
@@ -329,7 +344,7 @@ enum Hair {
         for (c, own) in seeds {
             var turn = 0.10 * r.sym()
             // Gewellt: Büschel, die nebeneinander liegen, schwingen im Gleichtakt
-            let wave = 0.58 + 0.14 * r.sym(), phase = 2.4 * atan2(c.z, -c.y) + 1.8 * c.x + 0.7 * r.sym()
+            let wave = 0.98 + 0.16 * r.sym(), phase = 2.4 * atan2(c.z, -c.y) + 1.8 * c.x + 0.45 * r.sym()
             var layer = 0.36 + 0.64 * r.next()
             let size = r.sym()
             if own != nil { layer = 0.72 + 0.28 * r.next(); turn *= 0.35 }
@@ -354,7 +369,7 @@ enum Hair {
                 }
                 guard full >= 0.8 else { continue }
                 // Zur Spitze hin läuft das Büschel zusammen
-                var s = Strand(skin: [], lift: [], out: way.out, full: full, layer: l, mood: mood, turn: k)
+                var s = Strand(skin: [], lift: [], out: way.out, full: full, gain: grows(root), layer: l, mood: mood, turn: k)
                 for i in way.skin.indices {
                     let f = 0.84 * smooth(Double(i) * step / full)
                     s.skin.append(way.skin[i] + (lead.skin[i] - way.skin[i]) * f)
@@ -453,8 +468,6 @@ struct HairView {
     /// t: 0 frisch geschnitten, 1 am Ziel. grow: so viele cm wachsen dazwischen. warm: false, wenn nichts mehr leuchten soll.
     func paint(_ t: Double, grow: Double, warm: Bool = true) -> Paint {
         var out = Paint()
-        // Kurzes Haar liegt flacher an
-        let up = 0.62 + 0.38 * t
         var p: [Pt] = [], w: [Double] = [], tones: [Int] = []
         for lines in floors {
             var floor = Floor()
@@ -462,6 +475,7 @@ struct HairView {
                 let short = l.strand.short(grow), long = l.strand.length(t, grow: grow)
                 let whole = min(l.skin.count - 2, Int(long / Hair.step)), rest = long / Hair.step - Double(whole)
                 guard whole - l.first >= 1 else { continue }
+                let up = 1 - 0.38 * (1 - t) * l.strand.gain
                 p.removeAll(keepingCapacity: true); w.removeAll(keepingCapacity: true); tones.removeAll(keepingCapacity: true)
                 for i in l.first...whole { p.append(l.skin[i] + l.lift[i] * up) }
                 if rest > 0.08 {

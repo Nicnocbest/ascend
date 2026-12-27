@@ -57,50 +57,80 @@ final class FlowTests: XCTestCase {
         XCTAssert(card.waitForNonExistence(timeout: 10), "Der Hinweis ist weg")
     }
 
-    /// Das Haarziel: Zeitplan abhaken, Waschtag, Karte für den Friseur, Besuch eintragen, geschnitten, Abzeichen, Einstellungen
+    /// Das Haarziel: Zeitleiste, Vorlage, Waschtag zum Abhaken, Karte für den Friseur, Besuch eintragen, geschnitten, Abzeichen, Einstellungen
     func testHair() {
-        let name = "Mittellanger Stufenschnitt, wellig"
-        func stage(_ s: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)).firstMatch }
+        let name = "Mittellanger Stufenschnitt mit Locken, kurzer Nacken"
+        func rows(_ s: String) -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", s)) }
         func says(_ e: XCUIElement, _ v: String, _ line: UInt = #line) {
             let there = expectation(for: NSPredicate(format: "value == %@", v), evaluatedWith: e)
             XCTAssertEqual(XCTWaiter().wait(for: [there], timeout: 10), .completed, "\(e.label): \(e.value ?? "") statt \(v)", line: line)
         }
-        launch(["-demo", "-tab", "2", "-y", "2060", "-today", "2026-12-27"])
+        launch(["-demo", "-tab", "2", "-y", "2340", "-today", "2026-12-27"])
         XCTAssert(app.staticTexts[name].firstMatch.waitForExistence(timeout: 20), "Steht auf Journey")
         XCTAssertFalse(app.staticTexts["Mod Cut"].exists, "Der alte Name ist weg")
-        let tidy = stage("Nur Konturen sauber machen"), flat = stage("Seiten flach föhnen"), ears = stage("Prüfen, ob die Seiten")
-        says(tidy, "jetzt dran")
-        says(flat, "Ende Januar")
+        let neck = rows("Nur Nacken kürzen lassen"), ears = rows("Prüfen, ob die Seiten").firstMatch
+        says(neck.element(boundBy: 0), "24. Januar")
         says(ears, "Ende Februar")
-        shot("haar-zeitplan")
-        tidy.tap()
-        says(tidy, "erledigt")
+        shot("haar-zeitleiste")
+        neck.element(boundBy: 0).tap()
+        says(neck.element(boundBy: 0), "erledigt")
+        says(neck.element(boundBy: 1), "24. Januar")
         shot("haar-abgehakt")
-        tidy.tap()
-        says(tidy, "jetzt dran")
+        neck.element(boundBy: 0).tap()
+        says(neck.element(boundBy: 0), "24. Januar")
 
+        // Waschtag: abhaken, und die Woche zählt mit
         tap("Routine für Waschtage")
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Erbsengroß matte Paste'")).firstMatch.waitForExistence(timeout: 6), "Sechs Schritte")
+        XCTAssert(app.staticTexts["2- bis 3-mal pro Woche"].waitForExistence(timeout: 6), "Wie oft")
+        for s in ["Shampoo auf die Kopfhaut", "Mit T-Shirt ausdrücken", "Hitzeschutz", "Pony und Seiten", "Oben lockig"] { rows(s).firstMatch.tap() }
+        XCTAssert(app.staticTexts["2- bis 3-mal pro Woche, diese Woche schon 1-mal"].waitForExistence(timeout: 6), "Ein Waschtag geschafft")
+        XCTAssert(rows("Hitzeschutz").firstMatch.isSelected && !rows("Bei Bedarf").firstMatch.isSelected, "Haken sitzen")
         shot("haar-waschtag")
+        app.buttons["Bild ändern, Shampoo"].firstMatch.tap()
+        XCTAssert(app.buttons["Aus Fotos wählen"].waitForExistence(timeout: 6), "Eigenes Bild vom Produkt")
+        shot("haar-bild-menue")
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.95)).tap()
         tap("Schließen")
+
+        // Die Vorlage kommt aus Fotos. Die Auswahl gehört iOS, im Simulator liegen ein paar Bilder drin.
+        app.swipeDown()
+        let add = app.buttons["Bild ändern, Vorlage"].firstMatch
+        XCTAssert(add.waitForExistence(timeout: 6), "Platz für die Vorlage")
+        add.tap()
+        tap("Aus Fotos wählen")
+        let photo = app.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'")).element(boundBy: 0)
+        if photo.waitForExistence(timeout: 25) {
+            sleep(2)
+            photo.tap()
+            let mine = app.buttons["Vorlage ansehen"].firstMatch
+            XCTAssert(mine.waitForExistence(timeout: 40), "Vorlage steht beim Haarziel")
+            shot("haar-vorlage")
+            mine.tap()
+            XCTAssert(app.buttons["Bild ändern, Vorlage"].firstMatch.waitForExistence(timeout: 6), "Ganz groß")
+            shot("haar-vorlage-gross")
+            tap("Schließen")
+        } else {
+            shot("haar-fotos-auswahl")
+            print("Protokoll: Auswahl nicht gefunden, \(app.buttons.allElementsBoundByIndex.map(\.label).prefix(20))")
+            if app.buttons["Abbrechen"].exists { app.buttons["Abbrechen"].tap() } else { app.swipeDown(velocity: .fast) }
+        }
+
         tap("Karte für den Friseur")
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kein Fade'")).firstMatch.waitForExistence(timeout: 6), "Karte für den Friseur")
+        XCTAssert(app.staticTexts["Kein Fade, kein Undercut"].waitForExistence(timeout: 6), "Karte für den Friseur")
         shot("haar-friseur")
         tap("Schließen")
-
         tap("Ich war beim Friseur")
-        XCTAssert(app.buttons["Nur Konturen"].waitForExistence(timeout: 6), "Was gemacht wurde")
-        XCTAssertFalse(app.buttons[name].exists, "Noch zu früh für den fertigen Schnitt")
+        XCTAssert(app.buttons["Nur der Nacken"].waitForExistence(timeout: 6), "Was gemacht wurde")
+        XCTAssertFalse(app.buttons["Der ganze Schnitt"].exists, "Noch zu früh für den fertigen Schnitt")
         shot("haar-besuch")
-        tap("Nur Konturen")
-        says(tidy, "erledigt")
+        tap("Nur der Nacken")
+        says(neck.element(boundBy: 0), "erledigt")
 
         // Kurz vorm Ziel
-        launch(["-demo", "-tab", "2", "-y", "2060", "-today", "2027-03-27", "-cut", "4"])
+        launch(["-demo", "-tab", "2", "-y", "2340", "-today", "2027-03-27", "-cut", "4"])
         tap("Ich war beim Friseur")
-        XCTAssert(app.buttons[name].waitForExistence(timeout: 6), "Jetzt steht er zur Wahl")
-        shot("haar-besuch-am-ziel")
-        tap(name)
+        XCTAssert(app.buttons["Der ganze Schnitt"].waitForExistence(timeout: 6), "Jetzt steht er zur Wahl")
+        tap("Der ganze Schnitt")
         XCTAssert(app.staticTexts["Fertig"].waitForExistence(timeout: 10), "Geschnitten")
         shot("haar-fertig")
 
@@ -113,9 +143,41 @@ final class FlowTests: XCTestCase {
         shot("haar-abzeichen")
         launch(["-demo", "-tab", "0", "-open", "settings", "-today", "2026-12-27"])
         XCTAssert(app.staticTexts["Erinnerungen"].waitForExistence(timeout: 20), "Einstellungen offen")
+        let news = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Haare'")).firstMatch
+        for _ in 0..<6 where !(news.exists && news.isHittable) { app.swipeUp() }
+        XCTAssertEqual(news.value as? String, "1", "Erinnerungen an die Haare sind an")
         for _ in 0..<6 where !(app.staticTexts["Letzter Haarschnitt"].exists && app.staticTexts["Letzter Haarschnitt"].isHittable) { app.swipeUp() }
         XCTAssert(app.descendants(matching: .any).matching(named).firstMatch.exists, "Ziel in den Einstellungen")
         shot("haar-einstellungen")
+    }
+
+    /// Das Serum mit Salicylsäure: ankommen, am Unterarm testen, dann im Gesicht, und „Es brennt“ nimmt es wieder raus
+    func testAcid() {
+        launch(["-demo", "-tab", "0", "-care", "serum", "-acid", "ask", "-today", "2026-12-29", "-hour", "21"])
+        XCTAssert(app.staticTexts["Ist das Serum mit Salicylsäure da?"].waitForExistence(timeout: 20), "Fragt am Dienstag")
+        shot("salicyl-frage")
+        tap("Ja, ist da")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Heute Abend testest du es'")).firstMatch.waitForExistence(timeout: 6), "Sagt, wie es weitergeht")
+        app.buttons.containing(.staticText, identifier: "Pflege").firstMatch.tap()
+        XCTAssert(app.staticTexts["Gesicht waschen"].waitForExistence(timeout: 6), "Beim Test wäschst du normal")
+        shot("salicyl-waschen")
+        tap("Ohne Timer weiter")
+        XCTAssert(app.staticTexts["Am Unterarm testen"].waitForExistence(timeout: 6), "Erst testen")
+        XCTAssert(app.staticTexts["The Ordinary Salicylic Acid 2 %"].exists, "So heißt es auf der Flasche")
+        shot("salicyl-test")
+        tap("Weiter")
+        XCTAssert(app.staticTexts["Eincremen"].waitForExistence(timeout: 6), "Dann eincremen")
+        tap("Fertig")
+        XCTAssert(app.staticTexts["Geschafft"].waitForExistence(timeout: 6), "Geschafft")
+        app.terminate()
+        launch(["-demo", "-tab", "0", "-care", "serum", "-acid", "first", "-today", "2027-01-01", "-hour", "21", "-open", "care-evening"])
+        XCTAssert(app.staticTexts["Mit Wasser waschen"].waitForExistence(timeout: 20), "Davor nur Wasser")
+        tap("Ohne Timer weiter")
+        XCTAssert(app.staticTexts["Salicylsäure"].waitForExistence(timeout: 6), "Zum ersten Mal ins Gesicht")
+        shot("salicyl-gesicht")
+        tap("Es brennt")
+        tap("Serum weglassen")
+        XCTAssert(app.staticTexts["Eincremen"].waitForExistence(timeout: 6), "Weiter mit der Creme")
     }
 
     func testFirstDay() {
@@ -200,7 +262,7 @@ final class FlowTests: XCTestCase {
 
         // Journey und Report öffnen sich ohne Daten
         app.tabBars.buttons["Journey"].tap()
-        XCTAssert(app.staticTexts["Mittellanger Stufenschnitt, wellig"].waitForExistence(timeout: 4))
+        XCTAssert(app.staticTexts["Mittellanger Stufenschnitt mit Locken, kurzer Nacken"].waitForExistence(timeout: 4))
         app.tabBars.buttons["Report"].tap()
         XCTAssert(app.staticTexts["Was ansteht"].waitForExistence(timeout: 4) || app.staticTexts["Report"].exists)
         shot("report")

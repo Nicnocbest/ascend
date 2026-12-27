@@ -81,6 +81,7 @@ struct RootView: View {
         // „Foto machen“ in der Mitteilung: Die Kamera gehört zu Home
         .onChange(of: way.camera) { if way.camera { tab = 0 } }
         .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
+        .onChange(of: way.hair, initial: true) { if way.hair { tab = 2 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
         .task { PostureService.shared.auto(); AlarmService.shared.sync() }
@@ -147,6 +148,11 @@ struct RootView: View {
             if v == "first" { c.serumFrom = store.today }
             if v == "serum" { c.serumFrom = store.today - 9 }
             if v == "gym" { c.sweat = Demo.now.addingTimeInterval(-300) }
+            // -acid ask, test, first oder on: wie weit es mit der Salicylsäure ist
+            if let a = Demo.value("-acid") {
+                let t = store.today, used = ["test": [t - 1], "first": [t - 3, t - 2, t - 1], "on": [t - 9, t - 8, t - 7, t - 6, t - 3]][a]
+                c.acid = a == "ask" ? .init(due: t) : .init(from: t - 9, used: used)
+            }
             store.update { $0.care = c }
         }
         if let o = Demo.value("-open"), o.hasPrefix("care-") { router.open = CareMoment(rawValue: String(o.dropFirst(5))) }

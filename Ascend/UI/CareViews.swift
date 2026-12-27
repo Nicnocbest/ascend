@@ -404,19 +404,21 @@ struct CareView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: at)
         .alert("Dann lass es weg", isPresented: $stings) {
             Button("Serum weglassen", role: .destructive) {
-                store.serumOff()
+                if acid { store.acidOff() } else { store.serumOff() }
                 next()
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Wasch das Serum mit viel lauwarmem Wasser ab. Ascend lässt es ab jetzt weg. Bleibt es rot oder tut das Auge weh, geh zum Arzt.")
+            Text("Wasch das Serum mit viel lauwarmem Wasser ab. Ascend lässt es ab jetzt weg. Bleibt es rot oder \(acid ? "schwillt etwas an" : "tut das Auge weh"), geh zum Arzt.")
         }
     }
+
+    private var acid: Bool { steps.indices.contains(at) && steps[at].item == .acid }
 
     private func page(_ step: CareStep, _ tight: Bool) -> some View {
         VStack(spacing: 0) {
             top
-            face(step)
+            hero(step, tight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, tight ? 6 : 16)
                 .padding(.bottom, tight ? 8 : 18)
@@ -521,7 +523,22 @@ struct CareView: View {
         .padding(.top, 6)
     }
 
-    // MARK: Gesicht
+    // MARK: Gesicht und Produkt
+
+    /// Das Produkt steht neben dem Kinn, dort ist Platz. Läuft der Zähler, zählt nur noch das Gesicht.
+    /// Kommt etwas gar nicht ins Gesicht, ist das Produkt das ganze Bild.
+    @ViewBuilder private func hero(_ step: CareStep, _ tight: Bool) -> some View {
+        let picture = stage == .ready ? step.picture : nil
+        if let picture, step.zones.isEmpty {
+            ProductButton(product: picture).padding(.vertical, tight ? 10 : 28).id(at).transition(.opacity)
+        } else {
+            face(step).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottomTrailing) {
+                if let picture {
+                    ProductButton(product: picture).frame(width: tight ? 78 : 100, height: tight ? 104 : 140, alignment: .bottom).id(at).transition(.opacity)
+                }
+            }
+        }
+    }
 
     private func face(_ step: CareStep) -> some View {
         var g = CareFace(zones: step.zones, cool: step.item == .cool)
@@ -631,24 +648,28 @@ struct CareView: View {
 
     private func second(_ step: CareStep) -> String? {
         switch stage {
-        case .ready: return step.seconds != nil ? "Ohne Timer weiter" : step.item == .serum ? "Es brennt" : nil
+        case .ready: return step.seconds != nil ? "Ohne Timer weiter" : burns(step) ? "Es brennt" : nil
         default: return nil
         }
     }
 
     private func tapSecond(_ step: CareStep) {
-        if step.item == .serum { stings = true } else { next() }
+        if burns(step) { stings = true } else { next() }
+    }
+
+    /// Bei beiden Seren lässt sich das direkt sagen. Beim ersten Testabend war noch nichts auf der Haut, aber auch da darf man es sich anders überlegen.
+    private func burns(_ step: CareStep) -> Bool { step.item == .serum || step.item == .acid
     }
 }
 
 // MARK: Startseite
 
-/// Die Zeile auf Home: einrichten, was gerade dran ist und ob das Augenserum da ist
+/// Die Zeile auf Home: einrichten, was gerade dran ist und ob die bestellten Seren da sind
 struct CareCard: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dynamicTypeSize) private var type
     @State private var setup = false
-    /// Kurze Antwort, nachdem das Serum angekommen ist
+    /// Kurze Antwort, nachdem ein Serum angekommen ist
     @State private var note: String?
 
     var body: some View {
@@ -659,11 +680,10 @@ struct CareCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let card = CarePlan.card(store.data, now: Demo.now) {
                     row("Pflege", card.text, card.done) { CareRouter.shared.open = card.moment }
-                    if CarePlan.serum(store.data, on: store.today) == .ask {
+                    if let note { Text(note).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16) }
+                    if let parcel {
                         Hairline()
-                        question
-                    } else if let note {
-                        Text(note).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
+                        question(parcel)
                     }
                 } else {
                     row("Pflege einrichten", "Waschen, eincremen, erinnern lassen", nil) { setup = true }
@@ -696,26 +716,44 @@ struct CareCard: View {
         .accessibilityValue(done.map { $0 ? "Erledigt" : "Offen" } ?? "")
     }
 
-    private var question: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Ist dein Augenserum da?").font(.body.weight(.semibold))
-            HStack(spacing: 10) {
-                Button {
-                    let now = CarePlan.serumStart(store.data, now: Demo.now) == store.today
-                    withAnimation(.snappy) {
-                        store.serumHere()
-                        note = now ? "Das Serum ist jetzt in deiner Anleitung." : "Ab morgen früh ist das Serum in deiner Anleitung."
+    /// Was da sein müsste, eins nach dem anderen
+    private var parcel: Product? {
+        if CarePlan.serum(store.data, on: store.today) == .ask { return .serum }
+        return CarePlan.acid(store.data, on: store.today) == .ask ? .acid : nil
+    }
+
+    private func question(_ p: Product) -> some View {
+        HStack(spacing: 14) {
+            ProductView(product: p).frame(width: 56, height: 84)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(p == .acid ? "Ist das Serum mit Salicylsäure da?" : "Ist dein Augenserum da?").font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button { arrived(p) } label: {
+                        Text("Ja, ist da").font(.subheadline.weight(.semibold)).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: .capsule)
                     }
-                } label: {
-                    Text("Ja, ist da").font(.subheadline.weight(.semibold)).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: .capsule)
+                    Button { withAnimation(.snappy) { p == .acid ? store.acidLater() : store.serumLater() } } label: {
+                        Text("Noch nicht").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).modifier(Pill()).contentShape(.capsule)
+                    }
                 }
-                Button { withAnimation(.snappy) { store.serumLater() } } label: {
-                    Text("Noch nicht").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).modifier(Pill()).contentShape(.capsule)
-                }
+                .buttonStyle(RowButton())
             }
-            .buttonStyle(RowButton())
         }
         .padding(.vertical, 16)
+        .id(p)
+        .transition(.opacity)
+    }
+
+    private func arrived(_ p: Product) {
+        let now = CarePlan.serumStart(store.data, now: Demo.now) == store.today
+        withAnimation(.snappy) {
+            if p == .acid {
+                store.acidHere()
+                note = "Heute Abend testest du es kurz am Unterarm. Steht dann in deiner Anleitung."
+            } else {
+                store.serumHere()
+                note = now ? "Das Serum ist jetzt in deiner Anleitung." : "Ab morgen früh ist das Serum in deiner Anleitung."
+            }
+        }
     }
 }
 
@@ -796,15 +834,19 @@ struct CareSetup: View {
 
     private var products: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Section_(title: "Das hast du").padding(.top, 28).padding(.bottom, 4)
-            item(.wash, "Mild und ohne Körnchen")
+            Section_(title: "Das hast du").padding(.top, 28)
+            Text("Tipp auf ein Bild, um dein eigenes Foto zu nehmen.").font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2).padding(.bottom, 4)
+            item(.wash, .wash, "Mild und ohne Körnchen")
             Hairline()
-            item(.cream, "Am besten ohne Duftstoffe")
+            item(.cream, .cream, "Am besten ohne Duftstoffe")
             Hairline()
-            item(.sun, "Kommt von März bis September dazu")
+            item(.sun, .sun, CarePlan.peels(draft, on: store.today) ? "Mit Salicylsäure jeden Morgen" : "Kommt von März bis September dazu")
             Hairline()
             serum
             if care.serumFrom != nil || care.serumDue != nil { name(.serum) }
+            Hairline()
+            acid
+            if care.acid?.off != true { name(.acid) }
         }
     }
 
@@ -828,23 +870,29 @@ struct CareSetup: View {
         return "Bis \((care.mild ?? Care.mildUntil).dayMonth), der Reiniger kommt abends"
     }
 
-    @ViewBuilder private func item(_ i: CareItem, _ note: String) -> some View {
+    /// Kleines Bild vor jeder Zeile, zum Austauschen
+    private func small(_ p: Product) -> some View { ProductButton(product: p).frame(width: 40, height: 60) }
+
+    @ViewBuilder private func item(_ i: CareItem, _ p: Product, _ note: String) -> some View {
         let on = care.items.contains(i)
-        Button {
-            // Immer in der Reihenfolge, in der es drankommt
-            let now = on ? care.items.filter { $0 != i } : care.items + [i]
-            care.items = CareItem.owned.filter { now.contains($0) }
-        } label: {
-            HStack(spacing: 12) {
-                two(i.label, note)
-                Spacer(minLength: 0)
-                Tick(done: on)
+        HStack(spacing: 14) {
+            small(p)
+            Button {
+                // Immer in der Reihenfolge, in der es drankommt
+                let now = on ? care.items.filter { $0 != i } : care.items + [i]
+                care.items = CareItem.owned.filter { now.contains($0) }
+            } label: {
+                HStack(spacing: 12) {
+                    two(i.label, note)
+                    Spacer(minLength: 0)
+                    Tick(done: on)
+                }
+                .frame(minHeight: 84)
             }
-            .frame(minHeight: 72)
+            .buttonStyle(RowButton())
+            .sensoryFeedback(.selection, trigger: on)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
-        .buttonStyle(RowButton())
-        .sensoryFeedback(.selection, trigger: on)
-        .accessibilityAddTraits(on ? .isSelected : [])
         if on { name(i) }
     }
 
@@ -859,7 +907,8 @@ struct CareSetup: View {
 
     private var serum: some View {
         let state = CarePlan.serum(draft, on: store.today)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 14) {
+            small(.serum)
             two(CareItem.serum.label, about(state))
             Spacer(minLength: 0)
             switch state {
@@ -878,9 +927,57 @@ struct CareSetup: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .frame(minHeight: 72)
+        .frame(minHeight: 84)
         .animation(.snappy, value: care.serumFrom)
     }
+
+    // MARK: Salicylsäure
+
+    /// Zu welchem Abend die Pflege gerade zählt
+    private var night: Day { CarePlan.day(.evening, now: Demo.now) }
+
+    private var acid: some View {
+        let state = CarePlan.acid(draft, on: night)
+        return HStack(spacing: 14) {
+            small(.acid)
+            two(CareItem.acid.label, about(state))
+            Spacer(minLength: 0)
+            switch state {
+            case .ordered, .ask:
+                Button { bring() } label: {
+                    Text("Ist da").font(.subheadline.weight(.semibold)).foregroundStyle(.black).padding(.horizontal, 18).frame(minHeight: 44).background(.white, in: .capsule)
+                }
+                .buttonStyle(RowButton())
+            default:
+                let on = state != .none
+                Button { if on { care.acid?.off = true } else { bring() } } label: { Tick(done: on).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                    .buttonStyle(RowButton())
+                    .accessibilityLabel(CareItem.acid.label)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .frame(minHeight: 84)
+        .animation(.snappy, value: care.acid)
+    }
+
+    private func bring() {
+        var a = care.acid ?? .init()
+        (a.from, a.off) = (a.from ?? night, nil)
+        care.acid = a
+    }
+
+    private func about(_ s: CarePlan.Night) -> String {
+        switch s {
+        case .none: return "Gerade nicht dabei"
+        case let .ordered(day): return "Bestellt, kommt am \(day.longName), \(day.dayMonth)"
+        case .ask: return "Bestellt, müsste bald da sein"
+        case let .test(n): return "Abends, erst am Unterarm testen. Heute ist Abend \(n) von \(CarePlan.tests)."
+        case .tonight: return "Heute Abend dran, sonst jeden dritten Abend"
+        case let .pause(day): return day == night + 1 ? "Morgen Abend geht es weiter" : "Jeden dritten Abend, wieder am \(day.longName)"
+        }
+    }
+
+    // MARK: Ist da
 
     private func arrive() { care.serumFrom = CarePlan.serumStart(draft, now: Demo.now) }
 

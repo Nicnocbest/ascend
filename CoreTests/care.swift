@@ -44,17 +44,24 @@ func testCare() {
         for m in CareMoment.allCases { for h in [8, 17, 21] { seen += CarePlan.steps(m, d, now: at(5, 6, h, 0, 2027), calendar: cal) } }
         d.care?.washed = at(5, 6, 20, 0, 2027)
         seen += CarePlan.steps(.evening, d, now: at(5, 6, 21, 0, 2027), calendar: cal)
+        // Salicylsäure: Test, zum ersten Mal und danach
+        for used in [[], [1, 2], [1, 2, 3], [-9, -8, -7, 3]] {
+            d.care?.acid = .init(from: Day(2027, 5, 1), used: used.map { Day(2027, 5, 1) + $0 - 1 })
+            d.care?.washed = nil
+            seen += CarePlan.steps(.evening, d, now: at(5, 6, 21, 0, 2027), calendar: cal)
+        }
     } } }
     check(Set(seen.map(\.item)) == Set(CareItem.allCases), "Alle Schritte kommen vor")
     for s in seen {
-        check((1...3).contains(s.lines.count) && !s.zones.isEmpty && !s.title.isEmpty, "Form \(s.title)")
+        check((1...3).contains(s.lines.count) && s.zones.isEmpty == (s.title == "Am Unterarm testen") && !s.title.isEmpty, "Form \(s.title)")
+        check((s.picture == nil) == (s.item == .drain), "Zu jedem Schritt ein Bild, nur beim Ausstreichen braucht man nichts: \(s.title)")
         for t in s.lines + [s.title, s.then ?? "ok"] {
             check(!t.contains("!") && !t.contains("–") && !t.contains(" - ") && !t.contains("ß ß") && t.count < 100, "Text: \(t)")
         }
         check((s.seconds == nil) == (s.then == nil), "Zähler und Überschrift danach gehören zusammen")
-        check(s.seconds == [.wash: 30, .cool: 30, .drain: 45][s.item], "Einen Zähler haben nur Waschen, Kühlen und Ausstreichen: \(s.item)")
+        check(s.seconds == (s.title == "Mit Wasser waschen" ? 15 : [.wash: 30, .cool: 30, .drain: 45][s.item]), "Einen Zähler haben nur Waschen, Kühlen und Ausstreichen: \(s.item)")
     }
-    check(seen.filter { $0.item == .wash }.allSatisfy { s in s.lines.contains { $0.contains("lauwarm") } && s.lines.contains { $0.contains("ohne zu schrubben") } }, "Lauwarm und ohne Schrubben")
+    check(seen.filter { $0.title == "Gesicht waschen" }.allSatisfy { s in s.lines.contains { $0.contains("lauwarm") } && s.lines.contains { $0.contains("ohne zu schrubben") } }, "Lauwarm und ohne Schrubben")
     check(seen.filter { $0.item == .serum }.allSatisfy { s in s.lines.joined().contains("Alkohol") && s.lines.joined().contains("Wimpernrand") }, "Serum bleibt weg vom Auge")
 
     // Der Zähler wandert einmal durchs Gesicht
@@ -80,7 +87,7 @@ func testCare() {
     check(names == ["Zu den Ohren", "Den Hals hinunter"] && drain.zone(after: 24.9) == .cheeks && drain.zone(after: 25.1) == .neck, "Ausstreichen: \(names)")
     for t in stride(from: 0.0, through: 45, by: 0.1) { check(abs(CareZone.allCases.reduce(0) { $0 + drain.light($1, after: t) } - 1) < 0.01, "Auch hier wandert das Licht ohne Loch: \(t)") }
     check(drain.lines.joined().contains("nicht über Pickel") && drain.lines[2].contains("nur kurz") && drain.lines[2].contains("von allein"), "Ehrlich, wie lange es hält")
-    check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.cool, .drain] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
+    check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.cool, .acid, .drain] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
 
     // Die Zeichnung bleibt im Bild, ist links und rechts gleich und springt nie
     func inside(_ l: [Pt]) -> Bool { l.allSatisfy { $0.x > 14 && $0.x < 186 && $0.y > 60 && $0.y < 240 } }
@@ -127,6 +134,53 @@ func testCare() {
     seen += shy + short + CarePlan.steps(.morning, calm, now: nine, calendar: cal)
     for t in (shy + short).flatMap(\.lines) { check(t.count < 100 && !t.contains("  ") && !t.contains("–") && !t.contains("!"), "Text: \(t)") }
 
+    // Das Serum mit Salicylsäure: kommt am 29. Dezember, drei Abende Test, dann jeden dritten Abend
+    var peel = data { $0.mild = nil }
+    let come = Day(2026, 12, 29)
+    check(CarePlan.acid(peel, on: come - 1) == .ordered(come) && CarePlan.acid(peel, on: come) == .ask && CarePlan.acid(AppData(startDay: come), on: come) == .none, "Dienstag fragt die App")
+    check(CarePlan.serum(peel, on: come - 1) == .ordered(come) && CarePlan.serum(peel, on: come) == .ask, "Nach dem Augenserum auch")
+    peel.care?.serumDue = Day(2026, 12, 28)
+    check(CarePlan.serum(peel, on: come - 1) == .ordered(come) && CarePlan.serum(peel, on: come) == .ask, "Auch wenn noch der alte Tag gespeichert ist")
+    peel.care?.acid = .init(due: come + 1)
+    check(CarePlan.acid(peel, on: come) == .ordered(come + 1), "Noch nicht da: morgen nochmal fragen")
+    peel.care?.acid = .init(from: come)
+    func night(_ d: Day) -> CarePlan.Night { CarePlan.acid(peel, on: d) }
+    func use(_ d: Day) { let l = (peel.care?.acid?.used ?? []) + [d]; peel.care?.acid?.used = l }
+    func evening(_ d: Day) -> [CareStep] { CarePlan.steps(.evening, peel, now: at(d.ymd.m, d.ymd.d, 21, 0, d.ymd.y), calendar: cal) }
+    check(night(come) == .test(1) && evening(come).map(\.item) == [.wash, .acid, .cream] && evening(come)[0].product == Care.names[.wash], "Beim Test wäschst du normal")
+    check(evening(come)[1].title == "Am Unterarm testen" && evening(come)[1].zones.isEmpty && evening(come)[1].lines[1].contains("Abend 1 von 3"), "Erst am Unterarm")
+    check(!CarePlan.steps(.morning, peel, now: at(12, 30, 8), calendar: cal).contains { $0.item == .acid } && !CarePlan.steps(.workout, peel, now: at(12, 30, 20), calendar: cal).contains { $0.item == .acid }, "Nie morgens und nicht gleich nach dem Training")
+    use(come)
+    check(night(come) == .pause(come + 1) && night(come + 1) == .test(2) && !evening(come).contains { $0.item == .acid }, "Einmal pro Abend")
+    use(come + 1); use(come + 3)
+    check(night(come + 3) == .pause(come + 4) && night(come + 4) == .tonight(first: true), "Nach drei Abenden ins Gesicht")
+    let firstTime = evening(come + 4)
+    check(firstTime.map(\.item) == [.wash, .acid, .cream] && firstTime[0].title == "Mit Wasser waschen" && firstTime[0].lines[0].contains("In deinem Reiniger steckt auch Salicylsäure") && firstTime[1].zones == [.forehead, .nose, .chin] && firstTime[1].lines[0].hasPrefix("Der Test war gut."), "Davor nur Wasser: \(firstTime[0].lines)")
+    use(come + 4)
+    check((5...6).allSatisfy { night(come + $0) == .pause(come + 7) } && night(come + 7) == .tonight(first: false) && night(come + 9) == .tonight(first: false), "Dann jeden dritten Abend, und was ausfällt, bleibt dran")
+    check(CarePlan.peels(peel, on: come + 4) && CarePlan.peels(peel, on: come + 11) && !CarePlan.peels(peel, on: come + 12), "Sonnencreme bis eine Woche danach")
+    // Schonzeit bis 8. Januar: Der Reiniger war nach dem Training schon dran, dann erst morgen
+    let seven = come + 7
+    tick(&peel, .workout, seven)
+    check(night(seven) == .pause(seven + 1) && seven == Day(2027, 1, 5), "Nur einmal am Tag Salicylsäure, solange die Haut geschont wird")
+    peel.care?.mild = come
+    check(night(seven) == .tonight(first: false), "Danach geht beides am selben Tag")
+    // Sonne: mit Salicylsäure auch im Winter
+    peel.care?.items = [.wash, .cream, .sun]
+    check(CarePlan.steps(.morning, peel, now: at(1, 6, 8, 0, 2027), calendar: cal).contains { $0.item == .sun } && !CarePlan.steps(.morning, data { $0.items = [.wash, .cream, .sun] }, now: at(1, 6, 8, 0, 2027), calendar: cal).contains { $0.item == .sun }, "Sonnencreme gehört dann dazu")
+    // Zu rot
+    var sore = peel
+    sore.checks = [:]
+    sore.skin = (0...6).map { i in SkinEntry(day: seven - i, file: "s\(i)", scan: SkinScan(red: i == 0 ? 7 : 3 + 0.2 * Double(i % 3))) }
+    let calmNight = CarePlan.steps(.evening, sore, now: at(1, 5, 21, 0, 2027), calendar: cal)
+    check(!calmNight.contains { $0.item == .acid } && calmNight.last?.lines.last == "Die Salicylsäure fällt heute weg, deine Haut ist gerade zu rot." && CarePlan.acidCall(sore, on: seven) == nil, "Auf rote Haut kommt keine Säure: \(calmNight.last?.lines ?? [])")
+    // Startseite und Mitteilung
+    check(CarePlan.due(peel, now: at(1, 5, 21, 0, 2027), calendar: cal) == .evening && CarePlan.due(data(), now: at(12, 26, 21), calendar: cal) == nil, "An so einem Abend ist die Pflege dran, auch ohne Erinnerung am Abend")
+    check(CarePlan.text(.evening, peel, now: at(1, 5, 21, 0, 2027), calendar: cal) == "Vor dem Schlafen: waschen, Salicylsäure, eincremen", "Zeile auf Home")
+    check(CarePlan.acidCall(peel, on: seven) == "Heute mit Salicylsäure. Vorher nur mit Wasser waschen." && CarePlan.acidCall(peel, on: come + 5) == nil, "Text am Abend")
+    peel.care?.acid?.off = true
+    check(night(seven) == .none && evening(seven).map(\.item) == [.wash, .cream], "Weggelassen")
+
     // Die ersten zwei Wochen: morgens nur Wasser, der Reiniger höchstens einmal am Tag
     func first(_ m: CareMoment, _ d: AppData, _ now: Date) -> CareStep { CarePlan.steps(m, d, now: now, calendar: cal)[0] }
     var soft = data { $0.mild = nil; $0.evening = true }
@@ -159,8 +213,8 @@ func testCare() {
 
     // Augenserum: bestellt, nachfragen, da
     check(CarePlan.serum(AppData(startDay: Day(2026, 12, 23)), on: Day(2026, 12, 28)) == .none, "Nicht eingerichtet")
-    check(CarePlan.serum(xmas, on: Day(2026, 12, 27)) == .ordered(Day(2026, 12, 28)), "Kommt frühestens am 28.")
-    check(CarePlan.serum(xmas, on: Day(2026, 12, 28)) == .ask && CarePlan.serum(xmas, on: Day(2027, 1, 9)) == .ask, "Ab dem 28. fragt die App")
+    check(CarePlan.serum(xmas, on: Day(2026, 12, 28)) == .ordered(Day(2026, 12, 29)), "Kommt am 29.")
+    check(CarePlan.serum(xmas, on: Day(2026, 12, 29)) == .ask && CarePlan.serum(xmas, on: Day(2027, 1, 9)) == .ask, "Ab dem 29. fragt die App")
     check(CarePlan.serum(data { $0.serumDue = nil }, on: Day(2026, 12, 28)) == .none, "Abgewählt")
     check(CarePlan.serumStart(xmas, now: at(12, 28, 8), calendar: cal) == Day(2026, 12, 28), "Morgens da, dann gleich dabei")
     check(CarePlan.serumStart(xmas, now: at(12, 28, 15), calendar: cal) == Day(2026, 12, 29), "Mittags da, dann ab morgen")
@@ -269,7 +323,7 @@ func testCare() {
 
     // Ältere Dateien ohne das neue Feld bleiben lesbar
     let old = #"{"from":"2026-12-24","items":["wash","cream"],"serumDue":"2026-12-28","afterWorkout":true,"evening":false}"#
-    check((try? JSONDecoder().decode(Care.self, from: Data(old.utf8))) == Care(from: Day(2026, 12, 24)), "Alte Pflege lesbar, mit Schonzeit und Namen aus der Vorgabe")
+    check((try? JSONDecoder().decode(Care.self, from: Data(old.utf8))) == Care(from: Day(2026, 12, 24), serumDue: Day(2026, 12, 28)), "Alte Pflege lesbar, mit Schonzeit und Namen aus der Vorgabe")
     let off = try? JSONEncoder().encode(Care(from: Day(2026, 12, 24), puff: false))
     check(off.flatMap { try? JSONDecoder().decode(Care.self, from: $0) }?.puff == false && (try? JSONEncoder().encode(Care(from: Day(2026, 12, 24)))).map { !String(decoding: $0, as: UTF8.self).contains("puff") } == true, "Der Schalter bleibt aus, und an schreibt er nichts Neues")
     let full = data { $0.sweat = at(12, 25, 17); $0.washed = at(12, 25, 18); $0.serumFrom = Day(2026, 12, 29) }

@@ -265,12 +265,43 @@ enum News {
                     shoot(p.day, p.when, quiet: waits && free(p.day))
                 }
             }
-            if d.care?.evening == true, !nights.contains(first), date(first, (21, 0), cal) <= now || d.checks[first.iso]?.care?.contains(.evening) != true {
+            let open = d.checks[first.iso]?.care?.contains(.evening) != true, late = date(first, (21, 0), cal)
+            if let extra = CarePlan.acidCall(d, on: first), !nights.contains(first), open, late > now {
+                out.append(Note(id: "care-evening-\(w)", title: "Noch kurz ans Waschbecken", body: extra, when: .at(late), urgent: true))
+            } else if d.care?.evening == true, !nights.contains(first), late <= now || open {
                 out.append(Note(id: "care-evening-\(w)", title: "Noch kurz ans Waschbecken", body: "Gesicht waschen und eincremen, dann schlafen.", when: .weekly(w, hour: 21, minute: 0), urgent: true))
             }
         }
         // Mittags bist du auch sonntags auf
         if s.sundayReminder { out.append(Note(id: "sunday", title: "Dein Wochenreport", body: "So war deine Woche, und das steht als Nächstes an.", when: .weekly(1, hour: 12, minute: 0))) }
+        return out
+    }
+
+    // MARK: Haare
+
+    /// Alle Kennungen, die `hair` vergibt
+    static let hairIDs = ["hair-neck-1", "hair-neck-2", "hair-neck-3", "hair-ears", "hair-book", "hair-cut"]
+
+    /// Der Nacken alle vier Wochen, Ende Februar der Blick auf die Seiten, dann der Friseur. Was erledigt ist, meldet sich nicht mehr.
+    static func hair(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
+        guard d.settings.hairNews != false else { return [] }
+        let p = ModCut(d.settings, today: Day(now, calendar: cal)), open = p.phase != .cut
+        var out: [Note] = []
+        func add(_ id: String, _ day: Day, _ hour: Int, _ title: String, _ body: String) {
+            let at = date(day, (hour, 0), cal)
+            if at > now { out.append(Note(id: "hair-" + id, title: title, body: body, when: .at(at))) }
+        }
+        // Drei Tage vorher, dann ist noch Zeit für einen Termin. Steht der ganze Schnitt an, wird der Nacken dabei mitgemacht.
+        let trims = (0..<8).map { p.neckDue + ModCut.trim * $0 }.filter { date($0 - 3, (17, 0), cal) > now && !(open && abs($0 - p.goal) <= 17) }
+        for (i, t) in trims.prefix(3).enumerated() {
+            add("neck-\(i + 1)", t - 3, 17, "Nacken kürzen lassen", "Um den \(t.dayMonth) ist er dran. Nur der Nacken, die Seiten \(open && t < p.goal ? "wachsen weiter" : "bleiben, wie sie sind").")
+        }
+        guard open else { return out }
+        if p.ears == nil, p.look > p.start, p.look < p.goal {
+            add("ears", p.look, 11, "Reichen die Seiten bis ans Ohr?", "Kämm sie glatt nach unten und schau auch auf die untere Schicht. Dann hak es in Ascend ab.")
+        }
+        add("book", p.goal - 14, 17, "Friseurtermin machen", "Spätestens \(ModCut.when(p.goal)): Stufen und Textur, kein Fade. Der Nacken wird gleich mitgemacht.")
+        add("cut", p.goal - 1, 18, "Spätestens morgen zum Friseur", "Zeig dort die Vorlage in Ascend. Stufen und Textur, kein Fade, kein Undercut.")
         return out
     }
 

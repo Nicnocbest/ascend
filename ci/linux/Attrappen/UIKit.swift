@@ -2,7 +2,7 @@
 public final class UIColor { public static let black = UIColor(), white = UIColor(), clear = UIColor(); public convenience init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) { self.init() }; public init(white: CGFloat, alpha: CGFloat) {}; public init() {}; public var cgColor: CGColor { CGColor() } }
 public final class CGColor {}
 open class UIView: NSObject { public override init() {}; open func layoutSubviews() {}; public func setNeedsLayout() {}; public var bounds: CGRect { .zero }; open class var layerClass: AnyClass { CALayer.self }; public var layer: CALayer { CALayer() }; public var isOpaque = true; public var isUserInteractionEnabled = true; public var isAccessibilityElement = false; public var backgroundColor: UIColor? }
-public final class UIImage: @unchecked Sendable { public init?(contentsOfFile: String) {}; public init(cgImage: CGImage) {}; public var cgImage: CGImage? { nil }; public func preparingForDisplay() -> UIImage? { self } }
+public final class UIImage: @unchecked Sendable { public init?(contentsOfFile: String) {}; public init(cgImage: CGImage) {}; public var cgImage: CGImage? { nil }; public func preparingForDisplay() -> UIImage? { self }; public func pngData() -> Data? { nil }; public func jpegData(compressionQuality: CGFloat) -> Data? { nil } }
 @MainActor public final class UIApplication { public static let shared = UIApplication(); public var isIdleTimerDisabled = false; public static let openSettingsURLString = ""; public static let openNotificationSettingsURLString = "" }
 @MainActor open class UIGestureRecognizer: NSObject { public enum State { case possible, began, changed, ended, cancelled, failed }; public nonisolated override init() {}; public var state: State { .possible }; public weak var delegate: UIGestureRecognizerDelegate?; public var view: UIView? { nil } }
 @MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol { func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool; func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool }
@@ -66,3 +66,13 @@ extension UIView { public var alpha: CGFloat { get { 1 } set {} } }
 
 public struct UIAccessibility { public struct Notification: RawRepresentable, Hashable, Sendable { public var rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let announcement = Notification(rawValue: 1008), layoutChanged = Notification(rawValue: 1001), screenChanged = Notification(rawValue: 1000) }
   public static func post(notification: Notification, argument: Any?) {} }
+
+// Kamera von iOS
+@MainActor public protocol UINavigationControllerDelegate: NSObjectProtocol {}
+@MainActor public protocol UIImagePickerControllerDelegate: NSObjectProtocol {
+  func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]); func imagePickerControllerDidCancel(_ picker: UIImagePickerController) }
+@MainActor open class UIImagePickerController: UIViewController {
+  public enum SourceType: Int { case photoLibrary, camera, savedPhotosAlbum }; public enum CameraCaptureMode: Int { case photo, video }
+  public struct InfoKey: Hashable, RawRepresentable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let originalImage = InfoKey(rawValue: "o") }
+  public class func isSourceTypeAvailable(_ s: SourceType) -> Bool { false }; public var sourceType = SourceType.photoLibrary; public var cameraCaptureMode = CameraCaptureMode.photo
+  public weak var delegate: (any UIImagePickerControllerDelegate & UINavigationControllerDelegate)? }

@@ -45,10 +45,11 @@ struct ModCutCard: View {
         .fullScreenCover(isPresented: $wash) { WashDayCard() }
         .confirmationDialog("Was gemacht wurde", isPresented: $asking, titleVisibility: .visible) {
             if p.phase == .cut {
-                Button("Nachgeschnitten") { visit(.mod) }
+                Button("Alles nachgeschnitten") { visit(.mod) }
+                Button("Nur der Nacken") { visit(.tidy) }
             } else {
-                if p.close { Button(ModCut.name) { visit(.mod) } }
-                Button("Nur Konturen") { visit(.tidy) }
+                if p.close { Button("Der ganze Schnitt") { visit(.mod) } }
+                Button("Nur der Nacken") { visit(.tidy) }
             }
             Button("Alles kürzer") { visit(.shorter) }
             Button("Abbrechen", role: .cancel) {}
@@ -83,18 +84,20 @@ struct ModCutCard: View {
         at = p.share(p.day(at) + days)
     }
 
-    // MARK: Etappen
+    // MARK: Zeitleiste
 
     private func stages(_ p: ModCut) -> some View {
-        let list = p.stages, next = p.next
+        let list = p.stages
         return VStack(spacing: 0) {
             ForEach(list) { s in
+                let i = list.firstIndex(of: s) ?? 0
+                // Die Linie ist bis heute hell
+                let mark = StageMark(done: s.done, on: !s.done && s.day <= p.today, above: i == 0 ? nil : s.day <= p.today, below: i + 1 < list.count ? list[i + 1].day <= p.today : nil)
                 if s.yours {
-                    Button { tick(s.kind) } label: { row(s, on: s == next, p) }.buttonStyle(RowButton()).sensoryFeedback(.success, trigger: s.done) { _, n in n }
+                    Button { tick(s) } label: { row(s, mark, p) }.buttonStyle(RowButton()).sensoryFeedback(.success, trigger: s.done) { _, n in n }
                 } else {
-                    row(s, on: s == next, p)
+                    row(s, mark, p)
                 }
-                if s != list.last { Hairline(inset: type.isAccessibilitySize ? 0 : 38) }
             }
         }
     }
@@ -104,24 +107,24 @@ struct ModCutCard: View {
         type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
     }
 
-    private func row(_ s: ModCut.Stage, on: Bool, _ p: ModCut) -> some View {
-        let due = !s.done && s.day <= p.today, when = due ? "jetzt" : s.label
+    private func row(_ s: ModCut.Stage, _ mark: StageMark, _ p: ModCut) -> some View {
+        let due = !s.done && s.day <= p.today, on = due, when = due ? "jetzt" : s.label
         return HStack(spacing: 14) {
-            StageMark(done: s.done, on: on)
+            mark
             line {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(s.title).font(on ? .body.weight(.semibold) : .body).foregroundStyle(on ? .white : Ink.soft)
-                    // Ist das Nächste dran, reicht der Name
-                    if let note = s.note, s.yours || !s.done { Text(note).font(.subheadline).foregroundStyle(Ink.soft) }
+                    // Was erledigt ist, braucht nur noch seinen Namen
+                    if let note = s.note, !s.done { Text(note).font(.subheadline).foregroundStyle(Ink.soft) }
                 }
                 .multilineTextAlignment(.leading)
+                .padding(.vertical, 9)
                 if !type.isAccessibilitySize { Spacer(minLength: 0) }
                 Text(when).font(.subheadline.weight(on ? .semibold : .regular)).monospacedDigit().foregroundStyle(on ? .white : Ink.soft).lineLimit(1)
             }
             .fixedSize(horizontal: false, vertical: true)
             if type.isAccessibilitySize { Spacer(minLength: 0) }
         }
-        .padding(.vertical, 8)
         .frame(minHeight: 52)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([s.title, s.note].compactMap(\.self).joined(separator: ", "))
@@ -129,16 +132,14 @@ struct ModCutCard: View {
         .accessibilityAddTraits(s.yours ? .isButton : [])
     }
 
-    private func tick(_ k: ModCut.Stage.Kind) {
+    private func tick(_ s: ModCut.Stage) {
         let day = store.today
         withAnimation(.snappy) {
-            store.update { d in
-                let p = ModCut(d.settings, today: day)
-                switch k {
-                case .tidy: d.settings.neckCut = p.tidy == nil ? day : nil
-                case .flat: d.settings.sidesFlat = p.flat == nil ? day : nil
-                case .ears: d.settings.earsChecked = p.ears == nil ? day : nil
-                case .cut: break
+            store.hair { d in
+                switch s.kind {
+                case .neck: if s.done { ModCut.untrimmed(&d, today: day) } else { ModCut.trimmed(&d, on: day) }
+                case .ears: d.earsChecked = s.done ? nil : day
+                case .sides, .cut: break
                 }
             }
         }
@@ -153,22 +154,35 @@ struct ModCutCard: View {
 
     private func visit(_ v: ModCut.Visit) {
         let day = store.today
-        withAnimation(.snappy) { store.update { ModCut.visit(v, &$0.settings, today: day) } }
+        withAnimation(.snappy) { store.hair { ModCut.visit(v, &$0, today: day) } }
         visits += 1
     }
 }
 
-/// Haken oder Ring vor einer Etappe
+/// Haken oder Ring auf der Zeitleiste. above und below: ob die Linie dort schon hinter dir liegt, nil heißt: keine Linie.
 private struct StageMark: View {
     var done: Bool
     var on: Bool
+    var above: Bool?
+    var below: Bool?
+
+    private func way(_ passed: Bool?) -> some View {
+        Rectangle().fill(.white.opacity(passed.map { $0 ? 0.9 : 0.2 } ?? 0)).frame(width: 1.6).frame(maxHeight: .infinity)
+    }
+
     var body: some View {
         ZStack {
+            VStack(spacing: 0) {
+                way(above)
+                Color.clear.frame(width: 24, height: 24)
+                way(below)
+            }
             Circle().strokeBorder(Color.white.opacity(done ? 0 : on ? 0.9 : 0.34), lineWidth: 1.6)
             Circle().fill(.white).scaleEffect(done ? 1 : 0.2).opacity(done ? 1 : 0)
-            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.black).opacity(done ? 1 : 0)
+            Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.black).frame(width: 24, height: 24).opacity(done ? 1 : 0)
         }
-        .frame(width: 24, height: 24)
+        .frame(width: 24)
+        .frame(minHeight: 24, maxHeight: .infinity)
         .animation(.spring(duration: 0.35, bounce: 0.4), value: done)
         .accessibilityHidden(true)
     }
@@ -195,10 +209,10 @@ private struct GrowingHead: View, Animatable {
         let day = day
         VStack(alignment: .leading, spacing: 0) {
             head {
-                Section_(title: ModCut.lines).accessibilityLabel(ModCut.name)
+                Section_(title: ModCut.lines).lineLimit(type.isAccessibilitySize ? 4 : 2).minimumScaleFactor(0.75).accessibilityLabel(ModCut.name)
                 count(day)
             }
-            Text(ModCut.look).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            GoalLook().padding(.top, 14).padding(.bottom, 8)
             VStack(alignment: .leading, spacing: 0) {
                 HairHead(t: plan.phase == .cut ? 1 : t, grow: plan.grow, warm: plan.phase != .cut, aim: plan.phase != .cut).padding(.top, 4)
                 if plan.phase != .cut { tape(day).padding(.top, 2) }
@@ -308,7 +322,7 @@ struct HairHead: View {
     var grow = ModCut.need
     /// Was gewachsen ist, leuchtet
     var warm = true
-    /// Gestrichelter Umriss des fertigen Schnitts
+    /// Gestrichelte Linie, bis zu der die Seiten wachsen sollen
     var aim = true
 
     /// Seitenverhältnis und wie viele Zentimeter in die Breite passen
@@ -349,7 +363,6 @@ struct HairHead: View {
 
     private func draw(_ c: GraphicsContext, _ size: CGSize) {
         let f = Scale(size), t = min(1, max(0, t)), unit = f.k / 11.4
-        if aim { c.stroke(f.path(Head.goal, closed: false), with: .color(.white.opacity(0.4)), style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [3, 4])) }
         let still = (1 - t) * grow
         for l in Head.profile where l.under != .ear { line(l, c, f, still) }
 
@@ -364,6 +377,8 @@ struct HairHead: View {
             c.fill(f.path(floor.gap), with: .color(Self.deep))
             for (i, s) in floor.inks.enumerated() where !s.ends.isEmpty { c.fill(f.path(s), with: .color(Self.inks[i])) }
         }
+        // Bis hier sollen die Seiten reichen. Je näher sie kommen, desto blasser.
+        if aim, t < 1 { c.stroke(f.path(Hair.mark, closed: false), with: .color(.white.opacity(0.55 * (1 - t))), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [3, 4])) }
         if !p.glow.ends.isEmpty {
             var light = c
             light.addFilter(.blur(radius: 5 * unit))
@@ -376,15 +391,15 @@ struct HairHead: View {
         c.fill(Path(CGRect(x: 0, y: low - foot, width: Double(size.width), height: foot + 1)), with: .linearGradient(out, startPoint: CGPoint(x: 0, y: low - foot), endPoint: CGPoint(x: 0, y: low)))
     }
 
-    /// Eine Linie im Gesicht. still: so viele Zentimeter fehlen noch. Je kürzer das Haar, desto höher beginnen Stirn, Nacken und Ohr.
+    /// Eine Linie im Gesicht. still: so viele Zentimeter fehlen noch. Je kürzer die Seiten, desto mehr ist vom Ohr zu sehen.
     private func line(_ l: Head.Line, _ c: GraphicsContext, _ f: Scale, _ still: Double) {
         let color = Color(white: l.tone), top: Double
         switch l.under {
         case .nothing:
             c.fill(f.path(l.shape), with: .color(color))
             return
-        case .fringe: top = -5.8 - 1.04 * still
-        case .nape: top = 5.7 - 0.91 * still
+        case .fringe: top = -5.8
+        case .nape: top = 4.0
         case .ear: top = -3.2 - 0.3 * still
         }
         let fade = Gradient(colors: [color.opacity(0), color])
@@ -427,58 +442,174 @@ private struct BigCard<Content: View>: View {
     }
 }
 
-/// Karte für den Friseur: der fertige Schnitt und das Wichtigste in großer Schrift
+/// Karte für den Friseur: die Vorlage, sonst die Zeichnung, und das Wichtigste in großer Schrift
 struct BarberCard: View {
+    @State private var pictures = Pictures.shared
+
     var body: some View {
         BigCard(title: ModCut.lines) {
-            HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22).padding(.bottom, 4)
-            ForEach(ModCut.card, id: \.0) { name, text in
+            if let i = pictures.own(Pictures.goal) {
+                Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 24)).frame(maxWidth: .infinity, maxHeight: 340).padding(.top, 4).padding(.bottom, 14)
+                    .accessibilityLabel("Vorlage")
+            } else {
+                HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22).padding(.bottom, 4)
+            }
+            ForEach(ModCut.look, id: \.0) { name, text in
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.subheadline).foregroundStyle(Ink.soft)
-                    Text(text).font(.title2.weight(.semibold))
+                    Text(text).font(.title3.weight(.semibold))
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 6)
                 .accessibilityElement(children: .combine)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Kein Fade").font(.title2.weight(.semibold))
-                Text("Stufen und Textur rein").font(.title3)
-            }
-            .foregroundStyle(.black)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20).padding(.vertical, 16)
-            .background(.white, in: .rect(cornerRadius: 26))
-            .padding(.top, 12)
-            .accessibilityElement(children: .combine)
+            Text(ModCut.never).font(.title2.weight(.semibold))
+                .foregroundStyle(.black)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.vertical, 18)
+                .background(.white, in: .rect(cornerRadius: 26))
+                .padding(.top, 12)
         }
     }
 }
 
-/// Die Routine an Waschtagen, zum Danebenlegen beim Föhnen
-struct WashDayCard: View {
-    /// Platz für die Zahl vor jedem Schritt
-    private static let inset = 48.0
+// MARK: Vorlage
+
+/// Links die Vorlage, rechts, wie der Schnitt werden soll. Das Bild liegt nur auf diesem iPhone.
+private struct GoalLook: View {
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var pictures = Pictures.shared
+    @State private var open = false
+
+    private var line: AnyLayout {
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+    }
 
     var body: some View {
-        BigCard(title: "Routine für Waschtage") {
-            Text(ModCut.often).font(.title3).foregroundStyle(Ink.soft).padding(.bottom, 14)
-            ForEach(Array(ModCut.wash.enumerated()), id: \.offset) { i, step in
-                if i > 0 { Hairline(inset: Self.inset) }
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text("\(i + 1)").font(.tall(40)).frame(width: Self.inset, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(step.what).font(.title2.weight(.semibold))
-                        if let how = step.how { Text(how).font(.title3).foregroundStyle(Ink.soft) }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+        line {
+            if let i = pictures.own(Pictures.goal) {
+                Button { open = true } label: {
+                    // Die Fläche gibt die Größe vor, das Bild füllt sie nur
+                    Color.clear.overlay { Image(uiImage: i).resizable().scaledToFill() }.clipShape(.rect(cornerRadius: 22)).contentShape(.rect(cornerRadius: 22))
                 }
-                .padding(.vertical, 14)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(RowButton())
+                .modifier(Tile())
+                .accessibilityLabel("Vorlage ansehen")
+            } else {
+                PictureMenu(key: Pictures.goal, lift: false, name: "Vorlage") { empty }.modifier(Tile())
+            }
+            VStack(alignment: .leading, spacing: 9) {
+                ForEach(ModCut.look, id: \.0) { name, text in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(name).font(.footnote).foregroundStyle(Ink.soft)
+                        Text(text).font(.footnote.weight(.medium))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text(ModCut.never).font(.footnote.weight(.bold))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fullScreenCover(isPresented: $open) { GoalPicture() }
+        .onAppear { if Demo.value("-open") == "vorlage" { open = true } }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "photo.badge.plus").font(.system(size: 26, weight: .medium))
+            Text("Vorlage wählen").font(.subheadline.weight(.semibold))
+            Text("Bleibt nur auf deinem iPhone").font(.caption).foregroundStyle(Ink.soft)
+        }
+        .multilineTextAlignment(.center)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Ink.fill, in: .rect(cornerRadius: 22))
+        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.2, dash: [5, 5])) }
+    }
+
+    /// So hoch wie die Beschreibung daneben
+    private struct Tile: ViewModifier {
+        @Environment(\.dynamicTypeSize) private var type
+        func body(content: Content) -> some View {
+            if type.isAccessibilitySize { content.frame(maxWidth: .infinity).frame(height: 300) } else { content.frame(width: 148).frame(minHeight: 232, maxHeight: .infinity) }
+        }
+    }
+}
+
+/// Die Vorlage ganz groß, hier lässt sie sich auch austauschen
+private struct GoalPicture: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var pictures = Pictures.shared
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let i = pictures.own(Pictures.goal) { Image(uiImage: i).resizable().scaledToFit().accessibilityLabel("Vorlage") }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Spacer()
+                Button { dismiss() } label: { GlassIcon(name: "xmark") }.buttonStyle(.plain).accessibilityLabel("Schließen")
+            }
+            .padding(.horizontal, 24).padding(.vertical, 8)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PictureMenu(key: Pictures.goal, lift: false, name: "Vorlage") {
+                Text("Bild ändern").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 56).modifier(Pill()).contentShape(.capsule)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 10)
+        }
+        .preferredColorScheme(.dark)
+        .onChange(of: pictures.version) { if pictures.own(Pictures.goal) == nil { dismiss() } }
+    }
+}
+
+// MARK: Waschtag
+
+/// Die Routine an Waschtagen zum Abhaken, zu jedem Schritt das Bild von dem, was du brauchst
+struct WashDayCard: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var line: AnyLayout {
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+    }
+
+    var body: some View {
+        let ticked = store.data.checks[store.today.iso]?.hair ?? [], all = ModCut.washed(store.data, store.today)
+        BigCard(title: "Routine für Waschtage") {
+            Text(ModCut.often(store.data, store.today)).foregroundStyle(Ink.soft).contentTransition(.opacity).padding(.bottom, 10)
+            ForEach(ModCut.wash) { s in
+                if s.id > 1 { Hairline() }
+                line {
+                    HStack(spacing: 6) { ForEach(s.with) { ProductButton(product: $0).frame(maxWidth: .infinity) } }.frame(width: 100, height: 70)
+                    Button { withAnimation(.snappy) { store.tickWash(s.id) } } label: { step(s, ticked.contains(s.id)) }
+                        .buttonStyle(RowButton())
+                        .sensoryFeedback(.success, trigger: ticked.contains(s.id)) { _, n in n }
+                        .accessibilityAddTraits(ticked.contains(s.id) ? .isSelected : [])
+                }
+                .padding(.vertical, 13)
             }
         }
+        .sensoryFeedback(.success, trigger: all) { _, n in n }
+    }
+
+    private func step(_ s: ModCut.Wash, _ done: Bool) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(s.id)").font(.footnote.weight(.semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                Text(s.what).font(.body.weight(.semibold))
+                if let how = s.how { Text(how).font(.subheadline).foregroundStyle(Ink.soft) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(done ? 0.55 : 1)
+            Spacer(minLength: 0)
+            Tick(done: done)
+        }
+        .frame(minHeight: 70)
     }
 }

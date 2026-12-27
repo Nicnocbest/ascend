@@ -264,6 +264,7 @@ final class AppStore {
             if let old {
                 d.care?.sweat = old.sweat
                 d.care?.washed = old.washed
+                d.care?.acid?.used = old.acid?.used
             }
         }
         if data.care?.afterWorkout == true { remindToWash(late: false) } else { Notifier.cancelWash() }
@@ -273,7 +274,7 @@ final class AppStore {
     func finishCare(_ m: CareMoment) {
         let now = Demo.now
         let all = CarePlan.covers(m, now: now)
-        let washes = CarePlan.steps(m, data, now: now).contains { $0.item == .wash }
+        let items = CarePlan.steps(m, data, now: now).map(\.item), washes = items.contains(.wash)
         update { d in
             for x in all {
                 let day = CarePlan.day(x, now: now)
@@ -286,6 +287,11 @@ final class AppStore {
                 if day != self.today, Ascent.full(d, day) { d.checks[day.iso]?.star = true }
             }
             if washes { d.care?.washed = now }
+            if items.contains(.acid) {
+                let night = CarePlan.day(.evening, now: now), used = d.care?.acid?.used ?? []
+                let more = used.contains(night) ? used : used + [night]
+                d.care?.acid?.used = more
+            }
         }
         if washes || m == .workout { Notifier.cancelWash() }
         Notifier.clear(all)
@@ -333,6 +339,48 @@ final class AppStore {
             d.care?.serumDue = nil
             d.care?.serumFrom = nil
         }
+    }
+
+    /// Das Serum mit Salicylsäure ist da: heute Abend geht der Test los
+    func acidHere() {
+        let day = CarePlan.day(.evening, now: Demo.now)
+        update { d in
+            var a = d.care?.acid ?? .init()
+            (a.from, a.off) = (day, nil)
+            d.care?.acid = a
+        }
+        Notifier.schedule(data)
+    }
+
+    func acidLater() {
+        let day = today + 1
+        update { d in
+            var a = d.care?.acid ?? .init()
+            a.due = day
+            d.care?.acid = a
+        }
+    }
+
+    func acidOff() {
+        update { d in
+            var a = d.care?.acid ?? .init()
+            a.off = true
+            d.care?.acid = a
+        }
+        Notifier.schedule(data)
+    }
+
+    // MARK: Haare
+
+    /// Haken auf der Zeitleiste und Besuche beim Friseur. Die Erinnerungen richten sich danach.
+    func hair(_ change: (inout Settings) -> Void) {
+        update { change(&$0.settings) }
+        Notifier.clearHair()
+        Notifier.schedule(data)
+    }
+
+    func tickWash(_ step: Int) {
+        update { ModCut.tick(&$0, step, on: self.today) }
     }
 
     func mergeHealth(_ days: [Day: HealthDay]) {

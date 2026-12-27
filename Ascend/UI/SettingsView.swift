@@ -169,6 +169,7 @@ struct SettingsView: View {
             Toggle(isOn: remind(\.settings.nightNews)) { two("Wie die Nacht war", "Sobald sie morgens da ist") }
             Toggle(isOn: remind(\.settings.sickNews)) { two("Wenn ich krank werden könnte", "Sobald dein Ruhepuls auffällig ist") }
             Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
+            Toggle(isOn: remind(\.settings.hairNews)) { two("Haare", "Nacken alle 4 Wochen, Seiten und Friseur") }
         }
         .quietRows()
     }

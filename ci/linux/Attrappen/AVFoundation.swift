@@ -71,7 +71,8 @@ public let kCVPixelBufferWidthKey: CFString = "", kCVPixelBufferHeightKey: CFStr
 public let kCVPixelFormatType_32BGRA: OSType = 0
 public func CVPixelBufferGetBaseAddress(_ b: CVPixelBuffer) -> UnsafeMutableRawPointer? { nil }
 public func CVPixelBufferGetBytesPerRow(_ b: CVPixelBuffer) -> Int { 0 }
-public enum CGImageAlphaInfo: UInt32 { case premultipliedFirst = 2, noneSkipFirst = 6 }
+public enum CGImageAlphaInfo: UInt32 { case none = 0, premultipliedLast, premultipliedFirst, last, first, noneSkipLast, noneSkipFirst, alphaOnly }
+extension CGImage { public var alphaInfo: CGImageAlphaInfo { .none } }
 public struct CGBitmapInfo: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let byteOrder32Little = CGBitmapInfo(rawValue: 1) }
 public final class CGContext { public init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) {}; public func draw(_ i: CGImage, in: CGRect) {} }
 

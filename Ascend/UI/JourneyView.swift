@@ -30,7 +30,7 @@ struct JourneyView: View {
                     // Nur hochrollen, wenn der Vergleich oben angeschnitten ist
                     StoryView(angle: angle) { if place.y > place.head + 16 { page.scrollTo(StoryView.top, anchor: .top) } }
                     HoloCard().padding(.top, 38)
-                    ModCutCard().padding(.top, 38)
+                    ModCutCard().padding(.top, 38).id(ModCut.name)
                     body_.padding(.top, 38)
                     strength.padding(.top, 38)
                 }
@@ -38,6 +38,13 @@ struct JourneyView: View {
                 .padding(.bottom, 32)
             }
             .onScrollGeometryChange(for: Double.self) { g in Double(g.contentOffset.y + g.contentInsets.top) } action: { _, v in place.y = v }
+            // Aus einer Mitteilung zum Haarziel. Kurz warten, bis die Seite steht.
+            .task(id: Way.shared.hair) {
+                guard Way.shared.hair else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                withAnimation(.smooth(duration: 0.6)) { page.scrollTo(ModCut.name, anchor: .top) }
+                Way.shared.hair = false
+            }
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())

@@ -71,7 +71,8 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 **Journey**
 
 - `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
-- `Core/Hair.swift`, `Core/ModCut.swift`: das Haarziel „Mittellanger Stufenschnitt, wellig“ mit gezeichnetem Kopf, Zeitplan bis Ende März, Routine für Waschtage und Karte für den Friseur. Alte Felder wie `modCut` bleiben in den Daten stehen.
+- `Core/Hair.swift`, `Core/ModCut.swift`: das Haarziel „Mittellanger Stufenschnitt mit Locken, kurzer Nacken“ mit gezeichnetem Kopf, Zeitleiste bis Ende März, Routine für Waschtage und Karte für den Friseur. Alte Felder wie `modCut` bleiben in den Daten stehen. Die Erinnerungen dazu stehen in `News.hair`.
+- `Services/Pictures.swift`: Bilder, die nur auf dem iPhone liegen (Vorlage, Fotos von Produkten). Liegt im Bundle ein Ordner `Produkte` mit `<Name>.png`, nimmt `ProductView` das, sonst zeichnet `Core/ProductDrawing.swift`. Echte Produktfotos gehören nicht ins Repo.
 - `Core/Recap.swift`: der Rückblick am Monatsende
 - Fotos werden nur gedreht und zugeschnitten, nie verzogen. `Core/Perspective.swift` und `Services/PhotoRepair.swift` rechnen einmalig die Fotos zurück, die Version 1.4 schmaler oder breiter gemacht hat.
 - Prozente vergleichen die ersten mit den letzten Fotos und nur solche mit gleichmäßigem Licht (`FaceTrend`).
