@@ -111,7 +111,8 @@ struct ModCutCard: View {
             line {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(s.title).font(on ? .body.weight(.semibold) : .body).foregroundStyle(on ? .white : Ink.soft)
-                    if let note = s.note { Text(note).font(.subheadline).foregroundStyle(Ink.soft) }
+                    // Ist das Nächste dran, reicht der Name
+                    if let note = s.note, s.yours || !s.done { Text(note).font(.subheadline).foregroundStyle(Ink.soft) }
                 }
                 .multilineTextAlignment(.leading)
                 if !type.isAccessibilitySize { Spacer(minLength: 0) }
@@ -194,7 +195,7 @@ private struct GrowingHead: View, Animatable {
         let day = day
         VStack(alignment: .leading, spacing: 0) {
             head {
-                Section_(title: ModCut.name)
+                Section_(title: ModCut.lines).accessibilityLabel(ModCut.name)
                 count(day)
             }
             Text(ModCut.look).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
@@ -411,7 +412,8 @@ private struct BigCard<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(alignment: .top) {
-                Text(title).font(.title.weight(.bold)).lineLimit(type.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.6).padding(.top, 4).accessibilityAddTraits(.isHeader)
+                Text(title).font(.title.weight(.bold)).lineLimit(type.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.6).padding(.top, 4)
+                    .accessibilityLabel(title.replacing("\n", with: " ")).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 12)
                 Button { dismiss() } label: { GlassIcon(name: "xmark") }.buttonStyle(.plain).accessibilityLabel("Schließen")
             }
@@ -428,7 +430,7 @@ private struct BigCard<Content: View>: View {
 /// Karte für den Friseur: der fertige Schnitt und das Wichtigste in großer Schrift
 struct BarberCard: View {
     var body: some View {
-        BigCard(title: ModCut.name) {
+        BigCard(title: ModCut.lines) {
             HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22).padding(.bottom, 4)
             ForEach(ModCut.card, id: \.0) { name, text in
                 VStack(alignment: .leading, spacing: 1) {

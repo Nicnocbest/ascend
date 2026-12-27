@@ -106,14 +106,15 @@ final class FlowTests: XCTestCase {
 
         // Abzeichen und Einstellungen
         launch(["-demo", "-tab", "0", "-open", "level", "-done", "1", "-y", "1210", "-today", "2027-03-31", "-cut", "done"])
-        XCTAssert(app.buttons[name].firstMatch.waitForExistence(timeout: 20), "Abzeichen")
-        app.buttons[name].firstMatch.tap()
-        XCTAssert(app.staticTexts[name].waitForExistence(timeout: 6), "Abzeichen offen")
+        let named = NSPredicate(format: "label BEGINSWITH 'Mittellanger'"), coin = app.buttons.matching(named).firstMatch
+        XCTAssert(coin.waitForExistence(timeout: 20), "Abzeichen")
+        coin.tap()
+        XCTAssert(app.staticTexts.matching(named).firstMatch.waitForExistence(timeout: 6), "Abzeichen offen")
         shot("haar-abzeichen")
         launch(["-demo", "-tab", "0", "-open", "settings", "-today", "2026-12-27"])
         XCTAssert(app.staticTexts["Erinnerungen"].waitForExistence(timeout: 20), "Einstellungen offen")
         for _ in 0..<6 where !(app.staticTexts["Letzter Haarschnitt"].exists && app.staticTexts["Letzter Haarschnitt"].isHittable) { app.swipeUp() }
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.exists, "Ziel in den Einstellungen")
+        XCTAssert(app.descendants(matching: .any).matching(named).firstMatch.exists, "Ziel in den Einstellungen")
         shot("haar-einstellungen")
     }
 

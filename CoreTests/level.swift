@@ -234,7 +234,7 @@ func testLevel() {
     ten.sessions.append(ses(Day(2027, 1, 1), []))
     check(medal(ten, "neujahr", start + 20).day == Day(2027, 1, 1), "Am 1. Januar trainiert")
     ten.settings.modDone = Day(2027, 2, 11)
-    check(medal(ten, "modcut", start + 60).day == Day(2027, 2, 11) && medal(none, "modcut", start).open == "Kommt nach dem Schnitt, geplant am 31. März." && medal(none, "modcut", start).title == ModCut.name, "Haarziel")
+    check(medal(ten, "modcut", start + 60).day == Day(2027, 2, 11) && medal(none, "modcut", start).open == "Kommt nach dem Schnitt, geplant am 31. März." && medal(none, "modcut", start).title == ModCut.lines, "Haarziel")
     for i in 0..<8 { Posture.add(PostureDay(good: 5000), on: start + i, to: &ten) }
     check(medal(ten, "gerade-10", start + 20).day == start + 7 && medal(none, "gerade-10", start).open == "Noch 10\u{00A0}Stunden gerade sitzen, mit den AirPods gemessen.", "Zehn Stunden gerade: \(medal(none, "gerade-10", start).open)")
     let torn = days("SSSSSSSS....SS")

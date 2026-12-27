@@ -500,7 +500,7 @@ struct Medal: Equatable, Identifiable {
                   open: "Noch \(Posture.time(goal - good, up: true)) gerade sitzen, mit den AirPods gemessen.", state: "\(Int(min(good, goal) / 3600)) von 10 h", share: min(1, good / goal), day: upright),
             Medal(id: "neujahr", kind: .once, face: "1.1.", title: "Neujahr", text: "Am 1. Januar trainiert, gleich am ersten Tag.",
                   open: wait == 0 ? "Heute trainieren, dann hast du sie." : "Am 1. Januar trainieren.\(wait == 1 ? " Das ist morgen." : wait <= 60 ? " Das ist in \(wait) Tagen." : "")", state: "noch offen", share: 0, day: newYear),
-            Medal(id: "modcut", kind: .once, face: "Haar", title: ModCut.name, text: "Lang genug gewachsen und dann geschnitten.",
+            Medal(id: "modcut", kind: .once, face: "Haar", title: ModCut.lines, text: "Lang genug gewachsen und dann geschnitten.",
                   open: plan > today ? "Kommt nach dem Schnitt, geplant am \(plan.dayMonth)." : "Kommt, sobald er geschnitten ist.", state: "noch offen", share: 0, day: cut),
         ]
     }

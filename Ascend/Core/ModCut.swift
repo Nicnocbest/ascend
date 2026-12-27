@@ -5,6 +5,8 @@ import Foundation
 struct ModCut: Equatable {
     /// So heißt der Schnitt überall in der App
     static let name = "Mittellanger Stufenschnitt, wellig"
+    /// Derselbe Name in zwei Zeilen, sonst trennt iOS ihn mitten im Wort
+    static let lines = "Mittellanger\nStufenschnitt, wellig"
     static let look = "Oben mittellang mit viel Textur, Pony in lockeren Strähnen, Seiten bis oben ans Ohr, Nacken etwas länger, kein Fade."
     /// Der Zeitplan: ab dem 27. Dezember, Ende Januar, Ende Februar, Ende März
     static let plan = (start: Day(2026, 12, 27), flat: Day(2027, 1, 31), ears: Day(2027, 2, 28), goal: Day(2027, 3, 31))
@@ -75,7 +77,7 @@ struct ModCut: Equatable {
             switch kind {
             case .tidy: return "Nur Konturen sauber machen"
             case .flat: return "Seiten flach föhnen"
-            case .ears: return "Prüfen, ob die Seiten ans Ohr reichen"
+            case .ears: return "Prüfen, ob die Seiten ans\(Num.gap)Ohr reichen"
             case .cut: return "Friseur"
             }
         }
@@ -85,11 +87,11 @@ struct ModCut: Equatable {
             case .tidy: return "Seiten und Nacken wachsen lassen"
             case .flat: return "Nichts kürzen"
             case .ears: return nil
-            case .cut: return "Stufen und Textur rein, kein Fade"
+            case .cut: return "Stufen und Textur rein, kein\(Num.gap)Fade"
             }
         }
-        /// „Ende Januar“ am letzten Tag im Monat, sonst „12. Februar“
-        var label: String { (when + 1).ymd.d == 1 ? "Ende \(Day.months[when.ymd.m - 1])" : when.dayMonth }
+        /// „Ende Januar“ am letzten Tag im Monat, sonst „12. Februar“, und kurz, sobald es erledigt ist
+        var label: String { (when + 1).ymd.d == 1 ? "Ende \(Day.months[when.ymd.m - 1])" : done ? when.short : when.dayMonth }
     }
 
     /// Verschiebst du das Ziel oder fängst du von vorn an, rücken die Tage dazwischen im selben Verhältnis mit
@@ -158,7 +160,7 @@ struct ModCut: Equatable {
         ("Mit T-Shirt andrücken", "Nicht kneten"),
         ("Hitzeschutz", "3 bis 5 Sprüher Sea Salt Spray"),
         ("Strähnen beim Föhnen leicht langziehen", nil),
-        ("Pony nach vorne, Seiten nach unten", "Ganz trocken föhnen"),
+        ("Pony nach vorne, Seiten nach\(Num.gap)unten", "Ganz trocken föhnen"),
         ("Erbsengroß matte Paste", nil),
     ]
 

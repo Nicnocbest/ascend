@@ -11,11 +11,11 @@ func testHair() {
     let last = Day(2026, 12, 9), start = Day(2026, 12, 27), goal = Day(2027, 3, 31)
 
     // Name und Beschreibung, so wie bestellt
-    check(ModCut.name == "Mittellanger Stufenschnitt, wellig", "Name")
+    check(ModCut.name == "Mittellanger Stufenschnitt, wellig" && ModCut.lines.replacingOccurrences(of: "\n", with: " ") == ModCut.name, "Name")
     check(ModCut.look == "Oben mittellang mit viel Textur, Pony in lockeren Strähnen, Seiten bis oben ans Ohr, Nacken etwas länger, kein Fade.", "Beschreibung")
     check(ModCut.card.map(\.0) == ["Oben", "Pony", "Seiten", "Nacken"], "Karte für den Friseur")
     check(ModCut.often == "2- bis 3-mal pro Woche", "Wie oft")
-    check(ModCut.wash.map { [$0.what, $0.how].compactMap { $0 }.joined(separator: ", ") } == [
+    check(ModCut.wash.map { [$0.what, $0.how].compactMap { $0 }.joined(separator: ", ").replacingOccurrences(of: Num.gap, with: " ") } == [
         "Conditioner, Nass durchkämmen", "Mit T-Shirt andrücken, Nicht kneten", "Hitzeschutz, 3 bis 5 Sprüher Sea Salt Spray",
         "Strähnen beim Föhnen leicht langziehen", "Pony nach vorne, Seiten nach unten, Ganz trocken föhnen", "Erbsengroß matte Paste",
     ], "Sechs Schritte am Waschtag")
@@ -32,7 +32,7 @@ func testHair() {
     check(now.stages.map(\.kind) == [.tidy, .flat, .ears, .cut], "Vier Etappen: \(now.stages.map(\.kind))")
     check(now.stages.map(\.day) == [start, Day(2027, 1, 31), Day(2027, 2, 28), goal], "Tage der Etappen: \(now.stages.map(\.day))")
     check(now.stages.map(\.label) == ["27. Dezember", "Ende Januar", "Ende Februar", "Ende März"], "So steht es da: \(now.stages.map(\.label))")
-    check(now.stages.map { [$0.title, $0.note].compactMap { $0 }.joined(separator: ", ") } == [
+    check(now.stages.map { [$0.title, $0.note].compactMap { $0 }.joined(separator: ", ").replacingOccurrences(of: Num.gap, with: " ") } == [
         "Nur Konturen sauber machen, Seiten und Nacken wachsen lassen", "Seiten flach föhnen, Nichts kürzen", "Prüfen, ob die Seiten ans Ohr reichen", "Friseur, Stufen und Textur rein, kein Fade",
     ], "Texte im Zeitplan")
     check(now.next?.kind == .tidy && now.stages.allSatisfy { !$0.done } && now.stages.map(\.yours) == [true, true, true, false], "Am Anfang sind die Konturen dran, drei hakst du ab")
@@ -44,9 +44,9 @@ func testHair() {
     }
     // Haken
     let ticked = plan(last, goal, Day(2027, 1, 12)) { $0.neckCut = Day(2027, 1, 7) }
-    check(ticked.next?.kind == .flat && ticked.stages[0].done && ticked.stages[0].yours && ticked.stages[0].label == "7. Januar" && ticked.stages[0].day == start, "Beim Haken steht der Tag, an dem es wirklich war")
+    check(ticked.next?.kind == .flat && ticked.stages[0].done && ticked.stages[0].yours && ticked.stages[0].label == "7.1." && ticked.stages[0].day == start, "Beim Haken steht der Tag, an dem es wirklich war")
     let all3 = plan(last, goal, Day(2027, 3, 2)) { $0.neckCut = start; $0.sidesFlat = Day(2027, 1, 31); $0.earsChecked = Day(2027, 3, 1) }
-    check(all3.next?.kind == .cut && all3.stages.map(\.label) == ["27. Dezember", "Ende Januar", "1. März", "Ende März"], "Alles abgehakt: \(all3.stages.map(\.label))")
+    check(all3.next?.kind == .cut && all3.stages.map(\.label) == ["27.12.", "Ende Januar", "1.3.", "Ende März"], "Alles abgehakt: \(all3.stages.map(\.label))")
     check(plan(last, goal, start) { $0.neckCut = start - 1; $0.sidesFlat = last; $0.cutBooked = last + 5; $0.modDone = last - 40 } == now, "Haken aus der Zeit davor zählen nicht")
     // Anderes Ziel, neuer Schnitt: Die Tage dazwischen rücken mit
     check(plan(last, Day(2027, 4, 30), start).stages.map(\.day) == [start, Day(2027, 2, 11), Day(2027, 3, 20), Day(2027, 4, 30)], "Ziel einen Monat später: \(plan(last, Day(2027, 4, 30), start).stages.map(\.day))")
