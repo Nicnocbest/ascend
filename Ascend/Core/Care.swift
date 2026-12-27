@@ -446,14 +446,13 @@ enum CarePlan {
 
     /// after: Gerade kam das Serum mit Salicylsäure drauf
     private static func cream(_ again: Bool, _ less: String?, _ c: Care, after: Bool) -> CareStep {
-        CareStep(item: .cream, title: "Eincremen", product: c.product(.cream), picture: .cream, lines: again && !after ? [
-            "Gewaschen hast du vorhin schon, das reicht.",
+        CareStep(item: .cream, title: "Eincremen", product: c.product(.cream), picture: .cream, lines: after || again ? [
+            after ? "Warte kurz, bis das Serum eingezogen ist." : "Gewaschen hast du vorhin schon, das reicht.",
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
             "Verteil sie sanft nach außen und lass die Augen frei.",
         ] : [
             "Setz fünf kleine Tupfer: Stirn, Nase, Kinn und beide Wangen.",
-            after ? "Warte kurz, bis das Serum eingezogen ist, und verteil sie sanft nach außen."
-                : less == nil ? "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist." : "Verteil sie sanft nach außen und lass die Augen frei.",
+            less == nil ? "Verteil sie sanft nach außen, solange die Haut noch etwas feucht ist." : "Verteil sie sanft nach außen und lass die Augen frei.",
             less ?? "Die Augen lässt du frei.",
         ], zones: [.forehead, .nose, .cheeks, .chin], motion: .spread)
     }
