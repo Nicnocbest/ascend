@@ -426,12 +426,13 @@ private struct MedalPart: View {
 /// Eine Münze ganz groß, mit dem Tag oder dem, was noch fehlt
 private struct MedalSheet: View {
     var medal: Medal
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 GlowCoin(medal: medal).padding(.top, 52)
-                Text(medal.title).font(.title.weight(.bold)).padding(.top, 30).accessibilityAddTraits(.isHeader)
+                Text(medal.title).font(.title.weight(.bold)).lineLimit(type.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.7).padding(.top, 30).accessibilityAddTraits(.isHeader)
                 Text(medal.done ? medal.text : medal.open).foregroundStyle(Ink.soft).padding(.top, 6)
                 Text(medal.day.map { "Geschafft am \($0.full)" } ?? medal.state).font(.subheadline.weight(.semibold)).padding(.top, 18)
             }

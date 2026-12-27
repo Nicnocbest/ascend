@@ -64,6 +64,7 @@ struct FeastView: View {
     var more: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var calm
+    @Environment(\.dynamicTypeSize) private var type
     @State private var share = 0.4
     @State private var flare = 0.0
     @State private var arrived = 0
@@ -136,7 +137,7 @@ struct FeastView: View {
                 Text(Climb.text(s.leg.peak.height)).font(.tall(64)).lineLimit(1).padding(.leading, -2).frame(height: 62).padding(.top, 4)
                 if !feast.below.isEmpty { Text(feast.below).padding(.top, 8) }
             } else if let m = feast.medal {
-                Text(m.title).font(.largeTitle.weight(.bold)).padding(.top, 2).accessibilityAddTraits(.isHeader)
+                Text(m.title).font(.largeTitle.weight(.bold)).lineLimit(type.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.7).padding(.top, 2).accessibilityAddTraits(.isHeader)
                 Text(m.text).padding(.top, 6)
             }
             Text(feast.ahead).foregroundStyle(Ink.soft).padding(.top, 8)

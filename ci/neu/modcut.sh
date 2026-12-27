@@ -11,6 +11,7 @@ shot 214-haarziel-gross 6 -tab 2 -y 1700 -today 2026-12-27 -UIPreferredContentSi
 shot 215-haarziel-vorlage 6 -tab 2 -y 1560 -vorlage 1 -today 2026-12-27
 shot 216-friseur-vorlage 4 -tab 2 -open friseur -vorlage 1
 shot 217-vorlage 4 -tab 2 -open vorlage -vorlage 1
+shot 225-haarziel-feier 9 -tab 0 -done 1 -feast abzeichen -cut done -today 2027-03-31
 # Pflege mit Bildern: Salicylsäure im Gesicht, Test am Unterarm, davor nur Wasser, Frage auf Home, Einrichten
 shot 218-pflege-salicyl 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 1
 shot 219-pflege-test 4 -tab 0 -care serum -acid test -hour 21 -open care-evening -step 1

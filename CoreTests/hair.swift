@@ -52,7 +52,7 @@ func testHair() {
     ModCut.trimmed(&s, on: Day(2027, 1, 22))
     var p = ModCut(s, today: Day(2027, 1, 22))
     check(p.neckDue == Day(2027, 2, 19) && p.stages.filter { $0.kind == .neck }.map(\.day) == [Day(2027, 1, 22), Day(2027, 2, 19), Day(2027, 3, 19)], "Vier Wochen nach dem letzten Mal: \(p.stages.map(\.day))")
-    check(p.stages[1].done && p.stages[1].yours && p.stages[1].label == "22.1." && p.stages[2].yours, "Haken mit echtem Tag, lässt sich zurücknehmen")
+    check(p.stages[1].done && p.stages[1].yours && p.stages[1].label == "22. Januar" && p.stages[2].yours, "Haken mit echtem Tag, lässt sich zurücknehmen")
     check(s.neckCut == Day(2027, 1, 22) && s.neckCuts == [Day(2027, 1, 22)], "Steht in beiden Feldern")
     ModCut.trimmed(&s, on: Day(2027, 1, 22)); ModCut.trimmed(&s, on: Day(2027, 2, 20))
     check(s.neckCuts == [Day(2027, 1, 22), Day(2027, 2, 20)] && ModCut(s, today: Day(2027, 2, 20)).neckDue == Day(2027, 3, 20), "Zweimal am selben Tag zählt einmal")
@@ -72,7 +72,7 @@ func testHair() {
     check(old.neckCut == Day(2026, 12, 20) && old.neckCuts == [Day(2026, 12, 20)], "Zurück auf den alten Tag")
 
     let seen = plan(last, goal, Day(2027, 3, 2)) { $0.earsChecked = Day(2027, 3, 1) }
-    check(seen.stages.first { $0.kind == .ears }?.label == "1.3." && seen.stages.first { $0.kind == .sides }?.done == true, "Reichen die Seiten, ist auch das Wachsen geschafft")
+    check(seen.stages.first { $0.kind == .ears }?.label == "1. März" && seen.stages.first { $0.kind == .sides }?.done == true, "Reichen die Seiten, ist auch das Wachsen geschafft")
     // Anderes Ziel, neuer Schnitt: Die Tage dazwischen rücken mit
     check(plan(last, Day(2027, 4, 30), start).look == Day(2027, 3, 20) && plan(last, Day(2027, 4, 30), start).stages.filter { $0.kind == .neck }.count == 4, "Ziel einen Monat später")
     check(plan(last, start - 3, start).stages.map(\.kind) == [.cut] && plan(last, start - 3, start).phase == .ready, "Ziel vor dem Zeitplan: nur noch der Schnitt")
