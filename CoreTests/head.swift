@@ -271,6 +271,8 @@ func testHead() {
     check(shaky.news == [.start] && shaky.g.step == .turn, "Erst wenn das iPhone steht, geht es los")
     let return2 = lead { t in 130 * sin(max(0, t - 2) * 0.35) }
     check(return2.news.prefix(3).contains(.wrong), "Hin und zurück ist keine Runde: \(return2.news)")
+    let ghost = lead { t in t < 2 ? 0 : t < 3 ? (t - 2) * 60 : t < 5 ? 180 : t < 5.2 ? 5 : 180 }
+    check(!ghost.news.contains(.done), "Ein eingebildetes Gesicht am Hinterkopf beendet nichts: \(ghost.news)")
     let glance = lead { t in 30 * sin(t) }
     check(!glance.news.contains(.done) && !glance.news.contains(.wrong), "Nur umschauen zählt nicht: \(glance.news)")
     check(ScanTick.spin(0).allSatisfy { $0.light < 0.25 || $0.angle < 0.3 } && ScanTick.spin(1).allSatisfy { $0.light > 0.99 } && ScanTick.spin(0.5).filter { $0.light > 0.9 }.count > 40 && ScanTick.spin(0.5).filter { $0.light > 0.9 }.count < 56, "Ring beim Drehen")

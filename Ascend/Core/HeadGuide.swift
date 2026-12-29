@@ -91,7 +91,9 @@ struct SpinGuide: Equatable {
                 if let g = gone, let s = side, t - g > 1.2 {
                     // Kommt das Gesicht da wieder, wo es verschwunden ist, war es keine ganze Runde
                     if y * s > 8 { (step, still, share) = (.place, nil, 0); return .wrong }
-                    share = max(share, 1 - max(0, abs(y)) / 360)
+                    // So schnell ist niemand ganz herum. Dann hat die Kamera sich nur ein Gesicht eingebildet.
+                    guard t - g > 4 else { return .none }
+                    share = max(share, 1 - abs(y) / 360)
                     if abs(y) < 14 { (step, share) = (.done, 1); return .done }
                 } else {
                     (gone, last) = (nil, y)
