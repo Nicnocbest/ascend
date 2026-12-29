@@ -21,7 +21,7 @@ let parts: [String: @MainActor () -> Void] = [
     "sums": { testSums() },
     "coach": testCoach,
     "nod": { testNod() },
-    "skinpage": { testSkinPage() }, "rear": { testRear() }, "level": testLevel, "head": { testHead() },
+    "skinpage": { testSkinPage() }, "rear": { testRear() }, "level": testLevel,
 ]
 func run(_ names: [String]) {
     MainActor.assumeIsolated {

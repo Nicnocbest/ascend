@@ -284,7 +284,7 @@ struct AppData: Codable, Equatable {
     var skin: [SkinEntry]? = nil
     /// Berge und Abzeichen, die du schon gefeiert hast. nil heißt: noch nie nachgesehen
     var feats: [String]? = nil
-    /// Scans vom Kopf fürs Hologramm, die ältesten zuerst
+    /// Scans vom Kopf aus 1.8 und 1.9. Den Scan gibt es nicht mehr, das Feld bleibt nur, damit nichts verloren geht.
     var heads: [HeadScan]? = nil
     /// Tag, an dem die Aufgabe vom Wecker erledigt oder ausgelassen war
     var tasked: Day? = nil
@@ -326,4 +326,11 @@ struct AppData: Codable, Equatable {
         guard let last = bodiesSorted.last else { return today }
         return max(last.day + 14, today)
     }
+}
+
+struct HeadScan: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var day: Day
+    var file: String
+    var back: Bool? = nil
 }

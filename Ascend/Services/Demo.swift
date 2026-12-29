@@ -82,7 +82,6 @@ enum Demo {
         // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }
         d.settings.onboarded = true
-        d.heads = DemoHead.scans(today)
         // -cut 4: noch vier Tage bis zum fertigen Schnitt, done: heute geschnitten
         if let v = value("-cut") {
             let goal = today + (Int(v) ?? 0)
