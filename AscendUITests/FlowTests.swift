@@ -202,7 +202,7 @@ final class FlowTests: XCTestCase {
         launch(["-demo", "-tab", "0", "-care", "serum", "-acid", "ask", "-today", "2026-12-29", "-hour", "21"])
         tap("Ja, ist da")
         tap("Ja, alles gut")
-        says("Heute oder gestern schon benutzt?")
+        says("Heute oder gestern schon auf der Nase?")
         shot("salicyl-zuletzt")
         tap("Ja")
         says("Dann geht es am Donnerstag weiter")

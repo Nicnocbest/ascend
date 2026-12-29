@@ -749,11 +749,10 @@ struct CareCard: View {
     /// Der Test am Unterarm geht drei Abende. Wer es schon verträgt, macht gleich weiter.
     @ViewBuilder private var trust: some View {
         if since {
-            ask(.acid, "Heute oder gestern schon benutzt?", "Zwischen zwei Abenden mit Salicylsäure bleiben zwei frei.", "Ja", { fine(also: true) }, "Nein") { fine(also: false) }
+            ask(.acid, "Heute oder gestern schon auf der Nase?", "Dazwischen bleiben immer zwei Abende frei.", "Ja", { fine(face: true) }, "Nein") { fine(face: false) }
         } else {
             ask(.acid, "Verträgst du die Salicylsäure?", "Am Arm oder auf der Nase schon probiert, ohne dass es brennt oder rot wird.", "Ja, alles gut", {
-                let known = store.data.care?.acid?.lately(CarePlan.day(.evening, now: Demo.now)) == true
-                if known { fine(also: false) } else { withAnimation(.snappy) { since = true } }
+                withAnimation(.snappy) { since = true }
             }, "Erst testen") {
                 withAnimation(.snappy) {
                     store.acidTest()
@@ -763,9 +762,9 @@ struct CareCard: View {
         }
     }
 
-    private func fine(also: Bool) {
+    private func fine(face: Bool) {
         withAnimation(.snappy) {
-            store.acidFine(also: also)
+            store.acidFine(face: face)
             since = false
             if case let .pause(day) = CarePlan.acid(store.data, on: CarePlan.day(.evening, now: Demo.now)) {
                 note = "Dann geht es am \(day.longName) weiter, jeden dritten Abend auf die Nase."

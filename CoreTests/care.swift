@@ -203,17 +203,20 @@ func testCare() {
     check(!CarePlan.asksAcid(going, on: come + 1) && CarePlan.acid(going, on: come + 1) == .test(2), "Lieber testen: Die Frage ist weg, der Test geht weiter")
     going.care?.acid?.off = true; going.care?.acid?.tests = nil
     check(!CarePlan.asksAcid(going, on: come + 1), "Weggelassen heißt: keine Frage")
-    brave.care?.acid?.fine(come + 1)
+    var arm = brave
+    arm.care?.acid?.fine(come + 1, face: false)
+    check(arm.care?.acid?.tests == 1 && CarePlan.acid(arm, on: come) == .pause(come + 1) && CarePlan.acid(arm, on: come + 1) == .tonight(first: true) && !CarePlan.peels(arm, on: come + 1), "Gestern nur am Arm: heute Abend auf die Nase")
+    brave.care?.acid?.fine(come + 1, face: true)
     check(!ask(come + 1) && CarePlan.acid(brave, on: come + 1) == .pause(come + 3) && CarePlan.acid(brave, on: come + 3) == .tonight(first: false) && come + 3 == Day(2027, 1, 1), "Dienstag benutzt, Freitag wieder")
     check(CarePlan.peels(brave, on: come + 7) && !CarePlan.peels(brave, on: come + 8), "Sonnencreme zählt ab da mit")
     var fresh = data { $0.acid = .init(from: come) }
-    fresh.care?.acid?.fine(come + 1, also: true)
+    fresh.care?.acid?.fine(come + 1, face: true)
     check(fresh.care?.acid?.used == [come] && CarePlan.acid(fresh, on: come + 1) == .pause(come + 3), "Benutzt, aber nicht abgehakt: zählt als gestern")
     var late = data { $0.acid = .init(from: come, used: [come]) }
-    late.care?.acid?.fine(come + 6)
+    late.care?.acid?.fine(come + 6, face: false)
     check(late.care?.acid?.tests == 1 && CarePlan.acid(late, on: come + 6) == .tonight(first: true), "Der Test ist länger her: Heute ist das erste Mal im Gesicht")
     var never = data { $0.acid = .init(from: come) }
-    never.care?.acid?.fine(come)
+    never.care?.acid?.fine(come, face: false)
     check(CarePlan.acid(never, on: come) == .tonight(first: true) && !CarePlan.peels(never, on: come + 1), "Noch nie im Gesicht: heute Abend")
     // Sonnencreme fehlt, das steht am Morgen danach dabei. Ist die Haut zu rot, geht das vor.
     let sunless = CarePlan.steps(.morning, brave, now: at(12, 30, 8), calendar: cal).first { $0.item == .cream }

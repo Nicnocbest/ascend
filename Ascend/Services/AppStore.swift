@@ -366,10 +366,10 @@ final class AppStore {
         }
     }
 
-    /// Die Haut verträgt es, der Test ist damit vorbei. also: Heute oder gestern war es schon drauf
-    func acidFine(also: Bool = false) {
+    /// Die Haut verträgt es, der Test ist damit vorbei. face: Heute oder gestern war es schon im Gesicht
+    func acidFine(face: Bool) {
         let night = CarePlan.day(.evening, now: Demo.now)
-        update { $0.care?.acid?.fine(night, also: also) }
+        update { $0.care?.acid?.fine(night, face: face) }
         Notifier.schedule(data)
     }
 

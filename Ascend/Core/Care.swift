@@ -90,11 +90,11 @@ struct Care: Codable, Equatable {
         /// In den letzten zwei Tagen war schon etwas drauf
         func lately(_ today: Day) -> Bool { used?.last.map { today - $0 <= 2 } ?? false }
 
-        /// Die Haut verträgt es. Was gerade erst war, zählt schon als benutzt, sonst käme es zu bald wieder dran.
-        /// also: Du hast es heute oder gestern genommen, ohne es hier abzuhaken
-        mutating func fine(_ today: Day, also: Bool = false) {
-            if also, !lately(today) { used = (used ?? []) + [today - 1] }
-            tests = max(0, (used?.count ?? 0) - (lately(today) ? 1 : 0))
+        /// Die Haut verträgt es, der Test ist vorbei.
+        /// face: Es war heute oder gestern schon im Gesicht. Dann zählt das mit, sonst käme es zu bald wieder dran. War es nur am Arm, geht es heute Abend los.
+        mutating func fine(_ today: Day, face: Bool) {
+            if face, !lately(today) { used = (used ?? []) + [today - 1] }
+            tests = max(0, (used?.count ?? 0) - (face ? 1 : 0))
         }
     }
 
