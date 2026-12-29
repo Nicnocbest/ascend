@@ -19,11 +19,11 @@ struct ModCut: Equatable {
 
     /// Was heute beim Friseur dran ist, solange die Seiten noch wachsen. Stufen kommen nur beim ersten Mal rein.
     var job: [(String, String)] {
-        let layers = [("Oben", "Länge behalten, nur Stufen und Textur rein")]
-        return [("Pony", "Kürzen, bis er über den Augenbrauen endet")] + (necks.isEmpty ? layers : []) + [("Nacken", "Kurz und anliegend, sauberer Haaransatz")]
+        let layers = [("Oben", "Stufen und Textur, Länge bleibt")]
+        return [("Pony", "Bis über die Augenbrauen kürzen")] + (necks.isEmpty ? layers : []) + [("Nacken", "Kurz, mit sauberem Haaransatz")]
     }
     /// Und was nicht
-    static let hands = (what: "Seiten heute nicht schneiden", why: "Sie wachsen noch bis ans Ohr. \(never).")
+    static let hands = (what: "Seiten heute nicht schneiden", why: "Sie wachsen noch bis ans Ohr.\n\(never).")
 
     /// Der Zeitplan: ab dem 27. Dezember, Ende Februar der Blick auf die Seiten, spätestens Ende März zum Friseur
     static let plan = (start: Day(2026, 12, 27), ears: Day(2027, 2, 28), goal: Day(2027, 3, 31))
@@ -172,7 +172,7 @@ struct ModCut: Equatable {
 
     private var advice: String {
         if left <= 14 { return "Mach jetzt einen Termin, spätestens für den \(goal.dayMonth)." }
-        if opens { return "Zum Friseur kannst du trotzdem schon, zeig dort die Karte." }
+        if opens { return "Geh jetzt schon zum Friseur und zeig die Karte." }
         if neckDue <= today { return "Lass jetzt Nacken und Pony kürzen, die Seiten bleiben dran." }
         if ears == nil, look <= today { return "Kämm sie glatt nach unten und schau auch auf die untere Schicht." }
         return "Stehen sie ab, ist das normal und geht vorbei."

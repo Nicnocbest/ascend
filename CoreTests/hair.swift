@@ -51,7 +51,7 @@ func testHair() {
     // Der erste Besuch: jetzt schon Pony über die Augenbrauen, Stufen und Nacken. Er zählt auch als Nackenschnitt.
     var s = Settings()
     let trip = Day(2027, 1, 2)
-    check(now.opens && now.job.map(\.0) == ["Pony", "Oben", "Nacken"] && now.job[0].1.contains("über den Augenbrauen") && now.job[1].1.contains("Länge behalten"), "Karte beim ersten Besuch: \(now.job)")
+    check(now.opens && now.job.map(\.0) == ["Pony", "Oben", "Nacken"] && now.job[0].1.contains("über die Augenbrauen") && now.job[1].1.contains("Länge bleibt"), "Karte beim ersten Besuch: \(now.job)")
     check(ModCut.hands.what == "Seiten heute nicht schneiden" && ModCut.hands.why.contains(ModCut.never), "Und was der Friseur lassen soll")
     ModCut.visit(.front, &s, today: trip)
     var went = ModCut(s, today: trip)
@@ -157,7 +157,7 @@ func testHair() {
     all += ModCut.wash.map(\.what) + now.job.map(\.1)
     check(all.allSatisfy { !$0.isEmpty && $0.count <= 125 && !$0.contains("!") && !$0.contains("–") && !$0.contains("—") && !$0.contains("  ") && !$0.contains("Mod") }, "Texte: \(all.max { $0.count < $1.count } ?? "")")
     check(all.filter { $0.contains("cm") }.allSatisfy { $0.contains("twa ") }, "Zentimeter sind geschätzt")
-    check(flat(now.words) == "Die Seiten sind etwa 0,7 cm gewachsen. Zum Friseur kannst du trotzdem schon, zeig dort die Karte.", "Heute: \(now.words)")
+    check(flat(now.words) == "Die Seiten sind etwa 0,7 cm gewachsen. Geh jetzt schon zum Friseur und zeig die Karte.", "Heute: \(now.words)")
     check(plan(last, goal, trip) { ModCut.visit(.front, &$0, today: trip) }.words.hasSuffix("Stehen sie ab, ist das normal und geht vorbei."), "Nach dem ersten Besuch")
     check(plan(last, goal, neck).words.hasSuffix("Lass jetzt Nacken und Pony kürzen, die Seiten bleiben dran."), "Am 24. Januar")
     check(plan(last, goal, Day(2027, 3, 1)) { ModCut.trimmed(&$0, on: Day(2027, 2, 21)) }.words.hasSuffix("schau auch auf die untere Schicht."), "Ende Februar")

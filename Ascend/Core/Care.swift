@@ -409,7 +409,7 @@ enum CarePlan {
     private static func rinse(_ c: Care) -> CareStep {
         CareStep(item: .rinse, title: "Mundspülung", product: c.product(.rinse), picture: .mouthwash, lines: [
             "Nimm so viel, wie auf der Flasche steht, und zieh es kräftig durch alle Zähne.",
-            c.teeth == true ? "Sie kommt vor dem Putzen, sonst spült sie das Fluorid der Zahnpasta wieder weg." : "Danach eine halbe Stunde nichts essen und trinken.",
+            c.teeth == true ? "Immer vor dem Putzen, sonst ist das Fluorid der Zahnpasta wieder weg." : "Danach eine halbe Stunde nichts essen und trinken.",
             "Spuck alles aus und spül nicht mit Wasser nach.",
         ], seconds: 30, then: "Jetzt ausspucken", zones: [], motion: .swish)
     }
@@ -417,7 +417,7 @@ enum CarePlan {
     private static func brush(_ c: Care) -> CareStep {
         CareStep(item: .teeth, title: "Zähne putzen", product: c.product(.teeth), picture: .brush, lines: [
             "Zwei Minuten, jedes Viertel eine halbe. Kleine Kreise, ohne viel Druck.",
-            "Erst die Kauflächen, dann außen, dann innen.",
+            "Kauflächen, dann außen, dann innen.",
             "Spuck nur aus und spül nicht nach. So wirkt das Fluorid länger.",
         ], seconds: 120, then: "Jetzt ausspucken", zones: [], motion: .brush, parts: ["Oben rechts", "Oben links", "Unten links", "Unten rechts"])
     }
@@ -494,7 +494,7 @@ enum CarePlan {
 
     /// Erst am Unterarm, dort sieht man am besten, ob die Haut es verträgt
     private static func tryOut(_ n: Int, _ c: Care) -> CareStep {
-        CareStep(item: .acid, title: "Am Unterarm testen", product: c.product(.acid), picture: .acid, word: "Salicylsäure testen", lines: [
+        CareStep(item: .acid, title: "Am Unterarm testen", product: c.product(.acid), picture: .acid, word: "Serum testen", lines: [
             "Gib einen Tropfen auf eine saubere Stelle am Unterarm. Lass ihn dran und halt die Stelle trocken.",
             "Das ist Abend \(n) von \(tests). Nimm jedes Mal dieselbe Stelle.",
             "Brennt es, juckt es oder wird es rot, wasch es ab und lass es weg.",

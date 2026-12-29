@@ -751,7 +751,7 @@ struct CareCard: View {
         if since {
             ask(.acid, "Heute oder gestern schon auf der Nase?", "Dazwischen bleiben immer zwei Abende frei.", "Ja", { fine(face: true) }, "Nein") { fine(face: false) }
         } else {
-            ask(.acid, "Verträgst du die Salicylsäure?", "Am Arm oder auf der Nase schon probiert, ohne dass es brennt oder rot wird.", "Ja, alles gut", {
+            ask(.acid, "Verträgst du die Salicylsäure?", "Schon probiert, ohne dass es brennt oder rot wird.", "Ja, alles gut", {
                 withAnimation(.snappy) { since = true }
             }, "Erst testen") {
                 withAnimation(.snappy) {
