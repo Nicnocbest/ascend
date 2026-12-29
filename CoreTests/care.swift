@@ -186,7 +186,7 @@ func testCare() {
     check(!calmNight.contains { $0.item == .acid } && calmNight.last?.lines.last == "Die Salicylsäure fällt heute weg, deine Haut ist gerade zu rot." && CarePlan.acidCall(sore, on: seven) == nil, "Auf rote Haut kommt keine Säure: \(calmNight.last?.lines ?? [])")
     // Startseite und Mitteilung
     check(CarePlan.due(peel, now: at(1, 5, 21, 0, 2027), calendar: cal) == .evening && CarePlan.due(data(), now: at(12, 26, 21), calendar: cal) == nil, "An so einem Abend ist die Pflege dran, auch ohne Erinnerung am Abend")
-    check(CarePlan.text(.evening, peel, now: at(1, 5, 21, 0, 2027), calendar: cal) == "Vor dem Schlafen: waschen, Salicylsäure, eincremen", "Zeile auf Home")
+    check(CarePlan.text(.evening, peel, now: at(1, 5, 21, 0, 2027), calendar: cal) == "Vor dem Schlafen: Gesicht und Salicylsäure", "Zeile auf Home")
     check(CarePlan.acidCall(peel, on: seven) == "Heute mit Salicylsäure. Vorher nur mit Wasser waschen." && CarePlan.acidCall(peel, on: come + 5) == nil, "Text am Abend")
     peel.care?.acid?.off = true
     check(night(seven) == .none && evening(seven).map(\.item) == [.wash, .cream], "Weggelassen")
@@ -239,7 +239,15 @@ func testCare() {
     check(quarters == ["Oben rechts", "Oben links", "Unten links", "Unten rechts"] && [0, 29.9, 30, 60, 90, 120].map { mouth[1].part(after: $0) } == [0, 0, 1, 2, 3, 3] && mouth[0].part(after: 3) == nil && mouth[0].name(after: 3) == "Mundspülung", "Jedes Viertel eine halbe Minute: \(quarters)")
     check(CarePlan.text(.evening, clean, now: at(12, 26, 21), calendar: cal) == "Vor dem Schlafen: Zähne, waschen, eincremen" && CarePlan.text(.morning, clean, now: at(12, 26, 8), calendar: cal) == "Zähne, waschen, eincremen", "Zeile auf Home")
     let sour = data { ($0.teeth, $0.rinse) = (true, true); $0.acid = .init(from: come, used: [come - 5], tests: 0) }
-    check(CarePlan.text(.evening, sour, now: at(12, 29, 21), calendar: cal) == "Abends: Zähne, waschen, Salicylsäure, eincremen", "Mit Salicylsäure kürzer: \(CarePlan.text(.evening, sour, now: at(12, 29, 21), calendar: cal))")
+    check(CarePlan.text(.evening, sour, now: at(12, 29, 21), calendar: cal) == "Vor dem Schlafen: Zähne, Gesicht, Salicylsäure", "Mit Salicylsäure kürzer: \(CarePlan.text(.evening, sour, now: at(12, 29, 21), calendar: cal))")
+    // Alle Zeilen, die auf Home stehen können: Sie müssen in eine Zeile passen
+    for teeth in [true, false] { for list in [[CareItem.wash, .cream, .sun], [.wash, .cream], [.cream], []] { for used in [nil, [], [come]] as [[Day]?] {
+        let d = data { ($0.teeth, $0.items, $0.serumFrom) = (teeth, list, come); $0.acid = used.map { .init(from: come, used: $0, tests: 1) } }
+        for (m, h) in [(CareMoment.morning, 8), (.workout, 17), (.evening, 21)] {
+            let t = CarePlan.text(m, d, now: at(7, 3, h, 0, 2027), calendar: cal)
+            check(t.count <= 46 && !t.hasSuffix(": "), "Zeile auf Home: \(t)")
+        }
+    } } }
     check(due(clean, at(12, 26, 21)) == .evening && due(clean, at(12, 26, 15)) == nil && due(data { $0.rinse = true }, at(12, 26, 21)) == nil, "Mit Zähneputzen ist jeder Abend dran")
     var fed = clean
     fed.care?.washed = at(12, 26, 19)

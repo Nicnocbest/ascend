@@ -44,7 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Zähne und Mundspülung", "Stehen jetzt morgens und abends vor dem Waschen. Erst spülen, dann putzen, so bleibt das Fluorid auf den Zähnen. Alle 30 Sekunden tippt dein iPhone kurz, dann kommt das nächste Viertel."),
+        ("Zähne und Mundspülung", "Stehen jetzt morgens und abends vor dem Waschen. Erst spülen, dann putzen, so bleibt das Fluorid auf den Zähnen. Alle 30 Sekunden tippt dein iPhone kurz fürs nächste Viertel."),
         ("Salicylsäure nur auf die Nase", "Sag auf Home, dass du sie verträgst, dann ist der Test am Arm vorbei. Danach kommt sie jeden dritten Abend dran."),
         ("Dein Kopf auch von hinten", "Beim Scan führst du das iPhone danach langsam um den Kopf herum. Es tickt in der Hand, solange die Kamera genug sieht."),
         ("Jetzt schon zum Friseur", "Pony über die Augenbrauen, Stufen und Nacken, die Seiten bleiben dran. Die Karte in Journey zeigt, was heute gemacht wird."),

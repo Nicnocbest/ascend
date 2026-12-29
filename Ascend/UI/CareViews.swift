@@ -718,7 +718,7 @@ struct CareCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body.weight(.semibold))
-                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(type.isAccessibilitySize ? 3 : detail.count > 48 ? 2 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 12)
                 if let done {
@@ -749,7 +749,7 @@ struct CareCard: View {
     /// Der Test am Unterarm geht drei Abende. Wer es schon verträgt, macht gleich weiter.
     @ViewBuilder private var trust: some View {
         if since {
-            ask(.acid, "Heute oder gestern schon auf der Nase?", "Dazwischen bleiben immer zwei Abende frei.", "Ja", { fine(face: true) }, "Nein") { fine(face: false) }
+            ask(.acid, "Schon auf der Nase benutzt?", "Heute oder gestern? Danach bleiben zwei Abende frei.", "Ja", { fine(face: true) }, "Nein") { fine(face: false) }
         } else {
             ask(.acid, "Verträgst du die Salicylsäure?", "Schon probiert, ohne dass es brennt oder rot wird.", "Ja, alles gut", {
                 withAnimation(.snappy) { since = true }
@@ -831,7 +831,7 @@ struct CareSetup: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Deine Pflege").font(.title.weight(.bold)).padding(.top, 30).accessibilityAddTraits(.isHeader)
-                Text("Kurz und sanft. Einmal am Tag zählt als Haken.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                Text("Kurz und sanft. Einmal am Tag zählt.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                 products
                 Section_(title: "Am Morgen").padding(.top, 30).padding(.bottom, 4)
                 if care.items.contains(.wash) {
@@ -892,7 +892,7 @@ struct CareSetup: View {
     private var products: some View {
         VStack(alignment: .leading, spacing: 0) {
             Section_(title: "Zähne").padding(.top, 28).padding(.bottom, 4)
-            habit(.brush, "Zähne putzen", "Morgens und abends, zwei Minuten", care.teeth == true) { care.teeth = care.teeth != true }
+            habit(.brush, "Zähne putzen", "Morgens und abends", care.teeth == true) { care.teeth = care.teeth != true }
             Hairline()
             habit(.mouthwash, "Mundspülung", "Vor dem Putzen, damit das Fluorid danach drauf bleibt", care.rinse == true) { care.rinse = care.rinse != true }
             Section_(title: "Das hast du").padding(.top, 28)

@@ -408,7 +408,7 @@ enum CarePlan {
 
     private static func rinse(_ c: Care) -> CareStep {
         CareStep(item: .rinse, title: "Mundspülung", product: c.product(.rinse), picture: .mouthwash, lines: [
-            "Nimm so viel, wie auf der Flasche steht, und zieh es kräftig durch alle Zähne.",
+            "Nimm so viel, wie auf der Flasche steht, und spül kräftig durch.",
             c.teeth == true ? "Immer vor dem Putzen, sonst ist das Fluorid der Zahnpasta wieder weg." : "Danach eine halbe Stunde nichts essen und trinken.",
             "Spuck alles aus und spül nicht mit Wasser nach.",
         ], seconds: 30, then: "Jetzt ausspucken", zones: [], motion: .swish)
@@ -582,14 +582,21 @@ enum CarePlan {
 
     /// "Nach dem Training: waschen und eincremen"
     static func text(_ m: CareMoment, _ data: AppData, now: Date = Date(), calendar: Calendar = .current) -> String {
-        let w = steps(m, data, now: now, calendar: calendar).compactMap { $0.word ?? $0.item.word }
-        let list = w.count == 2 ? w.joined(separator: " und ") : w.joined(separator: ", ")
-        switch m {
-        case .workout: return "Nach dem Training: " + list
-        // Auf Home ist nur Platz für eine Zeile
-        case .evening: return (w.count > 3 ? "Abends: " : "Vor dem Schlafen: ") + list
-        case .morning: return list.prefix(1).uppercased() + list.dropFirst()
+        var w = steps(m, data, now: now, calendar: calendar).compactMap { $0.word ?? $0.item.word }
+        func line() -> String {
+            let list = w.count == 2 ? w.joined(separator: " und ") : w.joined(separator: ", ")
+            switch m {
+            case .workout: return "Nach dem Training: " + list
+            case .evening: return "Vor dem Schlafen: " + list
+            case .morning: return list.prefix(1).uppercased() + list.dropFirst()
+            }
         }
+        // Auf Home ist nur Platz für eine Zeile. Wird es mehr, stehen Waschen und Creme als „Gesicht“ da.
+        if line().count > 44, let i = w.firstIndex(of: "waschen") {
+            w[i] = "Gesicht"
+            w.removeAll { $0 == "eincremen" }
+        }
+        return line()
     }
 
     // MARK: Training

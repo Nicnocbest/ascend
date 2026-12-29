@@ -9,5 +9,5 @@ shot 161-journey-hologramm-leer 9 -tab 2 -y 1010 -today 2026-12-26
 shot 162-journey-hologramm 9 -tab 2 -y 1010 -heads 2 -ago 4 -today 2026-12-30
 shot 226-hologramm-hinten 12 -tab 0 -open head -scan 24 -today 2026-12-26
 shot 227-hologramm-andere-seite 14 -tab 0 -open head -scan 36 -today 2026-12-26
-shot 228-hologramm-nur-vorn 9 -tab 0 -open head -heads 1 -half 1 -face 150 -today 2026-12-29
+shot 228-hologramm-nur-vorn 25 -tab 0 -open head -heads 1 -half 1 -face 150 -today 2026-12-29
 shot 229-hologramm-rundum 9 -tab 0 -open head -heads 1 -face 180 -today 2026-12-29
