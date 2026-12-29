@@ -24,12 +24,13 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           pip install -q websocket-client
+          export ANDROID_AVD_HOME=$HOME/avd && mkdir -p $ANDROID_AVD_HOME
           IMG="system-images;android-34;google_apis;x86_64"; S=$ANDROID_HOME/cmdline-tools/latest/bin
           $S/sdkmanager --install emulator platform-tools "$IMG" < /dev/null > sdk.log 2>&1 || { tail -5 sdk.log; exit 1; }
           echo no | $S/avdmanager create avd -n t -k "$IMG" -d pixel_6 > /dev/null
           $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-front emulated > emu.log 2>&1 &
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { ls -la /dev/kvm; tail -40 emu.log; exit 1; }
           python3 android/probe.py probe.apk bilder
       - uses: actions/upload-artifact@v4
         if: always()
