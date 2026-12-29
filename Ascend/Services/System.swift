@@ -473,7 +473,7 @@ struct BackupFile: FileDocument {
 enum Timelapse {
     static let size = CGSize(width: 1024, height: 1360)
 
-    static func export(_ files: [String], perPhoto: Double = 0.16) async throws -> URL {
+    static func export(_ faces: [FaceEntry], perPhoto: Double = 0.16) async throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Ascend-Zeitraffer.mp4")
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -488,9 +488,9 @@ enum Timelapse {
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
-        let steps = files + [files.last].compactMap { $0 }
+        let steps = faces + [faces.last].compactMap { $0 }
         for (i, f) in steps.enumerated() {
-            guard let cg = PhotoVault.image(f)?.cgImage else { continue }
+            guard let cg = PhotoVault.image(f.file)?.cgImage else { continue }
             while !input.isReadyForMoreMediaData {
                 // Bricht iOS das Video ab, zum Beispiel im Hintergrund, wird der Eingang nie wieder frei
                 guard writer.status == .writing else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
@@ -504,7 +504,10 @@ enum Timelapse {
             if let c = CGContext(data: CVPixelBufferGetBaseAddress(b), width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
                                  bytesPerRow: CVPixelBufferGetBytesPerRow(b), space: Img.rgb,
                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
-                c.draw(cg, in: CGRect(origin: .zero, size: size))
+                // Derselbe Ausschnitt wie in der App. Hier zählt y von unten.
+                let v = f.view?.count == 3 ? f.view! : [0, 0, 1], k = 1 / max(0.2, v[2]), w = Double(size.width) * k, h = Double(size.height) * k
+                c.interpolationQuality = .high
+                c.draw(cg, in: CGRect(x: -v[0] * w, y: Double(size.height) - h + v[1] * h, width: w, height: h))
             }
             CVPixelBufferUnlockBaseAddress(b, [])
             pool.append(b, withPresentationTime: CMTime(seconds: Double(i) * perPhoto, preferredTimescale: 600))

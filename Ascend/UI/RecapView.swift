@@ -217,7 +217,7 @@ struct RecapView: View {
             ForEach(r.faces) { f in
                 VStack(spacing: 10) {
                     Color.clear.aspectRatio(0.7, contentMode: .fit)
-                        .overlay { Photo(file: f.file) }
+                        .overlay { Photo(f) }
                         .clipShape(.rect(cornerRadius: 22))
                     Text(f.day.dayMonth).font(.subheadline).foregroundStyle(Ink.soft)
                 }

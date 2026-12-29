@@ -21,6 +21,8 @@ enum FaceAnalyzer {
         var metrics: FaceMetrics
         /// Das Gesicht lag im Foto auf der Seite und wurde erst aufgerichtet
         var turned = false
+        /// Von der Seite: welche man wirklich sieht. nil heißt unsicher.
+        var side: Angle? = nil
     }
 
     /// Ausgabe doppelt so groß wie die Messfläche
@@ -148,33 +150,19 @@ enum FaceAnalyzer {
         return Img.mask(cg, width: FaceMeasure.width, height: FaceMeasure.height)
     }
 
-    /// Seitenprofil: Nase und Ohr landen immer an derselben Stelle
+    /// Seitenprofil: Nase und Ohr landen immer an derselben Stelle, sonst wenigstens der ganze Kopf
     private static func profile(_ original: CGImage, zoom: Double) throws -> Result {
         let way = upright(original, headStands)
         let image = way == .up ? original : Img.turn(original, way) ?? original
         let size = CGSize(width: image.width, height: image.height)
-        let r = VNDetectHumanBodyPoseRequest()
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([r])
         let W = CGFloat(FaceMeasure.width * scale), H = CGFloat(FaceMeasure.height * scale)
-        var t: CGAffineTransform?
-        if let o = r.results?.first, let p = try? o.recognizedPoints(.all) {
-            func at(_ n: VNHumanBodyPoseObservation.JointName) -> (CGPoint, Float)? {
-                guard let q = p[n], q.confidence > 0.25 else { return nil }
-                return (CGPoint(x: q.location.x * size.width, y: (1 - q.location.y) * size.height), q.confidence)
-            }
-            let ears = [at(.leftEar), at(.rightEar)].compactMap { $0 }.sorted { $0.1 > $1.1 }
-            if let nose = at(.nose)?.0, let ear = ears.first?.0, abs(ear.x - nose.x) > 30 {
-                let left = nose.x < ear.x // Nase zeigt im Bild nach links
-                let n = CGPoint(x: left ? W * 0.18 : W * 0.82, y: H * 0.52)
-                let e = CGPoint(x: left ? W * 0.67 : W * 0.33, y: H * 0.445)
-                t = fit(nose, ear, to: n, e)
-            }
-        }
+        let found = ProfileFinder.find(image)
+        let t = found.map { f in CGAffineTransform(scaleX: W / CGFloat(f.wide), y: W / CGFloat(f.wide)).translatedBy(x: -CGFloat(f.x), y: -CGFloat(f.y)) }
         // Nichts erkannt: den Ausschnitt nehmen, den du in der Vorschau gesehen hast
         let k = max(W / size.width, H / size.height) * CGFloat(max(1, zoom))
         let fallback = CGAffineTransform(translationX: W / 2 - size.width * 0.5 * k, y: H / 2 - size.height * (zoom > 1 ? 0.44 : 0.5) * k).scaledBy(x: k, y: k)
         guard let out = Img.draw(image, width: Int(W), height: Int(H), t ?? fallback) else { throw Failure.broken }
-        return Result(aligned: out, metrics: FaceMetrics())
+        return Result(aligned: out, metrics: FaceMetrics(), side: found?.side)
     }
 }
 

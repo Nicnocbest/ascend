@@ -1,0 +1,20 @@
+name: Seiten
+on:
+  push:
+    branches: [main]
+    paths: ['ci/seiten/**', '.github/workflows/seiten.yml']
+jobs:
+  seiten:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prüfen
+        run: |
+          mkdir -p ein aus && python3 ci/seiten/holen.py ein
+          sed '/^\/\/\/ Schaut einmal alle/,$d' Ascend/Services/ProfileFinder.swift > finder.swift
+          swiftc -swift-version 5 -O -suppress-warnings -o seiten ci/seiten/main.swift finder.swift Ascend/Services/Img.swift Ascend/Core/*.swift
+          ./seiten aus ein/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: seiten, path: aus, if-no-files-found: ignore, retention-days: 1 }

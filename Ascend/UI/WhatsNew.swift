@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.9.2", key = "newsSeen"
+    private static let version = "1.9.3", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,6 +44,8 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Links und Rechts stimmen", "Fotos von der Seite liegen jetzt dort, wo sie hingehören, auch deine alten. Beim Aufnehmen merkt Ascend, wenn du dich zur falschen Seite drehst."),
+        ("Näher dran", "Fotos von der Seite zeigen deinen Kopf groß und kaum noch Hintergrund."),
         ("Kopf-Scan ist raus", "Der Scan mit dem Hologramm ist weg. Journey zeigt wieder nur deine Fotos, dein Haarziel und deine Kraft."),
     ]
 

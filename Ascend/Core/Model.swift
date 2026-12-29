@@ -125,6 +125,8 @@ struct FaceEntry: Codable, Identifiable, Equatable {
     var metrics = FaceMetrics()
     /// So, wie die Kamera es gemacht hat. nil: Bis 1.5 hat die App Fotos von vorne umgerechnet.
     var plain: Bool? = nil
+    /// Von der Seite: welcher Ausschnitt gezeigt wird, linke obere Ecke und Breite als Anteil vom Bild. nil: noch nicht nachgesehen.
+    var view: [Double]? = nil
 }
 
 struct BodyMetrics: Codable, Equatable {

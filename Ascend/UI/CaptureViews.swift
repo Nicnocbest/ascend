@@ -26,6 +26,8 @@ struct FaceCaptureView: View {
     @State private var skinned = false
     @State private var skin = false
     @State private var finished = false
+    /// Eben war es die falsche Seite
+    @State private var wrong = false
     /// Zählt mit „Nochmal“ hoch, dann geht die Kamera neu an
     @State private var round = 0
     /// „Weiter zur Pflege“ getippt
@@ -285,12 +287,26 @@ struct FaceCaptureView: View {
             return
         }
         if let upright = shot.upright { cam.settle(upright && !r.turned) }
+        // Zur falschen Seite gedreht: einmal nachfragen. Beim zweiten Mal zählt, was auf dem Foto zu sehen ist.
+        var side = shot.angle
+        if side != .front, let seen = r.side, seen != side {
+            if !wrong {
+                wrong = true
+                let way = side == .left ? "rechts" : "links"
+                await retry("Das war die andere Seite. Dreh den Kopf nach \(way).", said: "Andere Seite. Dreh den Kopf nach \(way).")
+                return
+            }
+            side = seen
+        }
+        wrong = false
         guard let file = try? PhotoVault.save(r.aligned) else {
             await retry("Das Foto ließ sich nicht speichern. Ist auf dem iPhone noch Platz?")
             return
         }
-        let entry = FaceEntry(day: store.today, angle: shot.angle, guided: true, file: file, metrics: r.metrics, plain: true)
+        let entry = FaceEntry(day: store.today, angle: side, guided: true, file: file, metrics: r.metrics, plain: true, view: side == .front ? nil : [0, 0, 1])
         store.add(entry)
+        // Zweimal dieselbe Seite: Das neue hat das von eben ersetzt
+        saved.removeAll { $0.angle == side }
         saved.append(entry)
         await next(cam)
     }
@@ -347,10 +363,10 @@ struct FaceCaptureView: View {
     }
 
     /// Sagen, woran es lag, und dann denselben Blickwinkel nochmal
-    private func retry(_ why: String) async {
+    private func retry(_ why: String, said: String = "Das hat nicht geklappt, gleich nochmal") async {
         let cam = self.cam
         problem = why
-        if rear { voice.say("Das hat nicht geklappt, gleich nochmal") }
+        if rear { voice.say(said) }
         cam.aim(angle, near: near)
         // Lange genug zum Lesen
         try? await Task.sleep(for: .seconds(max(2.5, Double(why.count) * 0.045)))
@@ -423,7 +439,7 @@ struct FaceCaptureView: View {
     private var pictures: some View {
         HStack(spacing: 8) {
             ForEach(saved) { s in
-                Photo(file: s.file).aspectRatio(Stage.whole, contentMode: .fit).clipShape(.rect(cornerRadius: saved.count > 1 ? 18 : 28))
+                Photo(s).aspectRatio(Stage.whole, contentMode: .fit).clipShape(.rect(cornerRadius: saved.count > 1 ? 18 : 28))
                     .accessibilityElement().accessibilityLabel(s.angle.label)
             }
         }

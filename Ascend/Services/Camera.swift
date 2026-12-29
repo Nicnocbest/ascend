@@ -601,6 +601,9 @@ final class FaceCamera: CameraCore, AVCapturePhotoCaptureDelegate, @unchecked Se
         let near = mode == .left ? at(.leftEar) : at(.rightEar)
         let farEye = mode == .left ? at(.rightEye) : at(.leftEye)
         let nearEye = mode == .left ? at(.leftEye) : at(.rightEye)
+        // Welche Seite man sieht, sagt die Nase: Bei deiner linken zeigt sie im Bild nach links
+        if let n = at(.nose), let e = [at(.leftEar), at(.rightEar)].compactMap({ $0 }).max(by: { $0.confidence < $1.confidence }), abs(n.location.x - e.location.x) > 0.05,
+           (n.location.x < e.location.x) != (mode == .left) { tone.far(0); return .turn }
         guard let nose = at(.nose), let ear = near else { tone.far(yaw / 85); return yaw >= 70 ? .hold : .turn }
         // Rückkamera: Erst muss dein Kopf überhaupt richtig im Bild sein
         if back, let c = Rear.shift(x: Double(nose.location.x + ear.location.x) / 2, y: Double(nose.location.y + ear.location.y) / 2, slack: (0.12, 0.12)) { tone.quiet(); return .call(c) }

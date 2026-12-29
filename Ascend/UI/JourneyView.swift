@@ -151,13 +151,15 @@ struct JourneyView: View {
 /// Großes Foto. Beim schnellen Durchwischen steht kurz die kleine Fassung da, damit nichts ruckelt.
 struct Photo: View {
     var file: String
+    /// Ausschnitt, siehe FaceEntry.view
+    var view: [Double]? = nil
     @State private var image: UIImage?
     @State private var loaded = ""
 
     var body: some View {
         ZStack {
             Rectangle().fill(Color(white: 0.11))
-            if let ready { Image(uiImage: ready).resizable().scaledToFill() }
+            if let ready { Image(uiImage: ready).resizable().scaledToFill().modifier(Closer(view: view)) }
         }
         .task(id: file) { await load() }
     }
@@ -180,6 +182,22 @@ struct Photo: View {
         guard let big = await PhotoVault.full(file), !Task.isCancelled else { return }
         image = big
         loaded = file
+    }
+}
+
+extension Photo {
+    init(_ f: FaceEntry) { self.init(file: f.file, view: f.view) }
+}
+
+/// Fährt an den Kopf heran, ohne die Datei zu ändern
+struct Closer: ViewModifier {
+    var view: [Double]?
+
+    func body(content: Content) -> some View {
+        let v = view?.count == 3 ? view! : [0, 0, 1], k = 1 / max(0.2, v[2])
+        return content.visualEffect { c, g in
+            c.scaleEffect(k, anchor: .topLeading).offset(x: -v[0] * k * g.size.width, y: -v[1] * k * g.size.height)
+        }
     }
 }
 
@@ -214,12 +232,13 @@ struct SidePan: UIGestureRecognizerRepresentable {
 /// Kleines Vorschaubild, lädt nebenbei
 struct Thumb: View {
     var file: String
+    var view: [Double]? = nil
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
             Rectangle().fill(Ink.fill)
-            if let i = PhotoVault.tiny(file) ?? image { Image(uiImage: i).resizable().scaledToFill() }
+            if let i = PhotoVault.tiny(file) ?? image { Image(uiImage: i).resizable().scaledToFill().modifier(Closer(view: view)) }
         }
         .task(id: file) { image = await PhotoVault.thumb(file) }
     }
@@ -448,7 +467,7 @@ struct ImportView: View {
         guard let r = result else { return }
         do {
             let f = try PhotoVault.save(mirrored ? Img.flip(r.aligned) ?? r.aligned : r.aligned)
-            store.bring(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics, plain: true))
+            store.bring(FaceEntry(day: Day(date), angle: angle, guided: false, file: f, metrics: r.metrics, plain: true, view: angle == .front ? nil : [0, 0, 1]))
             dismiss()
         } catch {
             problem = "Speichern hat nicht geklappt. Ist auf dem iPhone noch Platz?"
@@ -556,8 +575,8 @@ struct FilmView: View {
 
     private var picture: some View {
         ZStack {
-            if faces.indices.contains(base) { Photo(file: faces[base].file) }
-            if faces.indices.contains(base + 1) { Photo(file: faces[base + 1].file).opacity(blend) }
+            if faces.indices.contains(base) { Photo(faces[base]).clipped() }
+            if faces.indices.contains(base + 1) { Photo(faces[base + 1]).clipped().opacity(blend) }
         }
         .aspectRatio(512 / 680, contentMode: .fit)
         .clipShape(.rect(cornerRadius: 28))
@@ -599,7 +618,7 @@ struct FilmView: View {
         playing = false
         at = at.rounded()
         working = true
-        video = try? await Timelapse.export(faces.map(\.file))
+        video = try? await Timelapse.export(faces)
         working = false
         if video == nil { problem = true }
     }

@@ -90,7 +90,7 @@ struct RootView: View {
         .onChange(of: store.data.settings.wakeFree) { rang() }
         .onChange(of: store.data.settings.wake) { rang() }
         .onChange(of: store.data.settings.lamps) { rang() }
-        .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store); await SkinRefresh.run(store) } }
+        .task(id: lock.open) { if lock.open || !guarded { await PhotoRepair.run(store); await SideRepair.run(store); await SkinRefresh.run(store) } }
         .onChange(of: phase) { _, p in
             TaskWindow.shared.turn(p == .active)
             switch p {

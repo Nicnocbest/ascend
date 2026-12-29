@@ -431,6 +431,9 @@ final class AppStore {
     /// Dieses Foto steht ab jetzt links im Vergleich
     func choose(_ face: FaceEntry) { update { Story.choose(face, in: &$0) } }
 
+    /// Foto liegt auf der falschen Seite
+    func swapSide(_ face: FaceEntry) { update { Profile.swap(face, in: &$0) } }
+
     func remove(_ face: FaceEntry) { change { Story.remove(face, from: &$0) } }
 
     /// Dreht ein gespiegeltes Foto um

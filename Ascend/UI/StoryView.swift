@@ -78,7 +78,7 @@ struct StoryView: View {
             .id(Self.top)
         action(start, now)
         if shots.count > 1 {
-            Filmstrip(faces: shots, now: now?.id, start: start.id, picked: $picked, choose: choose, delete: { doomed = $0 })
+            Filmstrip(faces: shots, now: now?.id, start: start.id, picked: $picked, choose: choose, delete: { doomed = $0 }, swap: { f in withAnimation(.snappy) { store.swapSide(f); picked = nil } })
                 .id(angle).padding(.horizontal, -24).padding(.top, 10)
         }
         // Mit großer Schrift untereinander
@@ -377,7 +377,7 @@ struct CompareView: View {
     }
 
     private func picture(_ f: FaceEntry, _ s: Stage.Spot) -> some View {
-        Photo(file: f.file)
+        Photo(f)
             .frame(width: s.photo.width, height: s.photo.height)
             .offset(x: s.photo.minX - s.window.minX, y: s.photo.minY - s.window.minY)
             .frame(width: s.window.width, height: s.window.height, alignment: .topLeading)
@@ -542,24 +542,26 @@ struct Filmstrip: View {
     @Binding var picked: UUID?
     var choose: (FaceEntry) -> Void
     var delete: (FaceEntry) -> Void
+    var swap: (FaceEntry) -> Void
     private let wide: CGFloat = 42, high: CGFloat = 56
 
     /// Ein Foto im Streifen. Tippen zeigt es rechts, lange tippen öffnet das Menü.
     private func cell(_ f: FaceEntry, on: Bool) -> some View {
-        Thumb(file: f.file)
+        Thumb(file: f.file, view: f.view)
             .frame(width: wide, height: high)
             .overlay(alignment: .bottom) { if f.id == start { mark } }
             .clipShape(.rect(cornerRadius: 9))
             .opacity(on ? 1 : 0.5)
             .contentShape(.rect)
             .onTapGesture { withAnimation(.snappy) { picked = f.id } }
-            .contextMenu { options(f) } preview: { Photo(file: f.file).frame(width: 240, height: 240 / Stage.whole) }
+            .contextMenu { options(f) } preview: { Photo(f).frame(width: 240, height: 240 / Stage.whole).clipped() }
     }
 
     private var mark: some View { Circle().fill(.white).frame(width: 5, height: 5).padding(.bottom, 5).shadow(color: .black.opacity(0.6), radius: 2) }
 
     @ViewBuilder private func options(_ f: FaceEntry) -> some View {
         if f.id != start { Button("Als Startfoto nehmen", systemImage: "arrow.left.to.line") { choose(f) } }
+        if f.angle != .front { Button("Gehört nach \(f.angle == .left ? "rechts" : "links")", systemImage: "arrow.left.and.right") { swap(f) } }
         Button("Löschen", systemImage: "trash", role: .destructive) { delete(f) }
     }
 
@@ -624,7 +626,7 @@ struct Versus: Transferable {
         VStack(alignment: .leading, spacing: 30) {
             ZStack {
                 Rectangle().fill(Color(white: 0.11))
-                if let i = PhotoVault.image(f.file) { Image(uiImage: i).resizable().scaledToFill() }
+                if let i = PhotoVault.image(f.file) { Image(uiImage: i).resizable().scaledToFill().modifier(Closer(view: f.view)) }
             }
             .frame(width: 1024, height: 1360)
             .clipShape(.rect(cornerRadius: 40))

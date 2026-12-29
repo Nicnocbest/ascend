@@ -226,7 +226,7 @@ extension Anchor.Source where T == CGPoint { public static var center: Anchor<CG
 public protocol PreferenceKey { associatedtype Value; static var defaultValue: Value { get }; static func reduce(value: inout Value, nextValue: () -> Value) }
 public protocol VisualEffect {}
 public struct EmptyVisualEffect: VisualEffect {}
-extension VisualEffect { public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some VisualEffect { EmptyVisualEffect() } }
+extension VisualEffect { public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some VisualEffect { EmptyVisualEffect() }; public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some VisualEffect { EmptyVisualEffect() } }
 
 extension View {
   public nonisolated func modifier<M: ViewModifier>(_ m: M) -> some View { EmptyView() }

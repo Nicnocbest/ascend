@@ -176,3 +176,48 @@ func testStory() {
     let nose = Bust(.left).layers[0].lines.flatMap(\.bows).map(\.end.x)
     check(nose.min()! < -12 && Bust(.right).layers[0].lines.flatMap(\.bows).map(\.end.x).max()! > 12, "Links schaut nach links, rechts nach rechts")
 }
+
+func testProfile() {
+    // Ein Kopf als Ellipse, das Gesicht sitzt vorne. Dazu Hals und Schultern.
+    func head(left: Bool, w: Int = 384, h: Int = 510, x: Double = 200, y: Double = 200, r: Double = 60) -> (Mask, CGRect) {
+        var px = [UInt8](repeating: 0, count: w * h)
+        for j in 0..<h { for i in 0..<w {
+            let u = (Double(i) - x) / r, v = (Double(j) - y) / (r * 1.15)
+            if u * u + v * v < 1 || (abs(u) < 0.45 && v > 0 && v < 1.6) || (v > 1.5 && abs(u) < 2.4) { px[j * w + i] = 255 }
+        } }
+        let fx = left ? x - r : x + r * 0.05
+        return (Mask(w: w, h: h, px: px), CGRect(x: fx, y: y - r * 0.35, width: r * 0.95, height: r * 1.45))
+    }
+    for left in [true, false] {
+        let (m, f) = head(left: left), p = Profile.find(m, face: f), want: Angle = left ? .left : .right
+        check(p?.side == want, "Umriss: Blick nach \(want.label), war \(String(describing: p?.side))")
+        if let p {
+            check(p.x < 146 && p.x + p.wide > 254, "Der Kopf ist drin: \(p)")
+            check(p.wide > 125 && p.wide < 200, "Und groß: \(p.wide)")
+            check(p.y < 135 && p.y + p.wide * 680 / 512 > 265, "Von den Haaren bis zum Kinn: \(p)")
+            let v = Profile.view(p, width: 384)
+            check(v != nil && v![2] < 0.55 && v!.allSatisfy { $0 >= 0 } && v![0] + v![2] <= 1.0001 && v![1] + v![2] <= 1.0001, "Ausschnitt im Bild: \(String(describing: v))")
+        }
+        let n = Pt(x: left ? 300 : 700, y: 500), e = Pt(x: left ? 700 : 300, y: 460), q = Profile.find(nose: n, ear: e)
+        check(q?.side == want && abs((n.x - q!.x) / q!.wide - (left ? 0.18 : 0.82)) < 0.001, "Nase und Ohr: \(want.label)")
+    }
+    check(Profile.find(nose: Pt(x: 300, y: 500), ear: Pt(x: 303, y: 480)) == nil, "Von vorne zählt nicht")
+    check(Profile.view(.init(x: 0, y: 0, wide: 1010, side: .left), width: 1024) == nil, "Passt schon")
+
+    let day = Day(2026, 12, 28)
+    func shot(_ a: Angle, _ f: String, guided: Bool = true) -> FaceEntry { FaceEntry(day: day, angle: a, guided: guided, file: f) }
+    var d = AppData(startDay: day)
+    let a = shot(.left, "a"), b = shot(.right, "b"), c = shot(.left, "c", guided: false), v = shot(.front, "v")
+    d.faces = [a, b, c, v]
+    d.anchor = ["left": a.id, "front": v.id]
+    Profile.sort([a.id: ([0.1, 0.1, 0.5], .right), b.id: (nil, .left), c.id: (nil, .right)], in: &d)
+    check(d.faces.map(\.angle) == [.right, .left, .left, .front], "Vertauschte tauschen zurück, Mediathek bleibt: \(d.faces.map(\.angle))")
+    check(d.anchor?["left"] == nil && d.anchor?["front"] == v.id, "Start links ist wieder das erste")
+    check(d.faces[0].view == [0.1, 0.1, 0.5] && d.faces[1].view == [0, 0, 1] && d.faces[3].view == nil, "Ausschnitt eingetragen")
+    check(d.faces.map(\.file) == ["a", "b", "c", "v"], "Keine Datei angefasst")
+    check(Story.now(d, .left)?.id == b.id && Story.now(d, .right)?.id == a.id, "Journey zeigt die richtigen")
+    Profile.swap(d.faces[0], in: &d)
+    check(d.faces[0].angle == .left, "Von Hand zurück")
+    Profile.swap(d.faces[3], in: &d)
+    check(d.faces[3].angle == .front, "Vorne bleibt vorne")
+}
