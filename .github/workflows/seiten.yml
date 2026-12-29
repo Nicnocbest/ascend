@@ -5,7 +5,7 @@ on:
     paths: ['ci/seiten/**', '.github/workflows/seiten.yml']
 jobs:
   seiten:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

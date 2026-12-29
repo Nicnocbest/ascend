@@ -135,3 +135,6 @@ extension AVCaptureDevice {
 extension AVCaptureSession { public var automaticallyConfiguresApplicationAudioSession: Bool { get { true } set {} } }
 extension AVCaptureVideoPreviewLayer { public convenience init(session: AVCaptureSession) { self.init() } }
 public final class CATransaction: NSObject { public class func begin() {}; public class func commit() {}; public class func setDisableActions(_ flag: Bool) {} }
+
+public enum CGInterpolationQuality { case high }
+extension CGContext { public var interpolationQuality: CGInterpolationQuality { get { .high } set {} } }

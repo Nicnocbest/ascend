@@ -76,6 +76,3 @@ public struct UIAccessibility { public struct Notification: RawRepresentable, Ha
   public struct InfoKey: Hashable, RawRepresentable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let originalImage = InfoKey(rawValue: "o") }
   public class func isSourceTypeAvailable(_ s: SourceType) -> Bool { false }; public var sourceType = SourceType.photoLibrary; public var cameraCaptureMode = CameraCaptureMode.photo
   public weak var delegate: (any UIImagePickerControllerDelegate & UINavigationControllerDelegate)? }
-
-extension CGContext { public var interpolationQuality: CGInterpolationQuality { get { .high } set {} } }
-public enum CGInterpolationQuality { case high }
