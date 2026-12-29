@@ -12,6 +12,8 @@ final class HoloModel {
         var born: [Float]? = nil
         /// Je Form, wie stark sich jede Stelle seit der ersten verändert hat, 0 bis 1
         var change: [[Float]] = []
+        /// So hoch reicht er mit Haaren. Mit viel davon rückt die Ansicht ein Stück weg, sonst wäre er oben und an den Seiten abgeschnitten.
+        var peak: Float = 0
     }
 
     var look: Look? { didSet { seen += 1 } }
@@ -131,9 +133,9 @@ final class HoloModel {
     }
 
     fileprivate func view(_ W: Int, _ H: Int) -> HoloView {
-        let k = Float(H) / tall * size
+        let extra = max(0, (look?.peak ?? 0) - 138), k = Float(H) / tall * size * 283 / (283 + extra)
         dense = k / 3
-        var v = HoloView(yaw: yaw, pitch: pitch, roll: roll, scale: k, x: Float(W) / 2, y: Float(H) / 2 + middle * k)
+        var v = HoloView(yaw: yaw, pitch: pitch, roll: roll, scale: k, x: Float(W) / 2, y: Float(H) / 2 + (middle + extra * 0.4) * k)
         // Zwischen zwei Reihen bleibt etwa gleich viel Schwarz, egal wie groß er ist
         v.dot = max(1, min(3.4, (look?.grid.high ?? HeadMap.step) * k * 0.25))
         if let l = line {
@@ -220,7 +222,7 @@ extension HoloModel.Look {
     /// Alle Scans auf einem Muster, das Neueste gibt es vor. Rechnet einen Moment, deshalb nicht auf dem Hauptthread aufrufen.
     init(_ maps: [HeadMap], every: Int = 1, gap: Float = 2.2) {
         let now = maps.last ?? HeadMap(), g = HoloGrid(now, every: every, gap: gap)
-        self.init(grid: g, forms: maps.map(g.form))
+        self.init(grid: g, forms: maps.map(g.form), peak: maps.map(\.peak).max() ?? 0)
         if maps.count > 1 { change = [.init(repeating: 0, count: g.count)] + maps.dropFirst().map { g.pick(HeadMap.change(maps[0], $0).map(HeadMap.glow)) } }
     }
 }

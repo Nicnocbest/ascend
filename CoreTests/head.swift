@@ -18,7 +18,7 @@ func testHead() {
     let who = HeadPlay.person(neutral)
     guard let again = HeadMap(who.file()) else { check(false, "Datei lesbar"); return }
     check(zip(again.r, who.r).allSatisfy { abs($0 - $1) < 0.01 } && again.seen == who.seen, "Speichern und laden")
-    check(who.file().count == 10 + 3 * HeadMap.count && neutral.file(plain: true) == raw, "Größe der Datei")
+    check(who.file().count == 10 + 3 * HeadMap.count && HeadMap(neutral.file(plain: true)) == neutral, "Größe der Datei")
     check(HeadMap(Data()) == nil && HeadMap(Data("quatsch".utf8)) == nil && HeadMap(who.file().dropLast()) == nil && HeadMap(Data(repeating: 7, count: 300_000)) == nil, "Kaputte Dateien fallen auf")
     var newer = who.file()
     newer[4] = 9
@@ -75,35 +75,60 @@ func testHead() {
     check(neutral.refilled(neutral) == neutral && first.behind < 0.2, "Ohne Messung bleibt es, wie es ist: \(first.behind)")
     check(HeadMap.hair(-70, 170) == 0 && HeadMap.hair(20, 0) == 0 && HeadMap.hair(100, 20) > 15 && HeadMap.hair(60, 180) > HeadMap.hair(-20, 180), "Haare wachsen da, wo welche hingehören")
 
-    // Danach geht das iPhone einmal um den Kopf. Dabei gibt es kein Gesicht, nur Tiefe und die Drehung vom iPhone.
-    let lens2 = HeadPlay.lens(320), base = { () -> HeadPose in let q = HeadPose(yaw: 0, roll: 90), up = HeadPose(yaw: 0, t: P3(0, 0, -330)); return HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t)) }()
-    func around(_ f: HeadPlay.Fault, gap: ClosedRange<Float>? = nil) -> (HeadBuilder, lost: Int, off: Float) {
+    // Danach steht das iPhone, und der Mensch dreht sich einmal im Kreis. Von der Seite und von hinten gibt es kein Gesicht, nur Tiefe.
+    let lens2 = HeadPlay.lens(320), wide = HeadPlay.lens(640), base = { () -> HeadPose in let q = HeadPose(yaw: 0, roll: 90), up = HeadPose(yaw: 0, t: P3(0, 0, -330)); return HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t)) }()
+    // Hochkant hingestellt und leicht nach hinten gelehnt
+    let cam = HeadPose(yaw: 0, pitch: 12).after(HeadPose(yaw: 0, roll: -90))
+    func spun(_ head: HeadMap, fuzz: Float, sway: Float, other: Bool = false, cut: Float = 99) -> (map: HeadMap, good: Bool, b: HeadBuilder) {
         let b = HeadBuilder()
         for (n, t) in stride(from: Float(0), to: 18.5, by: 0.95).enumerated() {
-            let v = HeadPlay.turn(t), q = HeadPose(yaw: 0, roll: 90), up = HeadPose(yaw: v.yaw, pitch: v.pitch, t: P3(0, 0, -330))
-            var s = HeadPlay.shot(who, HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t)), lens2, hard, seed: 5 &+ UInt64(n), time: t, hop: 3)
-            s.turn = HeadPose()
+            let v = HeadPlay.turn(t)
+            var s = HeadPlay.shot(head, cam.inverse.after(HeadPose(yaw: v.yaw, pitch: v.pitch, t: P3(0, 0, -330))), lens2, hard, seed: 5 &+ UInt64(n), time: t, hop: 3)
+            s.turn = cam
             _ = b.add(s)
         }
-        b.goRound()
-        var lost = 0, off: Float = 0
-        for (n, t) in stride(from: Float(0), to: 23.4, by: 0.36).enumerated() where gap?.contains(t) != true {
-            let o = HeadPlay.orbit(t, base), s = HeadPlay.shot(who, o.pose, lens2, f, seed: 700 &+ UInt64(n), time: 19 + t, hop: 3)
-            if b.follow(HeadBlind(depth: s.depth, lens: lens2, turn: o.turn, time: 19 + t)) != .added { lost += 1; continue }
-            let e = o.pose.back(P3(0, 0, 0)) - P3(0, 0, HeadMap.axis)
-            off = max(off, abs(remainder((b.place?.angle ?? 999) - atan2(e.x, e.z) * 180 / .pi, 360)))
+        var f = HeadPlay.Fault(noise: 2, holes: 0.3, wild: 0.05), on = false
+        f.fuzz = fuzz
+        for (n, t) in stride(from: Float(0), to: min(cut, 18.6), by: 0.22).enumerated() {
+            var p = HeadPlay.spin(t, sway: sway)
+            if other { let q = p; p = HeadPose(x: P3(q.x.x, -q.x.y, -q.x.z), y: P3(-q.y.x, q.y.y, q.y.z), z: P3(-q.z.x, q.z.y, q.z.z), t: P3(-q.t.x, q.t.y, q.t.z)) }
+            let face = abs(remainder(HeadPlay.circle(t), 360)) < SpinGuide.away
+            var s = HeadPlay.shot(head, cam.inverse.after(p), face ? lens2 : wide, face ? hard : f, seed: 300 &+ UInt64(n), time: 30 + t, hop: 3)
+            s.turn = cam
+            if !face { _ = b.turnBlind(HeadBlind(depth: s.depth, lens: wide, turn: cam, time: 30 + t)) } else if on { _ = b.turnSeen(s) } else { _ = b.add(s); on = b.beginTurn() }
         }
-        return (b, lost, off)
+        let good = b.closeTurn()
+        return (b.finish(neutral), good, b)
     }
-    let soft = HeadPlay.Fault(noise: 1.8, holes: 0.2, wild: 0.05), (walk, gone, far) = around(soft, gap: 5...6.4), whole = walk.finish(neutral)
-    let rear = off(whole, who) { y, s in y > -40 && y < 95 && abs(s) > 102 }
-    check(gone == 0 && far < 14, "Findet den Kopf in jedem Bild, auch nach einer Lücke: \(gone) verloren, \(far)° daneben")
-    check(rear < 1.6, "Hinterkopf auf \(rear) mm genau")
-    check(walk.round.allSatisfy { $0 > 0.5 } && whole.behind > 0.85, "Rundherum gesehen: \(whole.behind), \(walk.round.min() ?? 0)")
-    let still = off(whole, who) { y, s in y > -75 && y < 70 && abs(s) < 60 }
-    check(still < 0.7, "Das Gesicht bleibt so genau: \(still) mm")
-    check(HeadBuilder().follow(HeadBlind(depth: [], lens: lens2, turn: HeadPose(), time: 0)) == .lost, "Ohne Gesicht zuerst geht es nicht")
-    check(walk.follow(HeadBlind(depth: .init(repeating: 0, count: 320 * 240), lens: lens2, turn: HeadPose(), time: 60)) == .lost && walk.follow(HeadBlind(depth: .init(repeating: 0.4, count: 320 * 240), lens: lens2, turn: HeadPose(), time: 61)) == .lost, "Eine Wand ist kein Kopf")
+    let mop = HeadPlay.mop(neutral)
+    /// Mittlerer Abstand am Hinterkopf, auch da, wo nicht genau genug für einen Vergleich gemessen wurde
+    func rear(_ m: HeadMap) -> Float {
+        let on = m.moved(m.fit(to: mop, rounds: 20) { y, s in y > -70 && y < 30 && abs(s) < 60 })
+        var s: Float = 0, n: Float = 0
+        for i in stride(from: Int(HeadMap.row(110)), to: Int(HeadMap.row(-40)), by: 3) { for j in stride(from: 134, to: 346, by: 4) { let k = i * HeadMap.cols + j; if on.r[k] > 0, mop.r[k] > 0 { s += abs(on.r[k] - mop.r[k]); n += 1 } } }
+        return n > 300 ? s / n : 99
+    }
+    let left = spun(mop, fuzz: 6, sway: 1), right = spun(mop, fuzz: 0, sway: 0.5, other: true)
+    for (name, s) in [("linksrum", left), ("rechtsrum", right)] {
+        let face = off(s.map, mop) { y, s in y > -75 && y < 30 && abs(s) < 60 }
+        check(s.good && s.b.agreed > 0.8 && s.map.behind > 0.85, "\(name): Der Lockenkopf passt zusammen, einig \(s.b.agreed), hinten \(s.map.behind)")
+        // Mit der alten Runde um den Kopf waren es 20 bis 30 mm
+        check(rear(s.map) < 9, "\(name): Hinterkopf auf \(rear(s.map)) mm genau")
+        check(face < 0.8, "\(name): Das Gesicht bleibt so genau: \(face) mm")
+        check(s.map.seen.enumerated().allSatisfy { k, v in abs(HeadMap.degrees(k % HeadMap.cols)) < 150 || v <= 0.3 }, "Am Hinterkopf wird keine Veränderung gemessen, dafür ist er zu ungenau")
+    }
+    // Oben ist Platz für Locken, und der Kopf läuft rund zu
+    let curly = right.map, rowsUp = (0..<HeadMap.rows).map { i in curly.r[(i * HeadMap.cols)..<((i + 1) * HeadMap.cols)].max() ?? 0 }
+    let peak = rowsUp.firstIndex { $0 > 0 } ?? 0
+    check(HeadMap.height(Float(peak)) > 170 && HeadMap.height(Float(peak)) < 195 && rowsUp[peak] < 26, "Kein flacher Deckel: oben bei \(HeadMap.height(Float(peak))) mm, dort \(rowsUp[peak]) mm breit")
+    // Nur halb herum oder ohne Bilder von hinten: Es bleibt beim Scan von vorn, und der hat Haare statt Fetzen
+    let half = spun(mop, fuzz: 6, sway: 1, cut: 9)
+    check(!half.good && half.map.behind < 0.35 && hind(half.map) > bald + 5, "Abgebrochen: \(half.map.behind)")
+    let early = HeadBuilder()
+    check(!early.beginTurn() && !early.closeTurn() && !early.turnBlind(HeadBlind(depth: [], lens: lens2, turn: HeadPose(), time: 0)), "Ohne Gesicht zuerst geht es nicht")
+    // Alte Scans fangen weiter unten an und bleiben lesbar
+    if let old = HeadMap(raw) { check(old.r[(24 * HeadMap.cols)...].contains { $0 > 0 } && old.r[..<(24 * HeadMap.cols)].allSatisfy { $0 == 0 } && HeadMap(old.file())?.r.count == HeadMap.count, "Früheres Format") }
+    check(HeadMap(raw.dropLast(3)) == nil, "Abgeschnittene Datei")
     // Das große Bild wird erst halb so groß und dafür ruhig
     var rough = HeadPlay.shot(who, base, HeadPlay.lens(640), HeadPlay.Fault(noise: 4, holes: 0.5, wild: 0.1), seed: 9, hop: 3)
     let calm = HeadBlind(depth: rough.depth, lens: rough.lens, turn: HeadPose(), time: 0).calm, plain = HeadPlay.shot(who, base, HeadPlay.lens(640), hop: 3)
@@ -228,26 +253,27 @@ func testHead() {
     }
     check(steps == [.first, .second, .down, .up, .done], "Schritte: \(steps)")
     check(g.sign == 1 && g.share > 0.99 && t < 19, "Fertig nach \(t) s")
-    // Und danach um den Kopf herum
-    func lead(_ way: (Float) -> Float, _ from: Float = 0) -> (steps: [RoundGuide.Step], t: Float, guide: RoundGuide) {
-        var g = RoundGuide(), steps: [RoundGuide.Step] = [], cover = [Float](repeating: 0, count: HeadBuilder.slices), t: Float = 0
-        while t < 90, g.step != .done {
-            let a = way(t)
-            for n in cover.indices { cover[n] = max(cover[n], min(1, max(0, (64 - abs(remainder(99 + 6 * Float(n) - a, 360))) / 12))) }
-            if g.add(remainder(a, 360), cover: cover, Double(t)) { steps.append(g.step) }
-            t += 0.1
+    // Und danach einmal im Kreis: hinstellen, drehen, wieder vorn
+    func lead(_ way: (Float) -> Float, shake: (Float) -> Float = { _ in 0 }) -> (news: [SpinGuide.News], t: Float, g: SpinGuide, shares: [Float]) {
+        var g = SpinGuide(), news: [SpinGuide.News] = [], shares: [Float] = [], t: Float = 0
+        while t < 60, g.step != .done {
+            let a = remainder(way(t), 360), n = g.add(yaw: abs(a) < 58 ? a : nil, shake: shake(t), Double(t))
+            if n != .none { news.append(n) }
+            shares.append(g.share)
+            t += 0.05
         }
-        return (steps, t, g)
+        return (news, t, g, shares)
     }
-    let both2 = lead { HeadPlay.round($0).angle }, circle = lead { max(0, $0 - 1.5) * 24 }, other2 = lead { -HeadPlay.round($0).angle }, short = lead { 118 * sin(max(0, $0 - 1) * 0.3) }, none = lead { _ in 3 }
-    check(both2.steps == [.first, .second, .done] && both2.t < 23, "Erst die eine, dann die andere Seite: \(both2.steps) nach \(both2.t) s")
-    check(other2.steps == both2.steps && abs(other2.t - both2.t) < 0.3, "Egal, mit welcher Hand zuerst")
-    check(circle.guide.step == .done && circle.t < 17 && circle.guide.angle > 150, "Einmal ganz herum geht auch: \(circle.t) s bis \(circle.guide.angle)°")
-    check(short.guide.step == .done && short.t < 62, "Wer nicht so weit kommt, wird trotzdem fertig: \(short.t) s, \(short.guide.share)")
-    check(none.guide.step == .done && none.t < 50, "Und wer gar nicht losgeht, hängt nicht fest: \(none.t) s")
-    let ringed = ScanTick.round(.init(repeating: 0, count: 28), at: 90, sign: 1), full = ScanTick.round(.init(repeating: 1, count: 28), at: 0, sign: 1)
-    check(ringed.count == ScanTick.count && ringed[0].light > 0.8 && ringed[48].light < 0.21 && full.allSatisfy { $0.light > 0.8 } && ScanTick.round([], at: 0, sign: 1).isEmpty, "Vorn leuchtet es, hinten erst danach")
-    check((ringed.max { $0.long < $1.long }?.angle ?? 0) * 180 / .pi > 260 && (ScanTick.round(.init(repeating: 0, count: 28), at: 90, sign: -1).max { $0.long < $1.long }?.angle ?? 9) * 180 / .pi < 100, "Der lange Strich steht auf der richtigen Seite")
+    let whole2 = lead { HeadPlay.circle($0 - 1.3) }, back2 = lead { -HeadPlay.circle($0 - 1.3) }
+    check(whole2.news == [.start, .half, .done] && whole2.t > 14 && whole2.t < 21 && back2.news == whole2.news, "Einmal herum, egal wie herum: \(whole2.news) nach \(whole2.t) s")
+    check(zip(whole2.shares, whole2.shares.dropFirst()).allSatisfy { $1 >= $0 - 0.03 } && whole2.g.share == 1, "Der Ring füllt sich")
+    let shaky = lead({ _ in 0 }, shake: { $0 < 5 ? 20 : 0 })
+    check(shaky.news == [.start] && shaky.g.step == .turn, "Erst wenn das iPhone steht, geht es los")
+    let return2 = lead { t in 130 * sin(max(0, t - 2) * 0.35) }
+    check(return2.news.prefix(3).contains(.wrong), "Hin und zurück ist keine Runde: \(return2.news)")
+    let glance = lead { t in 30 * sin(t) }
+    check(!glance.news.contains(.done) && !glance.news.contains(.wrong), "Nur umschauen zählt nicht: \(glance.news)")
+    check(ScanTick.spin(0).allSatisfy { $0.light < 0.25 || $0.angle < 0.3 } && ScanTick.spin(1).allSatisfy { $0.light > 0.99 } && ScanTick.spin(0.5).filter { $0.light > 0.9 }.count > 40 && ScanTick.spin(0.5).filter { $0.light > 0.9 }.count < 56, "Ring beim Drehen")
     var stiff = HeadGuide()
     t = 0
     while t < 60, stiff.step != .done { _ = stiff.add(yaw: -28 * Float(sin(t)), pitch: 11 * Float(sin(t * 0.7)), t); t += 0.05 }

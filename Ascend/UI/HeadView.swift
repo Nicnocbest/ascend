@@ -81,7 +81,7 @@ struct HeadView: View {
             Text("Dein Kopf aus Licht").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text("Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten nach. Mit einem Scan im Monat siehst du von allen Seiten, was sich verändert.")
                 .foregroundStyle(Ink.soft).padding(.top, 8)
-            Text("Dauert eine knappe Minute. Es entsteht kein Foto, nur die Form, und die bleibt auf dem iPhone.")
+            Text("Dauert etwa eine Minute. Es entsteht kein Foto, nur die Form, und die bleibt auf dem iPhone.")
                 .foregroundStyle(Ink.soft).padding(.top, 10)
             Button("Kopf scannen") { scanning = true }.buttonStyle(SolidButton()).padding(.top, 22)
         }

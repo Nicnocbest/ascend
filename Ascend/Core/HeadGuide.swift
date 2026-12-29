@@ -61,47 +61,56 @@ struct HeadGuide: Equatable {
     }
 }
 
-/// Führt das iPhone um den Kopf: davor anfangen, an einer Seite nach hinten, zurück und an der anderen. Wer es in einem Zug ganz herum schafft, ist auch fertig.
-struct RoundGuide: Equatable {
-    enum Step: Int { case hold, first, second, done }
+/// Der Hinterkopf: Das iPhone steht, und du drehst dich davor einmal ganz herum.
+struct SpinGuide: Equatable {
+    enum Step: Int { case place, turn, done }
+    enum News { case none, start, half, wrong, done }
 
-    private(set) var step = Step.hold
-    /// Wo das iPhone steht, in Grad. Zählt über 180 hinaus weiter, damit nichts springt.
-    private(set) var angle: Float = 0
-    /// Wie viel vom Hinterkopf schon da ist, 0 bis 1
+    private(set) var step = Step.place
+    /// Wie weit herum, 0 bis 1. Solange kein Gesicht zu sehen ist, nur geschätzt.
     private(set) var share: Float = 0
-    /// Die Seite, an der es zuerst nach hinten ging
-    private var side: Float?
-    private var still: Double?, began = 0.0
+    private var still: Double?, side: Float?, gone: Double?, last: Float = 0, told = false
 
-    /// So weit muss es herum, in Grad. 180 ist genau hinten, aber so weit kommt nicht jeder Arm.
-    static let far: Float = 160
+    /// Ab so viel Grad ist das Gesicht nicht mehr gut zu sehen
+    static let away: Float = 36
+    /// So lange braucht eine Runde ungefähr, in Sekunden
+    static let long = 13.0
 
-    /// angle: 0 ist vor dem Gesicht, ±180 genau dahinter. cover: `HeadBuilder.round`, t: Sekunden. true: Jetzt ist etwas Neues dran
-    mutating func add(_ now: Float, cover: [Float], _ t: Double) -> Bool {
-        let before = step
-        angle += remainder(now - angle, 360)
-        let half = cover.count / 2, all = cover.isEmpty ? 0 : cover.reduce(0, +) / Float(cover.count)
-        share = max(share, all)
+    /// yaw: wohin das Gesicht schaut, nil: keins zu sehen. shake: so viel Grad pro Sekunde bewegt sich das iPhone
+    mutating func add(yaw: Float?, shake: Float, _ t: Double) -> News {
         switch step {
-        case .hold:
-            guard abs(angle) < 26 else { still = nil; return false }
+        case .place:
+            guard let y = yaw, abs(y) < 16, shake < 2.5 else { still = nil; return .none }
             let s = still ?? t
             still = s
-            if t - s >= 0.6 { (step, began) = (.first, t) }
-        case .first:
-            if side == nil, abs(angle) > 35 { side = angle > 0 ? 1 : -1 }
-            if let s = side, half > 0 {
-                // Die erste Hälfte liegt auf der Seite mit Plus
-                let mine = (s > 0 ? cover.prefix(half) : cover.suffix(half)).reduce(0, +) / Float(half)
-                if angle * s > Self.far && mine > 0.6 || mine > 0.88 || angle * s > 205 { (step, began) = (.second, t) }
+            guard t - s >= 1.2 else { return .none }
+            (step, share, side, gone, told) = (.turn, 0, nil, nil, false)
+            return .start
+        case .turn:
+            if let y = yaw, abs(y) < Self.away {
+                if let g = gone, let s = side, t - g > 1.2 {
+                    // Kommt das Gesicht da wieder, wo es verschwunden ist, war es keine ganze Runde
+                    if y * s > 8 { (step, still, share) = (.place, nil, 0); return .wrong }
+                    share = max(share, 1 - max(0, abs(y)) / 360)
+                    if abs(y) < 14 { (step, share) = (.done, 1); return .done }
+                } else {
+                    (gone, last) = (nil, y)
+                    share = abs(y) / 360
+                }
+                return .none
             }
-        case .second, .done: break
+            let y = yaw ?? last
+            if gone == nil {
+                // Wer sich noch kaum gedreht hat, ist nur kurz aus dem Bild
+                guard abs(y) > 20 else { return .none }
+                (gone, side) = (t, y > 0 ? 1 : -1)
+            }
+            let f = Float(min(1, (t - (gone ?? t)) / (Self.long * 0.8)))
+            share = max(share, 0.1 + 0.78 * f)
+            if f > 0.5, !told { told = true; return .half }
+            return .none
+        case .done: return .none
         }
-        // Weiter geht es nicht bei jedem. Wer sich Mühe gegeben hat, bekommt trotzdem ein Ergebnis.
-        if step == .second, all > 0.86 || all > 0.7 && t - began > 14 || t - began > 40 { step = .done }
-        if step == .first, all > 0.86 || t - began > 45 { step = .done }
-        return step != before
     }
 }
 
@@ -142,21 +151,11 @@ struct ScanTick {
         }
     }
 
-    /// Der Kopf von oben, die Nase zeigt nach oben. Was gescannt ist, leuchtet, und ein langer Strich zeigt, wo das iPhone gerade ist.
-    /// sign: Dreht sich der Winkel nach links größer, 1, sonst −1. Rechts im Ring ist deine rechte Seite.
-    static func round(_ cover: [Float], at: Float, sign: Float) -> [ScanTick] {
-        guard !cover.isEmpty else { return [] }
-        return (0..<count).map { n in
-            let turn: Float = Float(n) / Float(count) * 360, a: Float = remainder(-turn * sign, 360), w: Float = a < 0 ? a + 360 : a
-            // Vorn und an den Seiten war die Kamera schon
-            var lit: Float = 1
-            if w >= 96, w <= 264 {
-                let slice = Int((w - 96) / 168 * Float(cover.count))
-                lit = min(1, cover[max(0, min(cover.count - 1, slice))] / 0.7)
-            }
-            let off: Float = abs(remainder(w - at, 360)), near: Float = max(0, 1 - off / 7)
-            let long: Float = 10 + 7 * lit + 13 * near, light: Float = max(0.2 + 0.62 * lit, near)
-            return ScanTick(angle: Double(turn) * .pi / 180, long: Double(long), light: Double(light))
+    /// Beim Drehen füllt sich der Ring einmal herum. Der vorderste Strich ist länger, damit man sieht, dass etwas passiert.
+    static func spin(_ share: Float) -> [ScanTick] {
+        (0..<count).map { n in
+            let u = Float(n) / Float(count), lit = max(0, min(1, (share * 1.05 - u) * 24)), near = max(0, 1 - abs(u - share) * 28)
+            return ScanTick(angle: Double(u) * 2 * .pi, long: Double(10 + 9 * lit + 9 * near), light: Double(max(0.2 + 0.8 * lit, near)))
         }
     }
 }

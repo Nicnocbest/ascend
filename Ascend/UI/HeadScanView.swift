@@ -52,8 +52,6 @@ struct HeadScanView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        // Hinter dem Kopf liegt die Hand leicht auf dem Display
-        .allowsHitTesting(!s.aside)
         .animation(.snappy(duration: 0.3), value: s.enough)
         .onChange(of: s.result != nil) { _, there in if there { Task { await show(s) } } }
         .sensoryFeedback(.impact(weight: .medium), trigger: s.step) { a, b in b.rawValue > a.rawValue && b != .done }
@@ -75,14 +73,12 @@ struct HeadScanView: View {
         .frame(minHeight: 360, maxHeight: 452)
         .padding(.horizontal, -24)
         .accessibilityHidden(true)
-        .sensoryFeedback(.impact(weight: .medium), trigger: s.round?.step) { a, b in b != nil && a != b }
-        // Hinter dem Kopf siehst du das Display nicht. Jedes neue Stück tickt deshalb in der Hand.
-        .sensoryFeedback(.impact(weight: .light), trigger: s.pieces) { a, b in b > a }
+        .sensoryFeedback(.impact(weight: .medium), trigger: s.spin?.step) { a, b in b != nil && a != b }
     }
 
     private func ticks(_ s: HeadScanner) -> [ScanTick] {
-        guard let r = s.round else { return ScanTick.all(s.part, s.step) }
-        return ScanTick.round(s.cover, at: r.angle, sign: s.turn)
+        guard let g = s.spin, s.step != .done else { return ScanTick.all(s.part, s.step) }
+        return ScanTick.spin(g.share)
     }
 
     /// Aus dem Gescannten wird der ganze Kopf. Hinter der Linie erscheint, was die Kamera nicht sehen konnte.
@@ -126,8 +122,17 @@ struct HeadScanView: View {
         case nil: break
         }
         if shown {
-            if let m = s.result, m.behind < 0.35 { return ("Das bist du", "Hinten hat die Kamera zu wenig gesehen, da hat Ascend Haare ergänzt.") }
+            if let m = s.result, m.behind < 0.35 { return ("Das bist du", "Hinten hat es nicht sauber gepasst, da hat Ascend Haare ergänzt.") }
             return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "Rundherum gescannt. In einem Monat siehst du, was sich verändert hat.")
+        }
+        // Steht das iPhone, gilt ein anderer Abstand
+        if let g = s.spin, s.step != .done {
+            if g.step == .turn { return ("Einmal im Kreis", "Dreh dich langsam ganz herum, bis du wieder nach vorn schaust. Etwa 15 Sekunden.") }
+            switch s.snag {
+            case .near: return ("Etwas weiter weg", "Etwa ein halber Meter ist gut.")
+            case .far: return ("Etwas näher ran", "Etwa ein halber Meter ist gut.")
+            default: return s.again ? ("Nochmal von vorn", "Schau geradeaus, und dann einmal ganz herum statt hin und zurück.") : ("Stell das iPhone hin", "Auf Augenhöhe, etwa einen halben Meter weg. Dann schau geradeaus.")
+            }
         }
         switch s.snag {
         case .face: return s.step == .look ? ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.") : ("Etwas zurückdrehen", "Die Kamera sieht dein Gesicht gerade nicht.")
@@ -135,16 +140,7 @@ struct HeadScanView: View {
         case .far: return ("Etwas näher ran", "Etwa 30 Zentimeter sind gut.")
         case .fast: return ("Langsamer", "Sonst verwischt es.")
         case .mouth: return ("Mund zu", "Und möglichst nicht reden.")
-        case .lost: return ("Ein Stück zurück", "Dahin, wo es zuletzt ging, und dann langsamer weiter.")
         case .none: break
-        }
-        if s.step != .done, let r = s.round {
-            switch r.step {
-            case .hold: return ("Jetzt noch hinten", "Halt den Kopf still und das iPhone gerade vors Gesicht.")
-            case .first: return ("Langsam nach hinten", "Führ das iPhone an der Seite vorbei hinter den Kopf. Das Display zeigt immer zu dir.")
-            case .second: return ("Jetzt die andere Seite", "Zurück nach vorn, dann mit der anderen Hand nach hinten.")
-            case .done: break
-            }
         }
         switch s.step {
         case .look: return ("Schau geradeaus", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg. Brille und Mütze ab.")
@@ -167,7 +163,7 @@ struct HeadScanView: View {
             } else if s.trouble == .broken || s.trouble == .thin {
                 Button("Nochmal versuchen") { round += 1 }.buttonStyle(SolidButton())
             } else if s.enough {
-                quiet(s.round != nil && s.pieces < 8 ? "Ohne Hinterkopf fertig" : "Reicht so") { s.enoughNow() }.transition(.opacity)
+                quiet(s.spin != nil ? "Ohne Hinterkopf fertig" : "Reicht so") { s.enoughNow() }.transition(.opacity)
             }
         }
         .frame(minHeight: 108, alignment: .bottom)
@@ -178,7 +174,7 @@ struct HeadScanView: View {
     }
 }
 
-/// Striche rundherum wie beim Einrichten von Face ID. Sie leuchten auf der Seite, zu der der Kopf schon geschaut hat, und danach da, wo das iPhone schon war.
+/// Striche rundherum wie beim Einrichten von Face ID. Sie leuchten auf der Seite, zu der der Kopf schon geschaut hat, und füllen sich beim Drehen einmal herum.
 private struct ScanRing: View {
     var ticks: [ScanTick]
 

@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.9", key = "newsSeen"
+    private static let version = "1.9.1", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,10 +44,8 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Zähne und Mundspülung", "Stehen jetzt morgens und abends vor dem Waschen. Erst spülen, dann putzen, so bleibt das Fluorid auf den Zähnen. Alle 30 Sekunden tippt dein iPhone kurz fürs nächste Viertel."),
-        ("Salicylsäure nur auf die Nase", "Sag auf Home, dass du sie verträgst, dann ist der Test am Arm vorbei. Danach kommt sie jeden dritten Abend dran."),
-        ("Dein Kopf auch von hinten", "Beim Scan führst du das iPhone danach langsam um den Kopf herum. Es tickt in der Hand, solange die Kamera genug sieht."),
-        ("Jetzt schon zum Friseur", "Pony über die Augenbrauen, Stufen und Nacken, die Seiten bleiben dran. Die Karte in Journey zeigt, was heute gemacht wird."),
+        ("Kopf-Scan ohne Klotz", "Für den Hinterkopf stellst du das iPhone jetzt hin und drehst dich davor einmal langsam im Kreis. Eine Stimme sagt dir, wann."),
+        ("Platz für Locken", "Oben wird nichts mehr abgeschnitten, auch nicht bei viel Haar. Passt hinten etwas nicht zusammen, ergänzt Ascend Haare, statt Fetzen zu zeigen."),
     ]
 
     var body: some View {

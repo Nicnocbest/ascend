@@ -64,7 +64,7 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 - `Core/Head.swift`: Der Kopf ist eine aufgeschnittene Rolle, je Stelle ein Abstand zur Mittelachse in Millimetern. So lassen sich zwei Scans Stelle für Stelle vergleichen, und eine Datei hat nur 300 KB.
 - `Services/HeadScanner.swift`, `Core/HeadBuilder.swift`: setzt aus den Tiefenbildern der Face-ID-Kamera einen Kopf zusammen. ARKits Gesichtsnetz liegt oft ein paar Zentimeter neben der Tiefe, das gleicht jedes Bild für sich aus. Ob das Bild gespiegelt ankommt, findet es selbst heraus.
-- Von hinten: Nach dem Gesicht geht das iPhone einmal um den Kopf. ARKit liefert Tiefe auch ohne Gesicht, und wie weit sich das iPhone gedreht hat. Den Rest rechnet `HeadBuilder.follow` aus der Form aus, `Core/HeadGuide.swift` (`RoundGuide`) führt mit Stimme und Ticken durch.
+- Von hinten: Das iPhone steht, und der Mensch dreht sich davor einmal im Kreis. `HeadBuilder.closeTurn` legt die Bilder danach zusammen. Dabei hilft, dass Anfang und Ende bekannt sind, denn da ist das Gesicht zu sehen. Sind sich die Bilder nicht einig, bleibt es beim Scan von vorn. `Core/HeadGuide.swift` (`SpinGuide`) führt mit Stimme durch. Geprüft wird mit einem Lockenkopf (`HeadPlay.mop`).
 - Was die Kamera nicht sieht, füllt der neutrale Kopf `Kopf.bin` auf (aus `Bust.bin`), dazu Haare in der Dicke, die daneben gemessen wurde.
 - `Core/Hologram.swift` zeichnet die Punkte in reinem Swift, `UI/HologramView.swift` zeigt sie. Unter 2 Millimetern Unterschied leuchtet nichts, das ist Messrauschen.
 - Gespeichert wird nur die Form, kein Foto (`Services/HeadVault.swift`). Ein Scan im Monat, pro Tag zählt der letzte.

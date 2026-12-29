@@ -42,6 +42,29 @@ enum HeadPlay {
         return m.rated
     }
 
+    /// Oben ein dichter Lockenkopf, der über Stirn und Schläfen steht, im Nacken kurz. Damit fiel der erste Scan von hinten durch.
+    static func mop(_ neutral: HeadMap, high: Float = 44) -> HeadMap {
+        var m = person(neutral)
+        func soft(_ x: Float) -> Float { let t = max(0, min(1, x)); return t * t * (3 - 2 * t) }
+        let from: Float = 40, crown: Float = 136
+        for i in 0..<HeadMap.rows {
+            let y = HeadMap.height(Float(i))
+            for j in 0..<HeadMap.cols {
+                let k = i * HeadMap.cols + j, a = HeadMap.degrees(j), b = abs(a), w = a * .pi / 180
+                var r = y > from ? neutral.radius(HeadMap.row(from + (y - from) * (crown - from) / (crown + high - from)), Float(j)) ?? 0 : m.r[k]
+                guard r > 0 else { m.r[k] = 0; continue }
+                // Vorn hängt der Pony bis über die Augenbrauen, an der Seite hört das Lange über dem Ohr auf
+                let edge: Float = b < 40 ? 38 : b < 75 ? 38 - (b - 40) * 0.2 : 31 - soft((b - 95) / 50) * 24
+                let long = soft((y - edge) / 14), curl = 5 * sin(w * 19 + 2.2 * sin(y * 0.11) + 0.7) * sin(y * 0.19 + 1.6 * sin(w * 7)) + 3 * sin(w * 37 - y * 0.27 + 1.3 * sin(w * 11))
+                r += long * (b < 40 ? 30 : 24 + 5 * cos(w * 3)) * (1 - 0.45 * soft((y - 90) / 60)) + long * curl
+                // Darunter kurz bis in den Nacken
+                r += (1 - long) * soft((y + 46) / 40) * soft((b - 92) / 14) * 5
+                m.r[k] = r
+            }
+        }
+        return m.rated
+    }
+
     /// Wie nach einem echten Scan: Der Hinterkopf und alles ganz oben und unten hat die Kamera nicht gesehen
     static func partly(_ m: HeadMap) -> HeadMap {
         var m = m
@@ -63,31 +86,21 @@ enum HeadPlay {
         return (a.1 + (b.1 - a.1) * s, a.2 + (b.2 - a.2) * s)
     }
 
-    /// Wo das iPhone danach um den Kopf herum steht: Winkel in Grad, Höhe und Abstand in mm. Erst an der einen Seite nach hinten, zurück, dann an der anderen.
-    static func round(_ t: Float) -> (angle: Float, high: Float, away: Float) {
-        let way: [(Float, Float, Float, Float)] = [(0, 0, 10, 330), (1.2, 0, 10, 330), (4.5, 88, 20, 310), (8, 172, 45, 290), (8.8, 174, 60, 290), (12, 92, 25, 320), (15, 0, 5, 340), (18.4, -90, 15, 300), (22, -172, 40, 285), (23, -174, 55, 285), (30, 0, 0, 330)]
-        guard let n = way.firstIndex(where: { $0.0 > t }), n > 0 else { return (0, 0, 330) }
-        let a = way[n - 1], b = way[n], u = (t - a.0) / (b.0 - a.0)
-        return (a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u, a.3 + (b.3 - a.3) * u)
+    /// Einmal im Kreis vor dem iPhone, das still steht: wie weit nach so vielen Sekunden, in Grad. Erst zögernd, mal schneller, mal langsamer, zum Schluss wieder langsam.
+    static func circle(_ t: Float, long: Float = 16, uneven: Float = 1) -> Float {
+        let u = max(0, min(1, (t - 1.2) / long)), s = u * u * (3 - 2 * u) * 0.5 + u * 0.5
+        return 360 * (s + uneven * (0.035 * sin(u * 4 * .pi) + 0.012 * sin(u * 14 * .pi)))
     }
 
-    /// Ein Bild von dort: die Lage des Kopfs vor der Kamera und wie die Kamera im Raum gedreht ist. home: So stand der Kopf vor der Kamera, als das iPhone noch vorn war.
-    static func orbit(_ t: Float, _ home: HeadPose, sway: Float = 1) -> (pose: HeadPose, turn: HeadPose) {
-        let v = round(t), k = Float.pi / 180, mid = P3(0, 5, HeadMap.axis)
-        // Niemand hält ganz still, und genau in die Mitte zielt auch keiner
-        let aim = P3(18 * sin(t * 1.3), 14 * cos(t * 0.9), 10 * sin(t * 0.7)) * sway
-        let at = mid + P3(sin(v.angle * k) * v.away, v.high, cos(v.angle * k) * v.away), back = (at - mid - aim).unit
-        let side = P3(0, 1, 0).cross(back).unit, look = HeadPose(x: side, y: back.cross(side), z: back, t: P3(0, 0, 0))
-        // Vom Kopf aus gesehen, danach in den Raum gelegt
-        var spin = home
-        spin.t = P3(0, 0, 0)
-        var eye = look.after(spin.inverse)
-        eye.t = at
-        let nod = HeadPose(turn: P3(0.03 * sin(t * 0.8), 0.045 * sin(t * 0.5), 0.02 * cos(t * 0.6)) * sway, t: P3(5 * sin(t * 0.9), 3 * sin(t * 1.1), 6 * cos(t * 0.6)) * sway)
-        var turn = home.after(eye)
-        let pose = turn.inverse.after(home.after(nod))
-        turn.t = P3(0, 0, 0)
-        return (pose, turn)
+    /// Wo der Kopf dabei vor der Kamera ist. arm: So weit sitzt er vor der Achse, um die sich der Körper dreht. Beim Trippeln wandert er, und ganz gerade hält ihn auch niemand.
+    static func spin(_ t: Float, away: Float = 430, long: Float = 16, arm: Float = 60, sway: Float = 1, uneven: Float = 1) -> HeadPose {
+        let k = Float.pi / 180, a = circle(t, long: long, uneven: uneven) * k, mid = P3(0, 5, HeadMap.axis)
+        let nod: Float = 0.05 * sin(t * 0.7) - 0.06, lean: Float = 0.04 * sin(t * 0.9 + 1)
+        let tilt = HeadPose(turn: P3(nod * sway, 0, lean * sway), t: P3(0, 0, 0))
+        var p = HeadPose(turn: P3(0, a, 0), t: P3(0, 0, 0)).after(tilt)
+        let dx: Float = 22 * sin(t * 0.5) + 6 * sin(t * 2.3), dy: Float = 5 * sin(t * 2.6), dz: Float = 18 * sin(t * 0.4 + 1) - 15, much: Float = sway * min(1, t / 3)
+        p.t = P3(arm * sin(a) + dx * much, 20 + dy * much, arm * (cos(a) - 1) - away + dz * much) - p.turned(mid)
+        return p
     }
 
     /// Die Tiefenkamera vom iPhone, bei Bedarf kleiner
@@ -99,6 +112,8 @@ enum HeadPlay {
     struct Fault {
         /// Rauschen in mm, Anteil fehlender und falscher Punkte
         var noise: Float = 0, holes: Float = 0, wild: Float = 0
+        /// Haare: Mal bleibt das Licht an den Spitzen hängen, mal geht es tiefer. In jedem Bild anders, fleckig und so viele mm
+        var fuzz: Float = 0
         /// So viel weiter weg glaubt ARKit das Gesicht, als Anteil
         var off: Float = 0
         /// Wackeln der Lage: Grad und mm
@@ -150,7 +165,7 @@ enum HeadPlay {
         }
         var dice = Dice(s: seed)
         if f.noise > 0 || f.holes > 0 || f.wild > 0 {
-            let clean = d
+            let clean = d, a1 = dice.next() * 6, a2 = dice.next() * 6, a3 = dice.next() * 6, q1 = 40 / Float(W)
             for y in 1..<(H - 1) {
                 for x in 1..<(W - 1) {
                     let k = y * W + x, z = clean[k]
@@ -159,6 +174,10 @@ enum HeadPlay {
                     if clean[k + 1] - z > 0.03 || clean[k - 1] - z > 0.03 { if dice.next() < 0.6 { d[k] = z + 0.25 * dice.next(); continue } }
                     let q = dice.next()
                     if q < f.holes { d[k] = q < f.holes / 2 ? 0 : .nan } else if q < f.holes + f.wild { d[k] = z + 0.08 * (dice.next() - 0.5) } else { d[k] = z + 0.001 * f.noise * (z / 0.35) * (z / 0.35) * dice.bell() }
+                    if f.fuzz > 0, d[k] > 0 {
+                        let u = Float(x) * q1, v = Float(y) * q1, patch = sin(u * 1.3 + a1 + 1.5 * sin(v * 0.7 + a2)) * sin(v * 1.6 + a3 + 1.2 * sin(u * 0.9 + a1))
+                        if patch > 0.78 { d[k] = 0 } else { d[k] += 0.001 * f.fuzz * patch }
+                    }
                 }
             }
         }

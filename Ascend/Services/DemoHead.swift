@@ -1,7 +1,7 @@
 import Foundation
 
 /// Nur für Bilder und Tests im Simulator: ein ausgedachter Kopf statt der Kamera.
-/// -heads 2: so viele Scans gibt es schon, der letzte ist -ago Tage her. -at 0.5: so steht der Regler, -face 35: so der Kopf. -scan 7.4: Der Scan bleibt nach so vielen Sekunden stehen
+/// -heads 2: so viele Scans gibt es schon, der letzte ist -ago Tage her. -at 0.5: so steht der Regler, -face 35: so der Kopf. -mop: mit vielen Locken. -scan 7.4: Der Scan bleibt nach so vielen Sekunden stehen
 @MainActor
 final class DemoHead: HeadSource {
     nonisolated static var plays: Bool { Demo.isOn }
@@ -20,16 +20,15 @@ final class DemoHead: HeadSource {
         guard Demo.isOn, file.hasPrefix("demo-kopf-") else { return nil }
         let rest = file.dropFirst(10), half = rest.hasPrefix("v")
         guard let k = Float(half ? rest.dropFirst() : rest) else { return nil }
-        let m = HeadPlay.person(HeadVault.neutral, later: k * 0.9)
+        let m = Demo.value("-mop") != nil ? HeadPlay.mop(HeadVault.neutral) : HeadPlay.person(HeadVault.neutral, later: k * 0.9)
         return half ? HeadPlay.partly(m).refilled(HeadVault.neutral) : m
     }
 
     var news: ((HeadNews) -> Void)?
     private let room = Room()
     private var clock: Task<Void, Never>?
-    /// So spät ist es, und wann es um den Kopf herum losging
-    private var now: Float = 0, since: Float?
-    private var cover = [Float](repeating: 0, count: HeadBuilder.slices)
+    /// So spät ist es, und wann es mit dem Drehen losging
+    private var now: Float = 0, stood = false, since: Float?
 
     func start() {
         let stop = Demo.value("-scan").flatMap(Float.init)
@@ -58,50 +57,46 @@ final class DemoHead: HeadSource {
         news = nil
     }
 
-    func goRound() -> Bool {
-        since = now
-        return true
-    }
+    func stand() { stood = true }
+    func turn(_ on: Bool) { since = on ? now : nil }
 
-    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? { await room.done(cover.reduce(0, +) > Float(cover.count) / 2) }
+    func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? { await room.done((since.map { Self.way(now - $0) } ?? 0) > 300) }
 
     private func tell(_ t: Float) {
         now = t
-        guard let s = since else {
+        if let s = since {
+            let a = Self.way(t - s), yaw = remainder(a, 360)
+            news?(HeadNews(time: t, view: abs(yaw) < 58 ? (yaw, 0, 0) : nil, snag: abs(yaw) < 58 ? .none : .face))
+        } else if stood {
+            news?(HeadNews(time: t, view: (0, 0, 0)))
+        } else {
             let v = HeadPlay.turn(t)
             news?(HeadNews(time: t, view: (v.yaw, -v.pitch, 0)))
-            return
         }
-        let v = Self.way(t - s)
-        for n in cover.indices { cover[n] = max(cover[n], min(1, max(0, (64 - abs(remainder(99 + 6 * Float(n) - v.angle, 360))) / 12))) }
-        news?(HeadNews(time: t, place: (v.angle, v.away), cover: cover))
     }
 
-    /// Mit rechts zuerst, und etwas schneller als in echt
-    nonisolated private static func way(_ t: Float) -> (angle: Float, high: Float, away: Float) {
-        let v = HeadPlay.round(t * 1.5)
-        return (-v.angle, v.high, v.away)
-    }
+    /// Etwas schneller als in echt
+    nonisolated fileprivate static func way(_ t: Float) -> Float { HeadPlay.circle(t, long: 12) }
 
     /// Gerechnet wird neben der Oberfläche
     private actor Room {
         private var map = HeadMap(), part = HeadMap(), born = [Float](repeating: 0, count: HeadMap.count), ways: [P3] = [], grid: HoloGrid?
 
         func build() {
-            map = HeadPlay.person(HeadVault.neutral)
+            map = Demo.value("-mop") != nil ? HeadPlay.mop(HeadVault.neutral) : HeadPlay.person(HeadVault.neutral)
             grid = HoloGrid(map, every: 2, gap: 3)
             ways = (0..<HeadMap.count).map { map.r[$0] > 0 ? map.normal($0 / HeadMap.cols, $0 % HeadMap.cols) ?? P3(0, 0, -1) : P3(0, 0, -1) }
         }
 
         func done(_ all: Bool) -> HeadMap { all ? map : HeadPlay.partly(map).refilled(HeadVault.neutral) }
 
-        /// Was in dieser Zeit zur Kamera zeigte, ist gescannt. round: ab wann es um den Kopf herum ging
+        /// Was in dieser Zeit zur Kamera zeigte, ist gescannt. round: ab wann gedreht wurde
         func see(from: Float, to: Float, round: Float?) -> HoloModel.Look? {
             for t in stride(from: from, through: to, by: 0.2) + [to] {
                 let eye: P3
                 if let s = round, t >= s {
-                    let v = DemoHead.way(t - s), a = v.angle * .pi / 180
-                    eye = P3(sin(a), v.high / v.away, cos(a)).unit
+                    let a = -DemoHead.way(t - s) * .pi / 180
+                    eye = P3(sin(a), 0.05, cos(a)).unit
                 } else {
                     let v = HeadPlay.turn(t)
                     eye = HeadPose(yaw: v.yaw, pitch: v.pitch).inverse.turned(P3(0, 0, 1))

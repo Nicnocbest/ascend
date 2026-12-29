@@ -109,7 +109,7 @@ final class HeadBuilder {
 
     private func reset() {
         for k in 0..<HeadMap.count { r[k] = 0; w[k] = 0; born[k] = 0; other[k] = 0; doubt[k] = 0 }
-        (shots, stand, eye) = (0, nil, nil)
+        (shots, last, lately, home, hind) = (0, nil, nil, nil, nil)
     }
 
     // MARK: Ein Bild
@@ -147,7 +147,7 @@ final class HeadBuilder {
             for i in list.indices { list[i].p = move.out(list[i].p) }
             pose = pose.after(move.inverse)
         }
-        if let t = s.turn { hold(pose, t, s.time, all: true) }
+        (last, lately) = (pose, s.turn)
         shots += 1
         for x in list { put(x.p, x.w, s.time) }
         return .added
@@ -173,10 +173,11 @@ final class HeadBuilder {
     private struct Bit { var p: P3, w: Float }
 
     /// Holt alles, was zum Kopf gehört, aus dem Tiefenbild. Punkte an Kanten fliegen raus, sie hängen zwischen Kopf und Wand.
-    private func cut(_ depth: [Float], _ lens: HeadLens, _ pose: HeadPose) -> [Bit] {
+    /// loose: Beim Drehen auf der Stelle wandert der Kopf, deshalb gilt ringsum mehr
+    private func cut(_ depth: [Float], _ lens: HeadLens, _ pose: HeadPose, loose: Bool = false) -> [Bit] {
         let lens = lens.flipped(way), W = lens.width, H = lens.height, mid = pose.out(P3(0, 5, HeadMap.axis))
         guard let q = lens.spot(mid) else { return [] }
-        let far = -mid.z, rx = abs(lens.fx) * 185 / far, ry = abs(lens.fy) * 185 / far
+        let far = -mid.z, room: Float = loose ? 260 : 185, rx = abs(lens.fx) * room / far, ry = abs(lens.fy) * room / far
         let u0 = max(2, Int(q.u - rx)), u1 = min(W - 3, Int(q.u + rx)), v0 = max(2, Int(q.v - ry)), v1 = min(H - 3, Int(q.v + ry))
         guard u0 < u1, v0 < v1 else { return [] }
         // Nah dran gibt es mehr Punkte als Stellen auf der Karte
@@ -202,8 +203,8 @@ final class HeadBuilder {
                     let p = pose.back(c), h = p.z - HeadMap.axis
                     let flat: Float = p.x * p.x + h * h
                     // Schultern und Wand gehören nicht dazu
-                    let wide: Float = p.y < -92 ? 13_924 : 25_600
-                    guard p.y < HeadMap.top - 2, p.y > -142, flat < wide, flat > 100 else { continue }
+                    let wide: Float = loose ? 52_900 : p.y < -92 ? 13_924 : 25_600
+                    guard p.y < HeadMap.top - 2, p.y > -142, flat < wide, loose || flat > 100 else { continue }
                     // Was nah ist, misst sie genauer
                     let good: Float = min(1.4, 122_500 / (z * z))
                     out.append(Bit(p: p, w: face * face * good))
@@ -237,118 +238,224 @@ final class HeadBuilder {
         return pose.t.size < 60 ? pose : HeadPose()
     }
 
-    // MARK: Von hinten
+    // MARK: Einmal im Kreis
 
-    /// Wie der Kopf im Raum steht, nur gedreht
-    private var stand: HeadPose?
-    /// Wo die Kamera zuletzt war, vom Kopf aus, und wie schnell sie sich bewegt, in mm pro Sekunde
-    private var eye: (p: P3, pace: P3, t: Float)?
+    /// Ein Bild beim Drehen. Die Punkte liegen so, als hätte sich der Kopf seit dem Anfang nicht bewegt.
+    private struct Turned { var list: [Bit], t: Float }
+    /// Bilder, auf denen ein Gesicht zu sehen war: So liegt der Kopf gegenüber dem Anfang
+    private struct Known { var at: HeadPose, t: Float }
+    private var home: (pose: HeadPose, turn: HeadPose, up: P3)?
+    private var turned: [Turned] = [], known: [Known] = []
+    /// Alles, was von vorn da war, bevor es losging
+    private var front: ([Float], [Float])?
+    /// Lage vom letzten Bild mit Gesicht, und wie das iPhone dabei stand
+    private var last: HeadPose?, lately: HeadPose?
 
-    /// Wo die Kamera um den Kopf herum steht: 0 ist vor dem Gesicht, ±180 genau dahinter. away: mm bis zur Mitte vom Kopf
-    var place: (angle: Float, away: Float)? {
-        eye.map { e in let d = e.p - P3(0, 0, HeadMap.axis); return (atan2(d.x, d.z) * 180 / .pi, d.size) }
+    /// Das iPhone steht, und jetzt dreht sich der ganze Mensch. Los geht es mit dem letzten Bild von vorn.
+    @discardableResult func beginTurn() -> Bool {
+        guard shots > 2, let pose = last, let turn = lately else { return false }
+        sure = true
+        home = (pose, turn, pose.inverse.turned(turn.inverse.turned(P3(0, 1, 0))).unit)
+        front = (r, w)
+        (turned, known) = ([], [])
+        return true
     }
 
-    /// all: ganz übernehmen. Ohne Gesicht nur zur Hälfte, damit ein schiefes Bild nicht gleich alles verdreht.
-    private func hold(_ pose: HeadPose, _ turn: HeadPose, _ t: Float, all: Bool) {
-        let p = pose.back(P3(0, 0, 0))
-        var pace = P3(0, 0, 0)
-        if let e = eye, t > e.t, t - e.t < 0.5 {
-            let v = (p - e.p) / (t - e.t)
-            // Schneller als anderthalb Meter pro Sekunde bewegt niemand das iPhone um den Kopf, das war ein Sprung
-            if v.size < 1500 { pace = e.pace * 0.4 + v * 0.6 }
-        }
-        eye = (p, pace, t)
-        var now = turn.after(pose)
-        now.t = P3(0, 0, 0)
-        if !all, let old = stand { now = HeadPose(turn: now.after(old.inverse).small * 0.5, t: P3(0, 0, 0)).after(old) }
-        stand = now
+    /// Falsch herum oder abgebrochen: noch einmal von vorn
+    func dropTurn() { (turned, known, home) = ([], [], nil) }
+
+    /// Wie der Kopf am Anfang lag, in der Kamera von jetzt. Das iPhone darf also ein wenig wackeln.
+    private func still(_ turn: HeadPose) -> HeadPose? { home.map { turn.inverse.after($0.turn).after($0.pose) } }
+
+    /// Ein Bild mit Gesicht, während du dich drehst
+    func turnSeen(_ s: HeadShot) -> Result {
+        let got = add(s)
+        if got == .added, let turn = s.turn, let was = still(turn), let now = last { known.append(Known(at: was.inverse.after(now), t: s.time)) }
+        return got
     }
 
-    /// Ab jetzt geht es um den Kopf herum. Wie das Bild liegt, steht damit fest, sonst könnte ein schlechtes Bild noch alles löschen.
-    func goRound() { sure = true }
-
-    /// Ein Bild ohne Gesicht. Wie der Kopf gedreht ist, sagt das iPhone. Wo er ist, zeigt erst die letzte Bewegung, und dann wird genau eingepasst.
-    func follow(_ raw: HeadBlind) -> Result {
-        guard shots > 2, let stand, let e = eye else { return .lost }
+    /// Ein Bild von der Seite oder von hinten
+    func turnBlind(_ raw: HeadBlind) -> Bool {
+        guard let was = still(raw.turn) else { return false }
         let s = raw.lens.width > 400 ? raw.calm : raw
-        let spin = s.turn.inverse.after(stand), late = s.time - e.t
-        var tries: [P3] = []
-        if late < 0.6 { tries.append(e.p + e.pace * max(0, min(0.2, late))) }
-        // Hat es den Kopf verloren, sucht es ihn im Bild
-        var hint: P3??
-        for n in 0..<5 {
-            let at: P3
-            if n < tries.count { at = tries[n] } else {
-                if hint == nil { hint = .some(find(s, spin)) }
-                guard let h = hint ?? nil else { return .lost }
-                at = h + spin.inverse.turned(P3(0, 1, 0)) * [Float(0), 35, -35, 70][min(3, n - tries.count)]
-            }
-            let pose = HeadPose(x: spin.x, y: spin.y, z: spin.z, t: P3(0, 0, 0) - spin.turned(at)), list = cut(s.depth, s.lens, pose)
-            guard list.count > 1200 else { continue }
-            // Vorn und an der Seite zeigen Nase und Ohr, wie der Kopf gedreht ist. Hinten ist er fast rund, da zählt vor allem das iPhone.
-            let d = at - P3(0, 0, HeadMap.axis), f = lay(list, turn: d.z > -20 ? 4 : 1.6)
-            guard f.good else { continue }
-            hold(pose.after(f.move.inverse), s.turn, s.time, all: f.sure)
-            shots += 1
-            for x in list { put(f.move.out(x.p), x.w * 0.9, s.time) }
-            return .added
-        }
-        return .lost
+        var list = cut(s.depth, s.lens, was, loose: true)
+        guard list.count > 1200 else { return false }
+        if list.count > 14_000 { let hop = Float(list.count) / 14_000; list = (0..<14_000).map { list[Int(Float($0) * hop)] } }
+        turned.append(Turned(list: list, t: s.time))
+        // Wer sich sehr langsam dreht, liefert mehr, als nötig ist
+        if turned.count > 150 { turned = turned.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) }
+        return true
     }
 
-    /// Wo die Kamera ungefähr sein müsste, wenn das Nächste in der Mitte vom Bild der Kopf ist
-    private func find(_ s: HeadBlind, _ spin: HeadPose) -> P3? {
-        let lens = s.lens.flipped(way), W = lens.width, H = lens.height
-        var near: [Float] = []
-        for v in stride(from: H / 6, to: H * 5 / 6, by: 6) { for u in stride(from: W / 6, to: W * 5 / 6, by: 6) { let z = s.depth[v * W + u] * 1000; if z > 130, z < 700 { near.append(z) } } }
-        guard near.count > 60 else { return nil }
-        near.sort()
-        let front = near[near.count / 12]
-        var sum = P3(0, 0, 0), n: Float = 0
-        for v in stride(from: 4, to: H - 4, by: 6) {
-            for u in stride(from: 4, to: W - 4, by: 6) {
-                let z = s.depth[v * W + u] * 1000
-                if z > front - 25, z < front + 95 { sum += lens.at(Float(u), Float(v), z); n += 1 }
+    /// Wie weit sich ein Kopf in dieser Lage um die Senkrechte gedreht hat, in Bogenmaß
+    private static func angle(_ p: HeadPose, _ up: P3) -> Float {
+        let s = p.x.cross(P3(1, 0, 0)) + p.y.cross(P3(0, 1, 0)) + p.z.cross(P3(0, 0, 1)), c = p.x.x + p.y.y + p.z.z
+        return -2 * atan2(s.dot(up) / 2, 1 + c)
+    }
+
+    /// Setzt die Bilder vom Drehen zusammen. false: Es passt nicht sauber zusammen, dann bleibt es bei dem, was von vorn da ist.
+    func closeTurn() -> Bool {
+        guard let home, let front, turned.count > 14, known.count > 3 else { dropTurn(); return false }
+        let up = home.up, mid = P3(0, 5, HeadMap.axis)
+        let first = turned[0].t, final = turned[turned.count - 1].t
+        let ahead = known.filter { $0.t < first + 0.05 }, after = known.filter { $0.t > final - 0.05 }
+        guard let a = ahead.last, let z = after.first else { dropTurn(); return false }
+        // In welche Richtung es ging, und wie schnell zuletzt
+        let from = Self.angle(a.at, up), to0 = Self.angle(z.at, up), sign: Float = from >= 0 ? 1 : -1
+        guard abs(from) > 0.25, to0 * sign < 0.2 else { dropTurn(); return false }
+        let to = to0 + sign * 2 * .pi
+        func spun(_ phi: Float) -> HeadPose { HeadPose(turn: up * phi, t: P3(0, 0, 0)) }
+        /// Drehung und Versatz der Mitte
+        func pose(_ phi: Float, _ off: P3, _ tilt: HeadPose) -> HeadPose {
+            var p = spun(phi).after(tilt)
+            p.t = mid + off - p.turned(mid)
+            return p
+        }
+        func parts(_ p: HeadPose, _ phi: Float) -> (off: P3, tilt: HeadPose) {
+            var q = spun(-phi).after(p)
+            q.t = P3(0, 0, 0)
+            return (p.out(mid) - mid, q)
+        }
+        // Der Kopf sitzt nicht genau über der Achse, um die du dich drehst. Beim Drehen läuft seine Mitte deshalb auf einem Kreis.
+        let e = Self.arm(known.map { (Self.angle($0.at, up), $0.at.out(mid) - mid) }, up)
+        func circle(_ phi: Float) -> P3 { spun(phi).turned(e) - e }
+        let (offA, tiltA) = parts(a.at, from), (offZ, tiltZ) = parts(z.at, to)
+
+        // 1. Von vorn nach hinten und weiter herum, Bild für Bild
+        (r, w) = front
+        clean()
+        let base = (r, w)
+        var phi = [Float](repeating: 0, count: turned.count), off = [P3](repeating: P3(0, 0, 0), count: turned.count)
+        let pace = (to - from) / max(1, z.t - a.t)
+        var speed: Float = pace, at = from, slip = offA - circle(from), t = a.t
+        if ahead.count > 2 { let b = ahead[max(0, ahead.count - 5)]; if a.t - b.t > 0.1 { speed = pace * max(0.4, min(2, (from - Self.angle(b.at, up)) / (a.t - b.t) / pace)) } }
+        var tilts = [HeadPose](repeating: tiltA, count: turned.count)
+        for k in turned.indices {
+            let dt = turned[k].t - t
+            // Niemand dreht sich gleichmäßig, aber im Schnitt muss es am Ende aufgehen
+            let rest = (to - at) / max(0.3, z.t - t)
+            speed += (rest - speed) * min(1, dt * 0.25)
+            let guess = at + speed * dt, f = (turned[k].t - a.t) / max(0.1, z.t - a.t), tilt = HeadPose(turn: tiltZ.after(tiltA.inverse).small * f, t: P3(0, 0, 0)).after(tiltA)
+            let p = pose(guess, circle(guess) + slip, tilt), fit = lay(turned[k].list, p, turn: 2.6, shift: 9)
+            t = turned[k].t
+            if fit.good {
+                let q = p.after(fit.move.inverse), now = guess + Self.angle(fit.move.inverse, up)
+                if dt > 0.02 { speed += ((now - at) / dt - speed) * 0.35 }
+                speed = sign * max(abs(pace) * 0.35, min(abs(pace) * 2.4, speed * sign))
+                at = now
+                let (o, l) = parts(q, at)
+                slip = o - circle(at)
+                (phi[k], off[k], tilts[k]) = (at, o, l)
+                let back = q.inverse
+                for b in turned[k].list { put(back.out(b.p), b.w * 0.8, b.w > 0 ? turned[k].t : 0, near: 7) }
+            } else {
+                at = guess
+                (phi[k], off[k], tilts[k]) = (at, circle(at) + slip, tilt)
             }
         }
-        guard n > 60 else { return nil }
-        let c = sum / n, mid = c + c.unit * 62
-        // Von der Kamera zurück zum Kopf gerechnet
-        return P3(0, 12, HeadMap.axis) - spin.inverse.turned(mid)
+        // 2. Am Ende bist du wieder vorn, und wo das ist, weiß die Kamera genau. Was dann nicht aufgeht, verteilt sich dahin, wo es am unsichersten war.
+        let missed = to - (at + speed * (z.t - t)), shoved = offZ - (circle(to) + slip)
+        let loose = phi.map { p -> Float in let d = abs(remainder(p, 2 * .pi)); return d > 1.9 ? 1 : d > 1.4 ? 0.4 : 0.12 }, sum = loose.reduce(0, +)
+        var run: Float = 0
+        for k in phi.indices {
+            run += loose[k]
+            phi[k] += missed * run / sum
+            off[k] = off[k] + shoved * (run / sum) + circle(phi[k]) - circle(phi[k] - missed * run / sum)
+        }
+        var poses = phi.indices.map { pose(phi[$0], off[$0], tilts[$0]) }
+        // 3. Alles zusammen, und jedes Bild noch ein paarmal auf das Ganze gelegt
+        func fuse() {
+            (r, w) = base
+            clean()
+            for k in turned.indices { let back = poses[k].inverse; for b in turned[k].list { put(back.out(b.p), b.w * 0.8, turned[k].t, near: 7, keep: base.1) } }
+        }
+        fuse()
+        for n in 0..<4 {
+            let moves = turned.indices.map { k -> HeadPose in let f = lay(turned[k].list, poses[k], turn: n < 2 ? 2.4 : 1.4, shift: n < 2 ? 8 : 4); return f.good ? f.move : HeadPose() }
+            for k in turned.indices {
+                // Ein einzelnes Bild springt nicht aus der Reihe
+                var s = P3(0, 0, 0), m = P3(0, 0, 0), g: Float = 0
+                for d in -1...1 where turned.indices.contains(k + d) { let h: Float = d == 0 ? 2 : 1; s += moves[k + d].small * h; m += (moves[k + d].out(mid) - mid) * h; g += h }
+                var step = HeadPose(turn: s / g, t: P3(0, 0, 0))
+                step.t = mid + m / g - step.turned(mid)
+                poses[k] = poses[k].after(step.inverse)
+            }
+            fuse()
+        }
+        // 4. Passt es? Sonst lieber ohne.
+        var hit = 0, all = 0
+        for k in turned.indices {
+            let back = poses[k].inverse
+            for b in stride(from: 0, to: turned[k].list.count, by: 9) {
+                let at = HeadMap.place(back.out(turned[k].list[b].p)), y = Int(at.row.rounded()), x = Int(at.col.rounded()) % HeadMap.cols
+                guard y >= 0, y < HeadMap.rows, x > 120, x < 360, at.r < 170 else { continue }
+                all += 1
+                if abs(at.r - r[y * HeadMap.cols + x]) < 7 { hit += 1 }
+            }
+        }
+        agreed = all > 0 ? Float(hit) / Float(all) : 0
+        let seen = round.reduce(0, +) / Float(Self.slices)
+        (turned, known) = ([], [])
+        self.home = nil
+        guard agreed > 0.72, seen > 0.55 else { (r, w) = base; clean(); return false }
+        hind = base.1
+        return true
+    }
+
+    /// Was schon von vorn gut zu sehen war. Der Rest kommt vom Drehen und ist nur auf einen halben Zentimeter genau.
+    private var hind: [Float]?
+
+    /// Wie einig sich die Bilder vom Hinterkopf waren, 0 bis 1
+    private(set) var agreed: Float = 0
+
+    private func clean() { for k in 0..<HeadMap.count { other[k] = 0; doubt[k] = 0 } }
+
+    /// Von der Drehachse zur Mitte vom Kopf. Meistens sitzt er ein paar Zentimeter davor.
+    private static func arm(_ list: [(phi: Float, off: P3)], _ up: P3) -> P3 {
+        // Gesucht ist e mit off = (Drehung − 1) · e, waagerecht
+        var a = P3(0, 0, 1) - up * up.z
+        a = a.unit
+        let b = up.cross(a)
+        var aa: Float = 0.6, ab: Float = 0, bb: Float = 0.6, ya: Float = 0.6 * 45, yb: Float = 0
+        for l in list {
+            let q = HeadPose(turn: up * l.phi, t: P3(0, 0, 0)), u = q.turned(a) - a, v = q.turned(b) - b
+            aa += u.dot(u); ab += u.dot(v); bb += v.dot(v); ya += u.dot(l.off); yb += v.dot(l.off)
+        }
+        let det = aa * bb - ab * ab
+        guard abs(det) > 1e-4 else { return a * 45 }
+        let e = a * ((ya * bb - yb * ab) / det) + b * ((yb * aa - ya * ab) / det)
+        return e.size < 220 ? e : e.unit * 220
     }
 
     private struct Fit {
         var move = HeadPose(), hits = 0, all = 0, rest: Float = 99
-        /// Passt fast überall. Dann hat sich wirklich der Kopf bewegt, auch wenn es viel ist.
-        var sure: Bool { all >= 700 && hits * 100 >= all * 85 && rest < 2 }
-        var good: Bool { all >= 260 && hits * 2 >= all && rest < 3.6 && move.t.size < 90 && move.small.size < (sure ? 0.42 : 0.17) }
+        var good: Bool { all >= 260 && hits * 100 >= all * 55 && rest < 4.5 }
     }
 
-    /// Schiebt ein Bild ohne Gesicht auf das, was schon da ist, und sagt, wie gut es passt
-    private func lay(_ list: [Bit], turn: Double) -> Fit {
+    /// Legt ein Bild auf das, was schon da ist. p: So liegt der Kopf vermutlich. move: So weit rücken die Punkte am Kopf noch.
+    private func lay(_ list: [Bit], _ p: HeadPose, turn: Double, shift: Double) -> Fit {
         var f = Fit()
-        let hop = max(1, list.count / 3200)
-        for n in 0..<16 {
-            var s = HeadMap.Solver(turn: turn, shift: 60), e2: Float = 0
-            let gate: Float = n < 3 ? 40 : n < 6 ? 20 : n < 9 ? 12 : 8, soft = gate * gate * 0.16
+        let back = p.inverse, mid = P3(0, 5, HeadMap.axis), hop = max(1, list.count / 3000)
+        for n in 0..<14 {
+            var s = HeadMap.Solver(turn: turn, shift: shift), e2: Float = 0
+            let gate: Float = n < 3 ? 22 : n < 6 ? 14 : 9, soft = gate * gate * 0.16, now = f.move.after(back)
             (f.hits, f.all) = (0, 0)
             for i in stride(from: n % hop, to: list.count, by: hop) {
-                let p = f.move.out(list[i].p), at = HeadMap.place(p), y = Int(at.row.rounded()), x = Int(at.col.rounded()) % HeadMap.cols
-                guard y >= 2, y < HeadMap.rows - 2 else { continue }
+                let q = now.out(list[i].p), at = HeadMap.place(q), y = Int(at.row.rounded()), x = Int(at.col.rounded()) % HeadMap.cols
+                guard y >= 2, y < HeadMap.rows - 2, at.r > 10, at.r < (q.y < -92 ? 118 : 165) else { continue }
                 let k = y * HeadMap.cols + x
                 guard w[k] > 0.8, let m = normal(y, x) else { continue }
                 f.all += 1
-                let e = (p - HeadMap.point(Float(y), Float(x), r[k])).dot(m)
+                let e = (q - HeadMap.point(Float(y), Float(x), r[k])).dot(m)
                 guard abs(e) < gate else { continue }
-                s.add(p, m, e, list[i].w / (1 + e * e / soft))
+                s.add(q, m, e, list[i].w / (1 + e * e / soft))
                 f.hits += 1
                 e2 += abs(e)
             }
             f.rest = f.hits > 0 ? e2 / Float(f.hits) : 99
-            guard f.all >= 200, let d = s.solve(off: f.move.small) else { break }
+            guard f.all >= 200, let d = s.solve(off: f.move.small, gone: f.move.out(mid) - mid) else { break }
             f.move = d.after(f.move)
-            if n > 9, d.t.size < 0.02, d.small.size < 0.0003 { break }
+            if n > 7, d.t.size < 0.03, d.small.size < 0.0004 { break }
         }
         return f
     }
@@ -373,16 +480,19 @@ final class HeadBuilder {
     }
 
     /// Je Stelle gilt, was die meisten Bilder sagen. Einzelne Ausreißer ändern nichts, und liegt der erste daneben, setzt sich die Mehrheit durch.
-    private func put(_ p: P3, _ q: Float, _ t: Float) {
+    /// near: So weit dürfen zwei Bilder auseinanderliegen und trotzdem dasselbe meinen. Bei Haaren ist das mehr als bei Haut.
+    private func put(_ p: P3, _ q: Float, _ t: Float, near: Float = 4, keep: [Float]? = nil) {
         let at = HeadMap.place(p), y = Int(at.row.rounded()), x = Int(at.col.rounded()) % HeadMap.cols
-        guard y >= 0, y < HeadMap.rows else { return }
+        guard y >= 0, y < HeadMap.rows, at.r < (p.y < -92 ? 118 : 172) else { return }
         let k = y * HeadMap.cols + x, v = at.r
+        // Was von vorn schon gut gemessen ist, verwischt ein Bild von der Seite nur
+        if let keep, keep[k] >= 3 { return }
         if w[k] == 0 {
             (r[k], w[k]) = (v, q)
-        } else if abs(v - r[k]) < 4 {
+        } else if abs(v - r[k]) < near {
             r[k] += (v - r[k]) * q / (w[k] + q)
             w[k] = min(50, w[k] + q)
-        } else if doubt[k] > 0, abs(v - other[k]) < 4 {
+        } else if doubt[k] > 0, abs(v - other[k]) < near {
             other[k] += (v - other[k]) * q / (doubt[k] + q)
             doubt[k] += q
             if doubt[k] > w[k] * 1.2 { (r[k], w[k], other[k], doubt[k]) = (other[k], doubt[k], r[k], w[k]) }
@@ -423,6 +533,8 @@ final class HeadBuilder {
         let c = HeadMap.cols
         var m = HeadMap()
         for k in 0..<HeadMap.count where w[k] >= 0.8 { m.r[k] = r[k]; m.seen[k] = min(1, 0.4 + w[k] / 12) }
+        // Zu ungenau, um daran Veränderungen zu messen
+        if let hind { for k in 0..<HeadMap.count where hind[k] < 0.8 && m.seen[k] > 0 { m.seen[k] = min(0.28, m.seen[k]) } }
         // Was mit seinen Nachbarn nichts zu tun hat, ist ein Krümel
         let old = m
         for i in 0..<HeadMap.rows {

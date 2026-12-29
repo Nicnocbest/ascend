@@ -67,12 +67,14 @@ struct HeadPose: Equatable {
 /// Der Kopf, rundherum aufgeschnitten wie das Etikett einer Dose: für jede Höhe und jeden Winkel der Abstand von einer senkrechten Achse in seiner Mitte.
 /// So ergeben sich die Punktreihen von allein, und zwei Scans lassen sich Stelle für Stelle vergleichen.
 struct HeadMap: Equatable {
-    static let rows = 208, cols = 480
+    static let rows = 232, cols = 480
+    /// Bis Version 1.9 gab es oben so viele Reihen weniger. Mit Locken war der Kopf dann flach abgeschnitten.
+    private static let added = 24
     static let count = rows * cols
     /// mm von Reihe zu Reihe
     static let step: Float = 1.5
     /// Höhe der obersten Reihe und Lage der Achse
-    static let top: Float = 165, axis: Float = -55
+    static let top: Float = 201, axis: Float = -55
     static let turn = 2 * Float.pi / Float(cols)
 
     private static let sines = (0..<cols).map { sin(Float($0) * turn) }
@@ -159,11 +161,14 @@ struct HeadMap: Equatable {
     init?(_ d: Data) {
         let b = [UInt8](d)
         func two(_ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
-        guard b.count >= Self.head, Data(b[0..<4]) == Self.mark, b[4] == 1, two(6) == Self.rows, two(8) == Self.cols else { return nil }
-        let rated = b[5] == 1
-        guard b.count == Self.head + Self.count * (rated ? 3 : 2) else { return nil }
-        for i in 0..<Self.count { r[i] = Float(two(Self.head + 2 * i)) / 64 }
-        if rated { for i in 0..<Self.count { seen[i] = Float(b[Self.head + 2 * Self.count + i]) / 255 } }
+        guard b.count >= Self.head, Data(b[0..<4]) == Self.mark, b[4] == 1, two(8) == Self.cols else { return nil }
+        // Ältere Scans fangen weiter unten an
+        let miss = Self.rows - two(6), rated = b[5] == 1
+        guard miss == 0 || miss == Self.added else { return nil }
+        let skip = miss * Self.cols, n = Self.count - skip
+        guard b.count == Self.head + n * (rated ? 3 : 2) else { return nil }
+        for i in 0..<n { r[skip + i] = Float(two(Self.head + 2 * i)) / 64 }
+        if rated { for i in 0..<n { seen[skip + i] = Float(b[Self.head + 2 * n + i]) / 255 } }
     }
 
     init() {}
@@ -242,9 +247,10 @@ extension HeadMap {
         }
 
         /// off: so weit ist schon gedreht. Dann bremst es nicht nur diesen Schritt, sondern alles zusammen.
-        func solve(off: P3 = P3(0, 0, 0)) -> HeadPose? {
+        func solve(off: P3 = P3(0, 0, 0), gone: P3 = P3(0, 0, 0)) -> HeadPose? {
             guard n > 60 else { return nil }
             var a = m, x = v
+            for (i, o) in [gone.x, gone.y, gone.z].enumerated() { x[i + 3] -= n / (shift * shift) * Double(o) }
             for (i, o) in [off.x, off.y, off.z].enumerated() { x[i] -= n / (turn * turn) * Double(o) }
             for i in 0..<6 {
                 a[i * 7] += n / (i < 3 ? turn * turn : shift * shift)
@@ -365,14 +371,45 @@ extension HeadMap {
                 if a || r[k] == 0 { out.r[k] = soft.r[k] }
             }
         }
-        return out
+        return out.domed
+    }
+
+    /// Von oben sieht die Kamera den Kopf kaum. Hört er dort flach auf, kommt eine Rundung drauf.
+    private var domed: HeadMap {
+        let c = Self.cols
+        func mean(_ i: Int) -> (r: Float, n: Int) { let l = r[(i * c)..<((i + 1) * c)].filter { $0 > 0 }; return (l.isEmpty ? 0 : l.reduce(0, +) / Float(l.count), l.count) }
+        guard let t = (0..<(Self.rows - 40)).first(where: { mean($0).n > c * 7 / 10 }), t > 1 else { return self }
+        // Die oberste volle Reihe ist oft ausgefranst, darunter ist sie ruhig
+        let from = t + 2, wide = mean(from).r
+        guard wide > 14 else { return self }
+        var m = self
+        // Rundherum ruhig, sonst zögen sich einzelne Locken als Rippen bis zur Mitte
+        var rim = (0..<c).map { r[from * c + $0] > 0 ? r[from * c + $0] : wide }
+        for _ in 0..<40 { let o = rim; for j in 0..<c { rim[j] = (o[(j + c - 1) % c] + 2 * o[j] + o[(j + 1) % c]) / 4 } }
+        // So schräg, wie es darunter schon zuläuft, geht es weiter. Sonst säße da ein Deckel.
+        let steep = max(0.9, min(7, (mean(from + 7).r - wide) / (7 * Self.step))), high = max(2, min(Float(from) * Self.step, wide / (2 * steep)))
+        for i in 0..<from {
+            let u = Float(from - i) * Self.step / high, f = u < 1 ? (1 - u).squareRoot() : 0
+            for j in 0..<c {
+                let k = i * c + j
+                // Gemessenes oben drüber bleibt, wenn es weiter außen liegt
+                if f > 0, r[k] < rim[j] * f || seen[k] < 0.02 { m.r[k] = max(2, rim[j] * f) } else if f == 0 { m.r[k] = 0; m.seen[k] = 0 }
+            }
+        }
+        return m
+    }
+
+    /// So hoch reicht der Kopf mit Haaren, in mm über der Mitte vom Gesicht
+    var peak: Float {
+        let c = Self.cols
+        return (0..<Self.rows).first { i in r[(i * c)..<((i + 1) * c)].contains { $0 > 0 } }.map { Self.height(Float($0)) } ?? 0
     }
 
     /// Wie viel vom Hinterkopf wirklich gemessen ist, 0 bis 1
     var behind: Float {
         var got = 0, all = 0
         for i in stride(from: Int(Self.row(92)), through: Int(Self.row(-36)), by: 3) {
-            for j in stride(from: 140, through: 340, by: 4) { all += 1; if seen[i * Self.cols + j] > 0.3 { got += 1 } }
+            for j in stride(from: 140, through: 340, by: 4) { all += 1; if seen[i * Self.cols + j] > 0.15 { got += 1 } }
         }
         return Float(got) / Float(all)
     }
