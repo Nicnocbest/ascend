@@ -29,6 +29,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Ascend-IPA, path: Ascend.ipa }
       - name: Simulator
+        # Weniger als die Zeit für alles zusammen, sonst gehen die fertigen Bilder verloren
+        timeout-minutes: 42
         env: { MSG: "${{ github.event.head_commit.message }}" }
         run: |
           xcodebuild -project Ascend.xcodeproj -scheme Ascend -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \

@@ -22,7 +22,7 @@ shot() { # Name, Wartezeit, Argumente
   xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
   # Noch alles schwarz? Dann war der Mac langsam
   local n; for n in 1 2 3 4 5 6; do
-    [ "$(stat -f%z "$OUT/$name.png" 2>/dev/null || echo 0)" -lt 150000 ] || break
+    [ "$(stat -f%z "$OUT/$name.png" 2>/dev/null || echo 0)" -lt 60000 ] || break
     sleep 5; xcrun simctl io "$DEV" screenshot --type=png "$OUT/$name.png" >/dev/null 2>&1
   done
 }
