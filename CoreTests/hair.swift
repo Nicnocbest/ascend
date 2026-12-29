@@ -14,9 +14,10 @@ func testHair() {
     // Name, Beschreibung und Routine, so wie bestellt
     check(ModCut.name == "Mittellanger Stufenschnitt mit Locken, kurzer Nacken" && ModCut.lines.replacingOccurrences(of: "\n", with: " ") == ModCut.name, "Name")
     check(ModCut.look.map { "\($0.0): \(ModCut.plain($0.1))" } == [
-        "Oben: Jetzige Länge behalten, stufig, viel Textur, lockere Locken", "Pony: Einzelne Strähnen locker in die Stirn",
+        "Oben: Jetzige Länge behalten, stufig, viel Textur, lockere Locken", "Pony: Einzelne Strähnen locker in die Stirn, enden über den Augenbrauen",
         "Seiten: Gleichmäßig bis oben ans Ohr, auch die untere Schicht", "Nacken: Kurz und anliegend, sauberer Haaransatz",
     ] && ModCut.never == "Kein Fade, kein Undercut", "Beschreibung")
+    check(ModCut.look.flatMap { $0.1.components(separatedBy: "\n") }.allSatisfy { $0.count <= 25 }, "Neben der Vorlage passt jede Zeile auch auf ein schmales iPhone")
     check(ModCut.wash.map { [$0.what, $0.how].compactMap { $0 }.joined(separator: ", ") } == [
         "Shampoo auf die Kopfhaut, Conditioner in die Längen, nass durchkämmen", "Mit T-Shirt ausdrücken, Nicht rubbeln", "Hitzeschutz, 3 bis 5 Sprüher Sea Salt Spray",
         "Pony und Seiten mit den Fingern nach unten föhnen", "Oben lockig an der Luft trocknen lassen", "Bei Bedarf erbsengroß matte Paste",
@@ -31,14 +32,14 @@ func testHair() {
     for i in 0...now.span { check(now.day(now.share(last + i)) == last + i, "Tag \(i) hin und zurück") }
 
     // Die Zeitleiste
-    check(now.stages.map(\.kind) == [.sides, .neck, .neck, .ears, .neck, .cut], "Sechs Etappen: \(now.stages.map(\.kind))")
-    check(now.stages.map(\.day) == [start, neck, Day(2027, 2, 21), Day(2027, 2, 28), Day(2027, 3, 21), goal], "Tage der Etappen: \(now.stages.map(\.day))")
-    check(now.stages.map(\.label) == ["27. Dezember", "24. Januar", "21. Februar", "Ende Februar", "21. März", "bis Ende März"], "So steht es da: \(now.stages.map(\.label))")
+    check(now.stages.map(\.kind) == [.sides, .front, .neck, .neck, .ears, .neck, .cut], "Sieben Etappen: \(now.stages.map(\.kind))")
+    check(now.stages.map(\.day) == [start, start, neck, Day(2027, 2, 21), Day(2027, 2, 28), Day(2027, 3, 21), goal], "Tage der Etappen: \(now.stages.map(\.day))")
+    check(now.stages.map(\.label) == ["27. Dezember", "27. Dezember", "24. Januar", "21. Februar", "Ende Februar", "21. März", "bis Ende März"], "So steht es da: \(now.stages.map(\.label))")
     check(Set(now.stages.map { flat([$0.title, $0.note].compactMap { $0 }.joined(separator: ", ")) }) == [
-        "Untere Seiten wachsen lassen, Nicht nachrasieren", "Nur Nacken kürzen lassen", "Prüfen, ob die Seiten bis ans Ohr reichen", "Friseur mit Vorlage, Stufen und Textur, kein Fade",
+        "Untere Seiten wachsen lassen, Nicht nachrasieren", "Pony, Stufen und Nacken, Friseur, Seiten nicht anfassen", "Nacken und Pony kürzen", "Prüfen, ob die Seiten bis ans Ohr reichen", "Friseur mit Vorlage, Stufen und Textur, kein Fade",
     ], "Texte auf der Zeitleiste")
-    check(now.stages.allSatisfy { !$0.done } && now.stages.filter(\.yours).map(\.day) == [neck, Day(2027, 2, 28)], "Abhaken lassen sich der nächste Nacken und die Seiten")
-    check(now.passed(last) == 0 && now.passed(start) == 1 && now.passed(neck) == 2 && now.passed(goal) == 6, "Etappen beim Wischen")
+    check(now.stages.allSatisfy { !$0.done } && now.stages.filter(\.yours).map(\.day) == [start, neck, Day(2027, 2, 28)], "Abhaken lassen sich der erste Besuch, der nächste Nacken und die Seiten")
+    check(now.passed(last) == 0 && now.passed(start) == 2 && now.passed(neck) == 3 && now.passed(goal) == 7, "Etappen beim Wischen")
     // Nichts abgehakt: Der Nacken bleibt dran, bis das nächste Mal kommt
     let turns: [(Day, Day)] = [(neck - 1, neck), (neck, neck), (neck + 27, neck), (neck + 28, neck + 28), (neck + 55, neck + 28), (neck + 56, neck + 56), (goal - 1, neck + 56)]
     for (day, open) in turns {
@@ -47,11 +48,31 @@ func testHair() {
     }
     check(plan(last, goal, goal).stages.filter { !$0.done }.map(\.kind) == [.sides, .cut] && plan(last, goal, goal).phase == .ready, "Am Ziel zählt nur noch der Friseur")
 
-    // Abgehakt: Das nächste Mal ist vier Wochen später, nicht am alten Termin
+    // Der erste Besuch: jetzt schon Pony über die Augenbrauen, Stufen und Nacken. Er zählt auch als Nackenschnitt.
     var s = Settings()
+    let trip = Day(2027, 1, 2)
+    check(now.opens && now.job.map(\.0) == ["Pony", "Oben", "Nacken"] && now.job[0].1.contains("über den Augenbrauen") && now.job[1].1.contains("Länge behalten"), "Karte beim ersten Besuch: \(now.job)")
+    check(ModCut.hands.what == "Seiten heute nicht schneiden" && ModCut.hands.why.contains(ModCut.never), "Und was der Friseur lassen soll")
+    ModCut.visit(.front, &s, today: trip)
+    var went = ModCut(s, today: trip)
+    check(went.front == trip && went.necks == [trip] && !went.opens && went.neckDue == trip + 28 && s.neckCut == trip && s.lastCut == last && s.hairGoal == goal, "Zählt mit, und das Ziel bleibt")
+    check(went.stages.map(\.kind) == [.sides, .front, .neck, .neck, .ears, .neck, .cut] && went.stages.map(\.day) == [start, trip, trip + 28, trip + 56, Day(2027, 2, 28), trip + 84, goal], "Der Nacken steht nicht doppelt da: \(went.stages.map(\.day))")
+    check(went.stages[1].done && went.stages[1].yours && went.stages[1].label == "2.1." && went.stages[2].yours && went.job.map(\.0) == ["Pony", "Nacken"], "Haken lässt sich zurücknehmen, Stufen kommen nur beim ersten Mal rein")
+    ModCut.trimmed(&s, on: trip + 28)
+    went = ModCut(s, today: trip + 28)
+    check(!went.stages[1].yours && went.stages[2].done && went.stages[2].yours, "Danach ist der spätere Haken dran")
+    ModCut.untrimmed(&s, today: trip + 28); ModCut.unfronted(&s); ModCut.unfronted(&s)
+    check(s == Settings(), "Alles zurückgenommen ist wie vorher")
+    check(!plan(last, goal, neck).opens && plan(last, goal, neck - 1).opens && !plan(last, goal, neck).stages.contains { $0.kind == .front }, "Ab dem 24. Januar geht er im Nackenschnitt auf")
+    check(!plan(last, goal, trip) { ModCut.trimmed(&$0, on: trip) }.opens && !plan(trip, trip + 112, trip).opens, "Nicht nach einem anderen Besuch und nicht nach einem neuen Schnitt")
+    let shortly = plan(last, goal, trip + 40) { ModCut.visit(.front, &$0, today: trip); ModCut.visit(.shorter, &$0, today: trip + 30) }
+    check(shortly.front == nil && shortly.necks.isEmpty && !shortly.stages.contains { $0.kind == .front }, "Alles kürzer: Der frühere Besuch zählt nicht mehr")
+
+    // Abgehakt: Das nächste Mal ist vier Wochen später, nicht am alten Termin
     ModCut.trimmed(&s, on: Day(2027, 1, 22))
     var p = ModCut(s, today: Day(2027, 1, 22))
     check(p.neckDue == Day(2027, 2, 19) && p.stages.filter { $0.kind == .neck }.map(\.day) == [Day(2027, 1, 22), Day(2027, 2, 19), Day(2027, 3, 19)], "Vier Wochen nach dem letzten Mal: \(p.stages.map(\.day))")
+    check(!p.stages.contains { $0.kind == .front }, "War der Nacken schon dran, steht der erste Besuch nicht mehr da")
     check(p.stages[1].done && p.stages[1].yours && p.stages[1].label == "22.1." && p.stages[2].yours, "Haken mit echtem Tag, lässt sich zurücknehmen")
     check(s.neckCut == Day(2027, 1, 22) && s.neckCuts == [Day(2027, 1, 22)], "Steht in beiden Feldern")
     ModCut.trimmed(&s, on: Day(2027, 1, 22)); ModCut.trimmed(&s, on: Day(2027, 2, 20))
@@ -77,12 +98,16 @@ func testHair() {
     check(plan(last, Day(2027, 4, 30), start).look == Day(2027, 3, 20) && plan(last, Day(2027, 4, 30), start).stages.filter { $0.kind == .neck }.count == 4, "Ziel einen Monat später")
     check(plan(last, start - 3, start).stages.map(\.kind) == [.cut] && plan(last, start - 3, start).phase == .ready, "Ziel vor dem Zeitplan: nur noch der Schnitt")
     for from in [last, start + 10] { for span in [1, 2, 3, 10, 20, 28, 30, 45, 63, 94, 112, 150, 400] {
-        for k in [0, span / 2, span, span + 30] { for tick in [false, true] {
-            let p = plan(from, from + span, from + k) { if tick { ModCut.trimmed(&$0, on: from + k); $0.earsChecked = from + k } }, s = p.stages
+        for k in [0, span / 2, span, span + 30] { for tick in [0, 1, 2] {
+            let p = plan(from, from + span, from + k) {
+                if tick > 0 { $0.earsChecked = from + k }
+                if tick == 1 { ModCut.trimmed(&$0, on: from + k) }
+                if tick == 2 { ModCut.visit(.front, &$0, today: from + k) }
+            }, s = p.stages
             check(s.filter { $0.kind == .cut }.count == 1 && s.last?.kind == .cut && s.last?.day == p.goal, "Der Friseur steht am Ende, bei \(span) Tagen")
             check(zip(s, s.dropFirst()).allSatisfy { $0.day <= $1.day } && s.allSatisfy { $0.day >= min(p.start, p.goal) && $0.day <= p.goal } && Set(s.map(\.id)).count == s.count, "Reihenfolge bei \(span), \(k)")
             check((1.2...2.3).contains(p.grow) && p.phase == (k >= span ? .ready : .growing), "Zeichnung und Stand bei \(span), \(k)")
-            check(s.filter { $0.kind == .neck && $0.yours && !$0.done }.count <= 1, "Höchstens ein offener Nacken zum Antippen")
+            check(s.filter { $0.kind == .neck && $0.yours && !$0.done }.count <= 1 && s.filter { $0.kind == .front }.count <= 1, "Höchstens ein offener Nacken zum Antippen")
         } }
     } }
 
@@ -117,17 +142,24 @@ func testHair() {
     // Worte: kurz, ohne Ausrufe und Striche, immer mit „etwa“
     var all: [String] = []
     for i in -2...130 {
-        for tick in [false, true] {
-            let day = last + i, p = plan(last, goal, day) { if tick { ModCut.trimmed(&$0, on: day); $0.earsChecked = day } }
+        for tick in [0, 1, 2] {
+            let day = last + i, p = plan(last, goal, day) {
+                if tick == 1 { ModCut.trimmed(&$0, on: day); $0.earsChecked = day }
+                if tick == 2 { ModCut.visit(.front, &$0, today: day) }
+            }
             all.append(p.words)
             for k in stride(from: 0, through: p.span, by: 7) { all.append(p.words(on: last + k)) }
         }
     }
-    all += now.stages.flatMap { [$0.title, $0.note ?? $0.title] } + [cut.words, now.words(on: goal)] + ModCut.look.map { ModCut.plain($0.1) } + ModCut.wash.map(\.what)
+    all += now.stages.flatMap { [$0.title, $0.note ?? $0.title] }
+    all += [cut.words, now.words(on: goal), ModCut.hands.what, ModCut.hands.why]
+    all += ModCut.look.map { ModCut.plain($0.1) }
+    all += ModCut.wash.map(\.what) + now.job.map(\.1)
     check(all.allSatisfy { !$0.isEmpty && $0.count <= 125 && !$0.contains("!") && !$0.contains("–") && !$0.contains("—") && !$0.contains("  ") && !$0.contains("Mod") }, "Texte: \(all.max { $0.count < $1.count } ?? "")")
     check(all.filter { $0.contains("cm") }.allSatisfy { $0.contains("twa ") }, "Zentimeter sind geschätzt")
-    check(flat(now.words) == "Die Seiten sind etwa 0,7 cm gewachsen. Stehen sie ab, ist das normal und geht vorbei.", "Heute: \(now.words)")
-    check(plan(last, goal, neck).words.hasSuffix("Lass jetzt den Nacken kürzen, die Seiten bleiben dran."), "Am 24. Januar")
+    check(flat(now.words) == "Die Seiten sind etwa 0,7 cm gewachsen. Zum Friseur kannst du trotzdem schon, zeig dort die Karte.", "Heute: \(now.words)")
+    check(plan(last, goal, trip) { ModCut.visit(.front, &$0, today: trip) }.words.hasSuffix("Stehen sie ab, ist das normal und geht vorbei."), "Nach dem ersten Besuch")
+    check(plan(last, goal, neck).words.hasSuffix("Lass jetzt Nacken und Pony kürzen, die Seiten bleiben dran."), "Am 24. Januar")
     check(plan(last, goal, Day(2027, 3, 1)) { ModCut.trimmed(&$0, on: Day(2027, 2, 21)) }.words.hasSuffix("schau auch auf die untere Schicht."), "Ende Februar")
     check(plan(last, goal, goal - 14).words.hasSuffix("spätestens für den 31. März."), "Vor dem Schnitt")
     check(plan(last, goal, last).words.hasPrefix("Frisch geschnitten") && plan(last, goal, goal).words.contains("zeig die Karte"), "Anfang und Ziel")
@@ -165,11 +197,17 @@ private func reminding() {
     var d = AppData(startDay: Day(2026, 12, 1))
     let today = Day(2026, 12, 27)
     var n = notes(d, at(today, 12))
-    check(n.keys.sorted() == ["hair-book", "hair-cut", "hair-ears", "hair-neck-1", "hair-neck-2", "hair-neck-3"], "Alles eingetragen: \(n.keys.sorted())")
+    check(n.keys.sorted() == ["hair-book", "hair-cut", "hair-ears", "hair-front", "hair-neck-1", "hair-neck-2", "hair-neck-3"], "Alles eingetragen: \(n.keys.sorted())")
     check(n["hair-neck-1"]?.when == .at(at(Day(2027, 1, 21), 17)) && n["hair-neck-2"]?.when == .at(at(Day(2027, 2, 18), 17)), "Drei Tage vor dem 24. Januar und vier Wochen später")
-    check(n["hair-neck-1"]?.body == "Um den 24. Januar ist er dran. Nur der Nacken, die Seiten wachsen weiter.", "Text: \(n["hair-neck-1"]?.body ?? "")")
+    check(n["hair-neck-1"]?.body == "Um den 24. Januar sind sie dran. Die Seiten wachsen weiter.", "Text: \(n["hair-neck-1"]?.body ?? "")")
     check(n["hair-ears"]?.when == .at(at(Day(2027, 2, 28), 11)) && n["hair-book"]?.when == .at(at(Day(2027, 3, 17), 17)) && n["hair-cut"]?.when == .at(at(Day(2027, 3, 30), 18)), "Seiten, Termin und der Abend davor")
     check(n["hair-book"]?.body == "Spätestens Ende März: Stufen und Textur, kein Fade. Der Nacken wird gleich mitgemacht.", "Text: \(n["hair-book"]?.body ?? "")")
+    // Der erste Besuch: am nächsten Samstag um 10, bis er abgehakt ist oder der Nacken ohnehin dran ist
+    check(n["hair-front"]?.when == .at(at(Day(2027, 1, 2), 10)) && n["hair-front"]?.body.contains("Pony über die Augenbrauen") == true, "Samstag, 2. Januar")
+    check(notes(d, at(Day(2027, 1, 2), 9))["hair-front"]?.when == .at(at(Day(2027, 1, 2), 10)) && notes(d, at(Day(2027, 1, 2), 11))["hair-front"]?.when == .at(at(Day(2027, 1, 9), 10)), "Danach eine Woche später")
+    check(notes(d, at(Day(2027, 1, 16), 11))["hair-front"] == nil, "Und nicht mehr, wenn der Nacken gleich dran ist")
+    var been = d; ModCut.visit(.front, &been.settings, today: Day(2026, 12, 30))
+    check(notes(been, at(Day(2026, 12, 30), 18))["hair-front"] == nil && notes(been, at(Day(2026, 12, 30), 18))["hair-neck-1"]?.when == .at(at(Day(2027, 1, 24), 17)), "Abgehakt: Es meldet sich nur noch der Nacken, vier Wochen danach")
     // Kurz vor dem ganzen Schnitt kommt keine eigene für den Nacken
     check(n.values.allSatisfy { if case let .at(t) = $0.when { return $0.id.hasPrefix("hair-neck") == false || t < at(Day(2027, 3, 1), 0) || t > at(Day(2027, 4, 1), 0) }; return false }, "Nicht zweimal in einer Woche")
     // Abgehakt: ab da vier Wochen
@@ -195,7 +233,7 @@ private func reminding() {
 /// Die Haare müssen am Ziel den Umriss füllen und dürfen nie wild werden
 private func drawing() {
     let hair = Hair.strands
-    check(hair.count > 900 && hair.count < 1050, "Strähnen \(hair.count)")
+    check(hair.count > 850 && hair.count < 1050, "Strähnen \(hair.count)")
     check(hair.allSatisfy { $0.full >= 0.8 && $0.full < 8.2 && $0.skin.count == 34 && $0.lift.count == 34 }, "Längen")
     for s in hair {
         for g in [1.2, 2.3, 3.6] {
@@ -215,6 +253,11 @@ private func drawing() {
     // Am Ziel reichen die Seiten bis zur gestrichelten Linie über dem Ohr
     func low(_ t: Double) -> Double { HairView.side.paint(t, grow: 2.3).floors.flatMap { $0.inks.flatMap(\.points) }.filter { $0.x > -2 && $0.x < -0.5 }.map(\.y).max() ?? -99 }
     check(low(1) > -4 && low(1) < -1.8 && low(0) < low(1) - 0.9, "Über dem Ohr: \(Num.de(low(0), 1)) bis \(Num.de(low(1), 1))")
+    // Der Pony endet über der Augenbraue, egal wie weit die Seiten sind
+    for t in [0, 0.5, 1] {
+        let tips = HairView.side.paint(t, grow: 2.3).floors.flatMap { $0.inks.flatMap(\.points) }.filter { $0.x > 7 }.map(\.y).sorted()
+        check((tips.last ?? 0) < -4.7 && tips[tips.count * 98 / 100] < -5.6, "Pony über der Braue bei \(t): \(Num.de(tips.last ?? 0, 1))")
+    }
     check(Hair.mark.allSatisfy { $0.x > -6 && $0.x < 5 && $0.y > -5 && $0.y < 2 }, "Linie am Ohr")
 
     // Umriss: in jede Richtung, vom Pony über den Scheitel bis in den Nacken

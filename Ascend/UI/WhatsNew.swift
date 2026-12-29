@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.8", key = "newsSeen"
+    private static let version = "1.9", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,14 +44,10 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
-        ("Nicken statt tippen", "Im Training fragt dich die Stimme „Geschafft?“. Du nickst, und der Satz steht drin. Kopfschütteln zieht eine Wiederholung ab."),
-        ("Dein Kopf als Hologramm", "Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten. Du findest ihn unter Journey."),
-        ("Wecker ohne Schlummern", "Er klingelt auch bei Stumm und „Nicht stören“. Ruhe ist erst, wenn du deine Hose und im Bad den Reiniger gescannt hast. Du findest ihn unter Schlaf."),
-        ("Sonnenaufgang im Zimmer", "Verbinde deine WiZ-Lampe. Sie wird 20 Minuten vor dem Wecker langsam hell, und er hört erst auf, wenn sie leuchtet."),
-        ("Mitesser auch auf der Stirn", "Ascend zählt jetzt die kleinen Huckel auf Stirn, Nase und Kinn. Sind es viele, startet unter Haut ein Plan über zwölf Wochen."),
-        ("Haltung misst von allein", "AirPods rein, fertig. Auch wenn du andere Apps benutzt."),
-        ("Stimme im Training", "Mit Kopfhörern hörst du Übung, Gewicht und wann die Pause vorbei ist."),
-        ("Level und Serien", "Jeder Haken bringt Höhenmeter, vom Drachenfels bis zum Mount Everest."),
+        ("Zähne und Mundspülung", "Stehen jetzt morgens und abends vor dem Waschen. Erst spülen, dann putzen, so bleibt das Fluorid auf den Zähnen. Alle 30 Sekunden tippt dein iPhone kurz, dann kommt das nächste Viertel."),
+        ("Salicylsäure nur auf die Nase", "Sag auf Home, dass du sie verträgst, dann ist der Test am Arm vorbei. Danach kommt sie jeden dritten Abend dran."),
+        ("Dein Kopf auch von hinten", "Beim Scan führst du das iPhone danach langsam um den Kopf herum. Es tickt in der Hand, solange die Kamera genug sieht."),
+        ("Jetzt schon zum Friseur", "Pony über die Augenbrauen, Stufen und Nacken, die Seiten bleiben dran. Die Karte in Journey zeigt, was heute gemacht wird."),
     ]
 
     var body: some View {

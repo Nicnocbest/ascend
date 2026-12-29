@@ -61,6 +61,57 @@ func testHead() {
     let share = Float(first.seen.filter { $0 > 0.3 }.count) / Float(HeadMap.count)
     check(share > 0.33 && share < 0.65, "Gemessen und ergänzt bleibt getrennt: \(share)")
 
+    // Ergänzt wird mit Haaren, nicht mit einer Glatze. Und was gemessen ist, bleibt dabei unberührt.
+    func hind(_ m: HeadMap) -> Float {
+        var s: Float = 0, n: Float = 0
+        for i in stride(from: Int(HeadMap.row(80)), to: Int(HeadMap.row(10)), by: 4) { for j in stride(from: 180, to: 300, by: 6) { s += m.r[i * HeadMap.cols + j]; n += 1 } }
+        return s / n
+    }
+    let bald = hind(neutral), hairy = hind(first), real = hind(who)
+    check(hairy > bald + 5 && abs(hairy - real) < 8, "Hinten sind Haare: \(hairy), ohne \(bald), echt \(real)")
+    let redone = first.refilled(neutral)
+    let stirred = zip(zip(redone.r, first.r), first.seen).filter { $1 > 0.03 && abs($0.0 - $0.1) > 1 }.count, known = first.seen.filter { $0 > 0.03 }.count
+    check(stirred * 60 < known && zip(redone.seen, first.seen).allSatisfy { abs($0 - $1) < 0.02 }, "Neu ergänzen lässt Gemessenes in Ruhe, nur am Rand wird es weich: \(stirred) von \(known)")
+    check(neutral.refilled(neutral) == neutral && first.behind < 0.2, "Ohne Messung bleibt es, wie es ist: \(first.behind)")
+    check(HeadMap.hair(-70, 170) == 0 && HeadMap.hair(20, 0) == 0 && HeadMap.hair(100, 20) > 15 && HeadMap.hair(60, 180) > HeadMap.hair(-20, 180), "Haare wachsen da, wo welche hingehören")
+
+    // Danach geht das iPhone einmal um den Kopf. Dabei gibt es kein Gesicht, nur Tiefe und die Drehung vom iPhone.
+    let lens2 = HeadPlay.lens(320), base = { () -> HeadPose in let q = HeadPose(yaw: 0, roll: 90), up = HeadPose(yaw: 0, t: P3(0, 0, -330)); return HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t)) }()
+    func around(_ f: HeadPlay.Fault, gap: ClosedRange<Float>? = nil) -> (HeadBuilder, lost: Int, off: Float) {
+        let b = HeadBuilder()
+        for (n, t) in stride(from: Float(0), to: 18.5, by: 0.95).enumerated() {
+            let v = HeadPlay.turn(t), q = HeadPose(yaw: 0, roll: 90), up = HeadPose(yaw: v.yaw, pitch: v.pitch, t: P3(0, 0, -330))
+            var s = HeadPlay.shot(who, HeadPose(x: q.turned(up.x), y: q.turned(up.y), z: q.turned(up.z), t: q.turned(up.t)), lens2, hard, seed: 5 &+ UInt64(n), time: t, hop: 3)
+            s.turn = HeadPose()
+            _ = b.add(s)
+        }
+        b.goRound()
+        var lost = 0, off: Float = 0
+        for (n, t) in stride(from: Float(0), to: 23.4, by: 0.36).enumerated() where gap?.contains(t) != true {
+            let o = HeadPlay.orbit(t, base), s = HeadPlay.shot(who, o.pose, lens2, f, seed: 700 &+ UInt64(n), time: 19 + t, hop: 3)
+            if b.follow(HeadBlind(depth: s.depth, lens: lens2, turn: o.turn, time: 19 + t)) != .added { lost += 1; continue }
+            let e = o.pose.back(P3(0, 0, 0)) - P3(0, 0, HeadMap.axis)
+            off = max(off, abs(remainder((b.place?.angle ?? 999) - atan2(e.x, e.z) * 180 / .pi, 360)))
+        }
+        return (b, lost, off)
+    }
+    let soft = HeadPlay.Fault(noise: 1.8, holes: 0.2, wild: 0.05), (walk, gone, far) = around(soft, gap: 5...6.4), whole = walk.finish(neutral)
+    let rear = off(whole, who) { y, s in y > -40 && y < 95 && abs(s) > 102 }
+    check(gone == 0 && far < 14, "Findet den Kopf in jedem Bild, auch nach einer Lücke: \(gone) verloren, \(far)° daneben")
+    check(rear < 1.6, "Hinterkopf auf \(rear) mm genau")
+    check(walk.round.allSatisfy { $0 > 0.5 } && whole.behind > 0.85, "Rundherum gesehen: \(whole.behind), \(walk.round.min() ?? 0)")
+    let still = off(whole, who) { y, s in y > -75 && y < 70 && abs(s) < 60 }
+    check(still < 0.7, "Das Gesicht bleibt so genau: \(still) mm")
+    check(HeadBuilder().follow(HeadBlind(depth: [], lens: lens2, turn: HeadPose(), time: 0)) == .lost, "Ohne Gesicht zuerst geht es nicht")
+    check(walk.follow(HeadBlind(depth: .init(repeating: 0, count: 320 * 240), lens: lens2, turn: HeadPose(), time: 60)) == .lost && walk.follow(HeadBlind(depth: .init(repeating: 0.4, count: 320 * 240), lens: lens2, turn: HeadPose(), time: 61)) == .lost, "Eine Wand ist kein Kopf")
+    // Das große Bild wird erst halb so groß und dafür ruhig
+    var rough = HeadPlay.shot(who, base, HeadPlay.lens(640), HeadPlay.Fault(noise: 4, holes: 0.5, wild: 0.1), seed: 9, hop: 3)
+    let calm = HeadBlind(depth: rough.depth, lens: rough.lens, turn: HeadPose(), time: 0).calm, plain = HeadPlay.shot(who, base, HeadPlay.lens(640), hop: 3)
+    var wrong2 = 0, there2 = 0
+    for y in stride(from: 40, to: 200, by: 3) { for x in stride(from: 40, to: 280, by: 3) { let z: Float = plain.depth[2 * y * 640 + 2 * x], c: Float = calm.depth[y * 320 + x], e: Float = c - z; if z < 0.5 { there2 += 1; if c == 0 || max(e, -e) > 0.006 { wrong2 += 1 } } } }
+    check(calm.lens.width == 320 && there2 > 300 && Float(wrong2) / Float(there2) < 0.09, "Ruhiges Tiefenbild: \(wrong2) von \(there2) daneben")
+    rough.depth = []
+
     // Liegt das Bild gespiegelt, merkt er es selbst
     var turned = hard
     turned.way = 2
@@ -177,6 +228,26 @@ func testHead() {
     }
     check(steps == [.first, .second, .down, .up, .done], "Schritte: \(steps)")
     check(g.sign == 1 && g.share > 0.99 && t < 19, "Fertig nach \(t) s")
+    // Und danach um den Kopf herum
+    func lead(_ way: (Float) -> Float, _ from: Float = 0) -> (steps: [RoundGuide.Step], t: Float, guide: RoundGuide) {
+        var g = RoundGuide(), steps: [RoundGuide.Step] = [], cover = [Float](repeating: 0, count: HeadBuilder.slices), t: Float = 0
+        while t < 90, g.step != .done {
+            let a = way(t)
+            for n in cover.indices { cover[n] = max(cover[n], min(1, max(0, (64 - abs(remainder(99 + 6 * Float(n) - a, 360))) / 12))) }
+            if g.add(remainder(a, 360), cover: cover, Double(t)) { steps.append(g.step) }
+            t += 0.1
+        }
+        return (steps, t, g)
+    }
+    let both2 = lead { HeadPlay.round($0).angle }, circle = lead { max(0, $0 - 1.5) * 24 }, other2 = lead { -HeadPlay.round($0).angle }, short = lead { 118 * sin(max(0, $0 - 1) * 0.3) }, none = lead { _ in 3 }
+    check(both2.steps == [.first, .second, .done] && both2.t < 23, "Erst die eine, dann die andere Seite: \(both2.steps) nach \(both2.t) s")
+    check(other2.steps == both2.steps && abs(other2.t - both2.t) < 0.3, "Egal, mit welcher Hand zuerst")
+    check(circle.guide.step == .done && circle.t < 17 && circle.guide.angle > 150, "Einmal ganz herum geht auch: \(circle.t) s bis \(circle.guide.angle)°")
+    check(short.guide.step == .done && short.t < 62, "Wer nicht so weit kommt, wird trotzdem fertig: \(short.t) s, \(short.guide.share)")
+    check(none.guide.step == .done && none.t < 50, "Und wer gar nicht losgeht, hängt nicht fest: \(none.t) s")
+    let ringed = ScanTick.round(.init(repeating: 0, count: 28), at: 90, sign: 1), full = ScanTick.round(.init(repeating: 1, count: 28), at: 0, sign: 1)
+    check(ringed.count == ScanTick.count && ringed[0].light > 0.8 && ringed[48].light < 0.21 && full.allSatisfy { $0.light > 0.8 } && ScanTick.round([], at: 0, sign: 1).isEmpty, "Vorn leuchtet es, hinten erst danach")
+    check((ringed.max { $0.long < $1.long }?.angle ?? 0) * 180 / .pi > 260 && (ScanTick.round(.init(repeating: 0, count: 28), at: 90, sign: -1).max { $0.long < $1.long }?.angle ?? 9) * 180 / .pi < 100, "Der lange Strich steht auf der richtigen Seite")
     var stiff = HeadGuide()
     t = 0
     while t < 60, stiff.step != .done { _ = stiff.add(yaw: -28 * Float(sin(t)), pitch: 11 * Float(sin(t * 0.7)), t); t += 0.05 }

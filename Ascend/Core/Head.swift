@@ -5,6 +5,8 @@ struct HeadScan: Codable, Identifiable, Equatable {
     var id = UUID()
     var day: Day
     var file: String
+    /// Auch von hinten gescannt. nil heißt nein: Die ersten Scans gingen nur von vorn.
+    var back: Bool? = nil
 }
 
 /// Punkt oder Richtung in mm. x zu einer Seite, y nach oben, z aus dem Gesicht heraus. Der Nullpunkt liegt wie bei ARKit hinter der Nasenwurzel.
@@ -52,6 +54,9 @@ struct HeadPose: Equatable {
 
     /// Erst b, dann diese hier
     func after(_ b: HeadPose) -> HeadPose { HeadPose(x: turned(b.x), y: turned(b.y), z: turned(b.z), t: out(b.t)) }
+
+    /// Eine kleine Drehung als Achse mal Winkel im Bogenmaß
+    var small: P3 { P3(y.z - z.y, z.x - x.z, x.y - y.x) * 0.5 }
 
     var inverse: HeadPose {
         let i = HeadPose(x: P3(x.x, y.x, z.x), y: P3(x.y, y.y, z.y), z: P3(x.z, y.z, z.z), t: P3(0, 0, 0))
@@ -236,9 +241,11 @@ extension HeadMap {
             n += k
         }
 
-        func solve() -> HeadPose? {
+        /// off: so weit ist schon gedreht. Dann bremst es nicht nur diesen Schritt, sondern alles zusammen.
+        func solve(off: P3 = P3(0, 0, 0)) -> HeadPose? {
             guard n > 60 else { return nil }
             var a = m, x = v
+            for (i, o) in [off.x, off.y, off.z].enumerated() { x[i] -= n / (turn * turn) * Double(o) }
             for i in 0..<6 {
                 a[i * 7] += n / (i < 3 ? turn * turn : shift * shift)
                 for j in 0..<i { a[i * 6 + j] = a[j * 6 + i] }
@@ -298,20 +305,53 @@ extension HeadMap {
         return out
     }
 
-    /// Wo nichts gemessen ist, kommt der neutrale Kopf hin, auf deine Größe gebracht. Der Übergang ist weich.
+    /// Wie dick Haare üblicherweise aufliegen, in mm: oben viel, über den Ohren weniger, im Nacken kurz. 0: Da wachsen keine.
+    static func hair(_ y: Float, _ side: Float) -> Float {
+        func soft(_ x: Float) -> Float { let t = max(0, min(1, x)); return t * t * (3 - 2 * t) }
+        let b = abs(side)
+        // Haaransatz: vorn hoch, an der Schläfe runter, über das Ohr und dahinter bis in den Nacken
+        let line: Float = b < 34 ? 74 : b < 62 ? 74 - (b - 34) * 0.9 : b < 82 ? 49 - (b - 62) * 0.35 : b < 100 ? 42 : 42 - soft((b - 100) / 30) * 86
+        return soft((y - line) / 18) * (6 + 17 * soft((y + 20) / 100))
+    }
+
+    /// Kleine Wellen für ergänzte Haare, etwa −1 bis 1. Glatt wie eine Glatze sähe es sonst aus.
+    private static func curl(_ y: Float, _ a: Float) -> Float {
+        let u = y + 7 * sin(a * 9) + 4 * sin(a * 23 + 1), v = a * 100 + 6 * sin(y * 0.09) + 3 * sin(y * 0.23 + 2)
+        return 0.6 * sin(v * 0.33 + 1.6 * sin(u * 0.13)) * cos(u * 0.17 + 1.2 * sin(v * 0.11)) + 0.4 * sin(v * 0.71 - u * 0.21)
+    }
+
+    /// Wo nichts gemessen ist, kommt der neutrale Kopf hin, auf deine Größe gebracht. Wo Haare wachsen, kommen welche dazu, so dick wie da, wo die Kamera sie gesehen hat.
+    /// Der Übergang ist weich.
     func filled(_ neutral: HeadMap) -> HeadMap {
-        let base = neutral.matched(to: self).raised(to: self), c = Self.cols
-        var q = [Float](repeating: 0, count: Self.count), w = q
-        for k in 0..<Self.count where r[k] > 0 && base.r[k] > 0 { q[k] = max(0.6, min(1.6, r[k] / base.r[k])); w[k] = 1 }
+        let c = Self.cols, fits = neutral.matched(to: self), base = fits.raised(lift(over: fits))
+        var thick = [Float](repeating: 0, count: Self.count), sizes: [Float] = []
+        for i in 0..<Self.rows {
+            for j in 0..<c {
+                let k = i * c + j
+                guard base.r[k] > 0 else { continue }
+                thick[k] = Self.hair(Self.height(Float(i)), Self.degrees(j))
+                if r[k] > 0, thick[k] > 8 { sizes.append((r[k] - base.r[k]) / thick[k]) }
+            }
+        }
+        sizes.sort()
+        let size: Float = sizes.count > 300 ? max(0.45, min(1.7, sizes[sizes.count / 2])) : 1
+        var coat = base.r, q = [Float](repeating: 0, count: Self.count), w = q
+        for k in 0..<Self.count where coat[k] > 0 {
+            coat[k] += thick[k] * size
+            if r[k] > 0 { q[k] = max(0.6, min(1.6, r[k] / coat[k])); w[k] = 1 }
+        }
         q = Self.spread(q, w)
+        let away = distance
         var out = HeadMap()
         for i in 0..<Self.rows {
             for j in 0..<c {
                 let k = i * c + j
                 if r[k] > 0 {
                     (out.r[k], out.seen[k]) = (r[k], max(0.02, seen[k]))
-                } else if base.r[k] > 0 {
-                    out.r[k] = base.r[k] * q[k]
+                } else if coat[k] > 0 {
+                    // Unter Haaren gilt bald nur noch, was dort üblich ist. Sonst zöge ein schmales Stück am Rand den ganzen Hinterkopf mit.
+                    let hairy = min(1, thick[k] / 6), near = exp(-away[k] / 26), f = q[k] * (1 - hairy) + (1 + (q[k] - 1) * near) * hairy
+                    out.r[k] = coat[k] * f + 3.4 * hairy * min(1, away[k] / 12) * min(1, coat[k] / 60) * Self.curl(Self.height(Float(i)), Float(j) * Self.turn)
                 }
             }
         }
@@ -328,17 +368,56 @@ extension HeadMap {
         return out
     }
 
-    /// Haare können höher stehen als der neutrale Kopf. Dann wird er oberhalb der Stirn so weit gestreckt.
-    private func raised(to o: HeadMap) -> HeadMap {
-        let c = Self.cols
-        func full(_ m: HeadMap, _ i: Int) -> Int { m.r[(i * c)..<((i + 1) * c)].reduce(0) { $0 + ($1 > 0 ? 1 : 0) } }
-        let brow = Int(Self.row(55))
-        guard let top = (0..<Self.rows).first(where: { full(o, $0) > 14 }), let mine = (0..<Self.rows).first(where: { full(self, $0) > 14 }), top < mine, mine + 12 < brow else { return self }
-        var m = self
-        let k = Float(brow - mine) / Float(brow - top + 1)
-        for i in 0..<brow {
-            for j in 0..<c { m.r[i * c + j] = i < top - 1 ? 0 : radius(Float(brow) - Float(brow - i) * k, Float(j)) ?? 0 }
+    /// Wie viel vom Hinterkopf wirklich gemessen ist, 0 bis 1
+    var behind: Float {
+        var got = 0, all = 0
+        for i in stride(from: Int(Self.row(92)), through: Int(Self.row(-36)), by: 3) {
+            for j in stride(from: 140, through: 340, by: 4) { all += 1; if seen[i * Self.cols + j] > 0.3 { got += 1 } }
         }
+        return Float(got) / Float(all)
+    }
+
+    /// Ein früherer Scan, neu ergänzt. Gemessenes bleibt, wie es ist.
+    func refilled(_ neutral: HeadMap) -> HeadMap {
+        var m = self
+        for k in 0..<Self.count where seen[k] < 0.015 { (m.r[k], m.seen[k]) = (0, 0) }
+        return m.r.contains { $0 > 0 } ? m.filled(neutral) : self
+    }
+
+    /// Wie weit es von jeder Stelle bis zum nächsten Gemessenen ist, ungefähr in mm
+    private var distance: [Float] {
+        let c = Self.cols, across: Float = 1.3, up = Self.step, both: Float = 2
+        var d = r.map { $0 > 0 ? Float(0) : 999 }
+        for _ in 0..<2 {
+            for way in [1, -1] {
+                for n in 0..<Self.rows {
+                    let i = way == 1 ? n : Self.rows - 1 - n
+                    for m in 0..<c {
+                        let j = way == 1 ? m : c - 1 - m, k = i * c + j, l = (j - way + c) % c, e = (j + way + c) % c
+                        var v = min(d[k], d[i * c + l] + across)
+                        if n > 0 { let o = (i - way) * c; v = min(v, d[o + j] + up, d[o + l] + both, d[o + e] + both) }
+                        d[k] = v
+                    }
+                }
+            }
+        }
+        return d
+    }
+
+    /// So viele mm stehen die Haare über den neutralen Kopf hinaus. Hat die Kamera oben zu wenig gesehen, gilt ein üblicher Wert.
+    private func lift(over o: HeadMap) -> Float {
+        func top(_ m: HeadMap) -> Int? { (0..<Self.rows).first { i in m.r[(i * Self.cols)..<((i + 1) * Self.cols)].reduce(0) { $0 + ($1 > 0 ? 1 : 0) } > 14 } }
+        guard let mine = top(self), let bare = top(o) else { return 18 }
+        return max(18, min(48, Float(bare - mine) * Self.step + 2))
+    }
+
+    /// Oberhalb der Stirn so weit gestreckt, denn Haare machen den Kopf auch höher
+    private func raised(_ by: Float) -> HeadMap {
+        let c = Self.cols, brow = Int(Self.row(55))
+        guard let mine = (0..<Self.rows).first(where: { i in r[(i * c)..<((i + 1) * c)].contains { $0 > 0 } }), mine + 12 < brow else { return self }
+        let top = max(3, mine - Int((by / Self.step).rounded())), k = Float(brow - mine) / Float(brow - top)
+        var m = self
+        for i in 0..<brow { for j in 0..<c { m.r[i * c + j] = i < top ? 0 : radius(Float(brow) - Float(brow - i) * k, Float(j)) ?? 0 } }
         return m
     }
 
@@ -346,7 +425,11 @@ extension HeadMap {
     private func matched(to o: HeadMap) -> HeadMap {
         var list: [(P3, Bool)] = []
         for i in stride(from: 0, to: Self.rows, by: 4) {
-            for j in stride(from: 0, to: Self.cols, by: 6) where r[i * Self.cols + j] > 0 { list.append((Self.point(Float(i), Float(j), r[i * Self.cols + j]), true)) }
+            for j in stride(from: 0, to: Self.cols, by: 6) where r[i * Self.cols + j] > 0 {
+                // Haare sagen nichts über die Größe, auch nicht ein Pony vor der Stirn
+                let y = Self.height(Float(i)), side = Self.degrees(j)
+                if Self.hair(y, side) == 0, y < 22 || abs(side) > 60 { list.append((Self.point(Float(i), Float(j), r[i * Self.cols + j]), true)) }
+            }
         }
         /// v: Größe, hoch, vor
         func cost(_ v: [Float]) -> Float {

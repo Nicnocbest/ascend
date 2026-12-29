@@ -3,7 +3,8 @@
 set -u
 APP="$1"; OUT="$2"; ID=de.nicnocc.ascend
 mkdir -p "$OUT"
-DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
+# Das iPhone 16e ist so schmal wie das iPhone 15. Nur wenn es fehlt, nehmen wir das etwas breitere iPhone 17.
+DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for n in ('iPhone 16e','iPhone 17') for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name']==n][0])")
 xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl ui "$DEV" appearance dark
 xcrun simctl status_bar "$DEV" override --time 7:02 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3

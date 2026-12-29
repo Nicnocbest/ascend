@@ -63,6 +63,33 @@ enum HeadPlay {
         return (a.1 + (b.1 - a.1) * s, a.2 + (b.2 - a.2) * s)
     }
 
+    /// Wo das iPhone danach um den Kopf herum steht: Winkel in Grad, Höhe und Abstand in mm. Erst an der einen Seite nach hinten, zurück, dann an der anderen.
+    static func round(_ t: Float) -> (angle: Float, high: Float, away: Float) {
+        let way: [(Float, Float, Float, Float)] = [(0, 0, 10, 330), (1.2, 0, 10, 330), (4.5, 88, 20, 310), (8, 172, 45, 290), (8.8, 174, 60, 290), (12, 92, 25, 320), (15, 0, 5, 340), (18.4, -90, 15, 300), (22, -172, 40, 285), (23, -174, 55, 285), (30, 0, 0, 330)]
+        guard let n = way.firstIndex(where: { $0.0 > t }), n > 0 else { return (0, 0, 330) }
+        let a = way[n - 1], b = way[n], u = (t - a.0) / (b.0 - a.0)
+        return (a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u, a.3 + (b.3 - a.3) * u)
+    }
+
+    /// Ein Bild von dort: die Lage des Kopfs vor der Kamera und wie die Kamera im Raum gedreht ist. home: So stand der Kopf vor der Kamera, als das iPhone noch vorn war.
+    static func orbit(_ t: Float, _ home: HeadPose, sway: Float = 1) -> (pose: HeadPose, turn: HeadPose) {
+        let v = round(t), k = Float.pi / 180, mid = P3(0, 5, HeadMap.axis)
+        // Niemand hält ganz still, und genau in die Mitte zielt auch keiner
+        let aim = P3(18 * sin(t * 1.3), 14 * cos(t * 0.9), 10 * sin(t * 0.7)) * sway
+        let at = mid + P3(sin(v.angle * k) * v.away, v.high, cos(v.angle * k) * v.away), back = (at - mid - aim).unit
+        let side = P3(0, 1, 0).cross(back).unit, look = HeadPose(x: side, y: back.cross(side), z: back, t: P3(0, 0, 0))
+        // Vom Kopf aus gesehen, danach in den Raum gelegt
+        var spin = home
+        spin.t = P3(0, 0, 0)
+        var eye = look.after(spin.inverse)
+        eye.t = at
+        let nod = HeadPose(turn: P3(0.03 * sin(t * 0.8), 0.045 * sin(t * 0.5), 0.02 * cos(t * 0.6)) * sway, t: P3(5 * sin(t * 0.9), 3 * sin(t * 1.1), 6 * cos(t * 0.6)) * sway)
+        var turn = home.after(eye)
+        let pose = turn.inverse.after(home.after(nod))
+        turn.t = P3(0, 0, 0)
+        return (pose, turn)
+    }
+
     /// Die Tiefenkamera vom iPhone, bei Bedarf kleiner
     static func lens(_ width: Int = 640) -> HeadLens {
         let k = Float(width) / 640

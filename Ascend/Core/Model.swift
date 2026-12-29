@@ -219,6 +219,8 @@ struct Settings: Codable, Equatable {
     var neckCuts: [Day]? = nil
     /// Nachgesehen, ob die Seiten bis ans Ohr reichen
     var earsChecked: Day? = nil
+    /// Der erste Besuch beim Friseur: Pony über die Augenbrauen, Stufen und Nacken
+    var frontCut: Day? = nil
     /// An Nacken, Seiten und Friseur erinnern. nil heißt: an
     var hairNews: Bool? = nil
     /// Der Wecker. nil heißt: aus

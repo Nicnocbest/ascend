@@ -12,8 +12,8 @@ final class HeadScanner {
         case thin
     }
 
-    /// Was gerade dazwischenkommt
-    enum Snag { case none, face, near, far, fast, mouth }
+    /// Was gerade dazwischenkommt. lost: Auf dem Weg nach hinten ist der Kopf nicht mehr zu finden
+    enum Snag { case none, face, near, far, fast, mouth, lost }
 
     private(set) var step = HeadGuide.Step.look
     /// Wie weit der Kopf schon war: links, rechts, runter, hoch
@@ -23,8 +23,18 @@ final class HeadScanner {
     private(set) var trouble: Trouble?
     /// Der fertige Kopf
     private(set) var result: HeadMap?
+    /// Der Weg um den Kopf. nil: Noch geht es ums Gesicht.
+    private(set) var round: RoundGuide?
+    /// Wie viel vom Hinterkopf schon da ist, Stück für Stück
+    private(set) var cover: [Float] = []
+    /// Jedes neue Stück spürst du in der Hand, denn hinter dem Kopf siehst du das Display nicht
+    var pieces: Int { cover.filter { $0 > 0.5 }.count }
     /// Genug beisammen, um selbst aufzuhören
-    var enough: Bool { share >= 0.6 && step != .done && trouble == nil }
+    var enough: Bool { (round != nil || share >= 0.6) && step != .done && trouble == nil }
+    /// Das iPhone ist gerade nicht vor dem Gesicht
+    var aside: Bool { step != .done && abs(remainder(round?.angle ?? 0, 360)) > 45 }
+    /// Rechts und links im Ring
+    var turn: Float { sign }
 
     /// Was schon da ist, als Punkte
     @ObservationIgnored let model = HoloModel()
@@ -64,7 +74,7 @@ final class HeadScanner {
         eye = nil
     }
 
-    /// Reicht so
+    /// Reicht so. Fehlt nur noch der Hinterkopf, geht es auch ohne.
     func enoughNow() { finish() }
 
     // MARK: Neues von der Kamera
@@ -77,7 +87,9 @@ final class HeadScanner {
             return
         }
         model.now = n.time
-        if let l = n.look { model.look = l; return }
+        if let l = n.look { model.look = l }
+        if round != nil { around(n); return }
+        if n.look != nil { return }
         if let v = n.view {
             // Das iPhone ist beim Scannen ein Spiegel: Drehst du dich nach links, geht auch der Kopf auf dem Display nach links
             model.mirror = sign > 0
@@ -89,6 +101,24 @@ final class HeadScanner {
         if part != guide.part { part = guide.part }
         if abs(share - guide.share) > 0.004 { share = guide.share }
         if news { next() }
+    }
+
+    /// Neues vom Weg um den Kopf
+    private func around(_ n: HeadNews) {
+        guard var g = round, let p = n.place, let c = n.cover else { return }
+        tell(n.snag)
+        let news = g.add(p.angle, cover: c, Double(n.time))
+        // Du siehst den Kopf so, wie ihn das iPhone gerade sieht
+        model.mirror = sign > 0
+        model.aim(-g.angle, 0, 0)
+        (round, cover) = (g, c)
+        guard news else { return }
+        switch g.step {
+        case .first: say("Führ das iPhone jetzt langsam an der Seite vorbei hinter deinen Kopf. Das Display zeigt immer zu dir.")
+        case .second: say("Super. Jetzt langsam zurück nach vorn, und dann mit der anderen Hand auf der anderen Seite nach hinten.")
+        case .done: finish()
+        case .hold: break
+        }
     }
 
     /// Erst melden, wenn es ein paar Bilder lang so ist. Ganz zur Seite gedreht sieht dich die Kamera kurz nicht, das ist in Ordnung.
@@ -103,12 +133,20 @@ final class HeadScanner {
         case .far: say("Etwas näher ran.")
         case .fast: say("Langsamer.")
         case .mouth: say("Mund zu.")
+        case .lost: say("Geh ein Stück zurück.")
         case .none: break
         }
     }
 
     private func next() {
-        guard guide.step != .done else { finish(); return }
+        guard guide.step != .done else {
+            // Vorn ist alles da, jetzt noch von hinten
+            guard let e = eye, e.goRound() else { finish(); return }
+            (step, share, part, snag, bad) = (.up, 1, [1, 1, 1, 1], .none, 0)
+            (round, cover) = (RoundGuide(), .init(repeating: 0, count: HeadBuilder.slices))
+            say("Sehr gut. Jetzt noch der Hinterkopf. Halt den Kopf still und schau geradeaus.")
+            return
+        }
         step = guide.step
         switch step {
         case .first: say("Dreh den Kopf langsam nach links.")
@@ -146,6 +184,9 @@ struct HeadNews {
     var snag = HeadScanner.Snag.none
     /// Die Punkte bis hierher
     var look: HoloModel.Look?
+    /// Auf dem Weg um den Kopf: wo das iPhone steht, und wie viel vom Hinterkopf schon da ist
+    var place: (angle: Float, away: Float)?
+    var cover: [Float]?
     var trouble: HeadScanner.Trouble?
 }
 
@@ -155,6 +196,8 @@ protocol HeadSource: AnyObject {
     var news: ((HeadNews) -> Void)? { get set }
     func start()
     func stop()
+    /// Ab jetzt geht das iPhone um den Kopf. false: Das kann diese Kamera nicht.
+    func goRound() -> Bool
     /// nil: zu wenig gesehen
     func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap?
 }
@@ -185,6 +228,11 @@ final class HeadEye: HeadSource {
         session.pause()
     }
 
+    func goRound() -> Bool {
+        work.goRound()
+        return true
+    }
+
     func finish(_ neutral: HeadMap, onto before: HeadMap?, mirrored: Bool) async -> HeadMap? {
         session.pause()
         return await work.finish(neutral, onto: before, mirrored: mirrored)
@@ -200,6 +248,7 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
     // Nur auf frames
     private var first: Double?, told = 0.0, taken = 0.0
     private var before: (at: Double, front: P3)?
+    private var behind = false
     // Nur auf maths
     private static let key = "head.way"
     private let builder = HeadBuilder(way: UserDefaults.standard.integer(forKey: key))
@@ -235,6 +284,7 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
         let at = frame.timestamp, start = first ?? at
         first = start
         let now = Float(at - start)
+        if behind { round(frame, at, now); return }
         guard let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked else {
             before = nil
             if at - told > 0.03 { told = at; tell(HeadNews(time: now, snag: .face)) }
@@ -249,18 +299,61 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
         guard snag == .none, at - taken >= 0.06, let depth = frame.capturedDepthData, free() else { return }
         taken = at
         guard let map = Self.copy(depth) else { done(); return }
-        // Die Brennweite gilt für das Farbbild, die Tiefenkarte ist kleiner und vielleicht oben und unten beschnitten
-        let k = frame.camera.intrinsics.columns, size = frame.camera.imageResolution, s = Float(map.width) / Float(size.width)
-        let cx = (k.2.x - Float(size.width) / 2) * s + Float(map.width) / 2, cy = (k.2.y - Float(size.height) / 2) * s + Float(map.height) / 2
-        let lens = HeadLens(fx: k.0.x * s, fy: k.1.y * s, cx: cx, cy: cy, width: map.width, height: map.height)
-        let shot = HeadShot(depth: map.values, lens: lens, pose: camera.inverse.after(world), mesh: face.geometry.vertices.map { $0 * 1000 }, time: now)
+        let shot = HeadShot(depth: map.values, lens: Self.lens(frame.camera, map.width, map.height), pose: camera.inverse.after(world), mesh: face.geometry.vertices.map { $0 * 1000 }, time: now, turn: camera.spin)
         maths.async { [self] in
             defer { done() }
             guard builder.add(shot) != .lost, now - drawn > 0.12 else { return }
             // Alle Punkte neu zu setzen kostet mehr, als ein Bild einzurechnen. Achtmal pro Sekunde reicht.
-            drawn = now
-            let l = grid.live(builder)
-            tell(HeadNews(time: now, look: HoloModel.Look(grid: grid, forms: [l.form], born: l.born)))
+            tell(HeadNews(time: now, look: draw(now)))
+        }
+    }
+
+    /// Nur auf maths
+    private func draw(_ now: Float) -> HoloModel.Look {
+        drawn = now
+        let l = grid.live(builder)
+        return HoloModel.Look(grid: grid, forms: [l.form], born: l.born)
+    }
+
+    /// Die Brennweite gilt für das Farbbild, die Tiefenkarte ist kleiner und vielleicht oben und unten beschnitten
+    private static func lens(_ c: ARCamera, _ width: Int, _ height: Int) -> HeadLens {
+        let k = c.intrinsics.columns, size = c.imageResolution, s = Float(width) / Float(size.width)
+        let cx = (k.2.x - Float(size.width) / 2) * s + Float(width) / 2, cy = (k.2.y - Float(size.height) / 2) * s + Float(height) / 2
+        return HeadLens(fx: k.0.x * s, fy: k.1.y * s, cx: cx, cy: cy, width: width, height: height)
+    }
+
+    // MARK: Um den Kopf herum
+
+    func goRound() {
+        frames.async { [self] in (behind, before) = (true, nil) }
+        maths.async { [self] in builder.goRound() }
+    }
+
+    /// Hinter dem Kopf sieht ARKit kein Gesicht, aber Tiefe kommt weiter, und wie das iPhone gedreht ist, weiß es auch. Mehr braucht es nicht.
+    private func round(_ frame: ARFrame, _ at: Double, _ now: Float) {
+        let camera = HeadPose(frame.camera.transform)
+        var snag = HeadScanner.Snag.none
+        if let b = before, at > b.at, acos(max(-1, min(1, b.front.dot(camera.z)))) * 180 / .pi / Float(at - b.at) > 150 { snag = .fast }
+        before = (at, camera.z)
+        guard at - taken >= 0.06, let depth = frame.capturedDepthData, free() else { return }
+        taken = at
+        guard let map = Self.copy(depth) else { done(); return }
+        let lens = Self.lens(frame.camera, map.width, map.height), face = frame.anchors.lazy.compactMap { $0 as? ARFaceAnchor }.first
+        var shot: HeadShot?
+        if snag == .none, let face, face.isTracked {
+            // Solange du fast von vorn zu sehen bist, ist das Gesicht der beste Anhaltspunkt
+            let world = HeadPose(face.transform), v = HeadPose.facing(world, from: camera.t)
+            if abs(v.yaw) < 32, abs(v.pitch) < 32 { shot = HeadShot(depth: map.values, lens: lens, pose: camera.inverse.after(world), mesh: face.geometry.vertices.map { $0 * 1000 }, time: now, turn: camera.spin) }
+        }
+        let blind = HeadBlind(depth: map.values, lens: lens, turn: camera.spin, time: now), wild = snag
+        maths.async { [self, shot] in
+            defer { done() }
+            var got = shot.map(builder.add) ?? .lost
+            // Verwischt es, würde sich das Bild nur falsch anlegen
+            if got == .lost, wild == .none { got = builder.follow(blind) }
+            let place = builder.place, away = place?.away ?? 300
+            let snag: HeadScanner.Snag = wild != .none ? wild : got == .lost ? .lost : away < 215 ? .near : away > 560 ? .far : .none
+            tell(HeadNews(time: now, snag: snag, look: got == .added && now - drawn > 0.2 ? draw(now) : nil, place: place ?? (0, 300), cover: builder.round))
         }
     }
 
@@ -299,6 +392,9 @@ final class HeadWork: NSObject, ARSessionDelegate, @unchecked Sendable {
 }
 
 extension HeadPose {
+    /// Nur die Drehung
+    var spin: HeadPose { HeadPose(x: x, y: y, z: z, t: P3(0, 0, 0)) }
+
     /// ARKit rechnet in Metern
     init(_ m: simd_float4x4) {
         let c = m.columns

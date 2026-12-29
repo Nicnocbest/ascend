@@ -10,12 +10,20 @@ struct ModCut: Equatable {
     /// So soll er aussehen. Neben der Vorlage steht es schmal, deshalb die Umbrüche, auf der Karte für den Friseur ohne, siehe `plain`.
     static let look = [
         ("Oben", "Jetzige Länge behalten,\nstufig, viel Textur,\nlockere Locken"),
-        ("Pony", "Einzelne Strähnen\nlocker in die Stirn"),
-        ("Seiten", "Gleichmäßig bis oben ans Ohr,\nauch die untere Schicht"),
+        ("Pony", "Einzelne Strähnen locker\nin die Stirn, enden über\nden Augenbrauen"),
+        ("Seiten", "Gleichmäßig bis oben\nans Ohr, auch die\nuntere Schicht"),
         ("Nacken", "Kurz und anliegend,\nsauberer Haaransatz"),
     ]
     static func plain(_ s: String) -> String { s.replacingOccurrences(of: "\n", with: " ") }
     static let never = "Kein Fade, kein Undercut"
+
+    /// Was heute beim Friseur dran ist, solange die Seiten noch wachsen. Stufen kommen nur beim ersten Mal rein.
+    var job: [(String, String)] {
+        let layers = [("Oben", "Länge behalten, nur Stufen und Textur rein")]
+        return [("Pony", "Kürzen, bis er über den Augenbrauen endet")] + (necks.isEmpty ? layers : []) + [("Nacken", "Kurz und anliegend, sauberer Haaransatz")]
+    }
+    /// Und was nicht
+    static let hands = (what: "Seiten heute nicht schneiden", why: "Sie wachsen noch bis ans Ohr. \(never).")
 
     /// Der Zeitplan: ab dem 27. Dezember, Ende Februar der Blick auf die Seiten, spätestens Ende März zum Friseur
     static let plan = (start: Day(2026, 12, 27), ears: Day(2027, 2, 28), goal: Day(2027, 3, 31))
@@ -29,6 +37,8 @@ struct ModCut: Equatable {
     var today: Day
     /// Wann der Nacken gekürzt wurde, der Reihe nach
     var necks: [Day]
+    /// Der erste Besuch beim Friseur: Pony, Stufen, Nacken. Der Tag steht auch in `necks`.
+    var front: Day?
     /// Nachgesehen, ob die Seiten bis ans Ohr reichen, und Schnitt fertig
     var ears: Day?
     var done: Day?
@@ -49,6 +59,7 @@ struct ModCut: Equatable {
         // Was vor dem Zeitplan oder vor dem letzten Schnitt war, zählt nicht mehr
         func counts(_ d: Day) -> Bool { d >= Self.plan.start && d > s.lastCut }
         necks = Set((s.neckCuts ?? []) + [s.neckCut].compactMap { $0 }).filter(counts).sorted()
+        front = s.frontCut.flatMap { counts($0) ? $0 : nil }
         ears = s.earsChecked.flatMap { counts($0) ? $0 : nil }
         done = s.modDone.flatMap { counts($0) ? $0 : nil }
     }
@@ -60,8 +71,10 @@ struct ModCut: Equatable {
     var start: Day { max(last, Self.plan.start) }
     var left: Int { goal - today }
     var span: Int { goal - last }
-    /// Wann der Nacken als Nächstes dran ist. Beim fertigen Schnitt wird er mitgemacht.
+    /// Wann Nacken und Pony als Nächstes dran sind. Beim fertigen Schnitt werden sie mitgemacht.
     var neckDue: Day { max(necks.last ?? start, done ?? start) + Self.trim }
+    /// Der erste Besuch steht noch an. Ist bis zum nächsten Nackenschnitt nichts passiert, geht er darin auf.
+    var opens: Bool { front == nil && necks.isEmpty && done == nil && start == Self.plan.start && start < goal && today < min(neckDue, goal) }
     /// Wann du nachsiehst, ob die Seiten reichen. Verschiebst du das Ziel, rückt der Tag im selben Verhältnis mit.
     var look: Day { start + Int((Double((goal - start) * (Self.plan.ears - Self.plan.start)) / Double(Self.least)).rounded()) }
 
@@ -77,7 +90,7 @@ struct ModCut: Equatable {
     // MARK: Zeitleiste
 
     struct Stage: Identifiable, Equatable {
-        enum Kind: Int { case sides, neck, ears, cut }
+        enum Kind: Int { case sides, front, neck, ears, cut }
         var kind: Kind
         /// Das wievielte Mal, nur beim Nacken
         var nr = 0
@@ -91,7 +104,8 @@ struct ModCut: Equatable {
         var title: String {
             switch kind {
             case .sides: return "Untere Seiten wachsen lassen"
-            case .neck: return "Nur Nacken kürzen lassen"
+            case .front: return "Pony, Stufen und Nacken"
+            case .neck: return "Nacken und Pony kürzen"
             case .ears: return "Prüfen, ob die Seiten bis\(Num.gap)ans\(Num.gap)Ohr\(Num.gap)reichen"
             case .cut: return "Friseur mit Vorlage"
             }
@@ -100,6 +114,7 @@ struct ModCut: Equatable {
         var note: String? {
             switch kind {
             case .sides: return "Nicht nachrasieren"
+            case .front: return "Friseur, Seiten nicht anfassen"
             case .cut: return "Stufen und Textur, kein\(Num.gap)Fade"
             case .neck, .ears: return nil
             }
@@ -119,7 +134,10 @@ struct ModCut: Equatable {
         let over = done != nil
         var s: [Stage] = []
         if start < goal { s.append(Stage(kind: .sides, day: start, done: ears != nil || over)) }
-        for (i, d) in necks.enumerated() where d <= goal { s.append(Stage(kind: .neck, nr: i, day: d, done: true, yours: i == necks.count - 1 && !over)) }
+        if let front {
+            if front <= goal { s.append(Stage(kind: .front, day: front, done: true, yours: necks.last == front && !over)) }
+        } else if opens { s.append(Stage(kind: .front, day: start, yours: true)) }
+        for (i, d) in necks.enumerated() where d <= goal && d != front { s.append(Stage(kind: .neck, nr: i, day: d, done: true, yours: i == necks.count - 1 && !over)) }
         let next = Array(stride(from: neckDue.index, to: goal.index, by: Self.trim)).map(Day.init(index:))
         for (i, d) in next.enumerated() {
             let past = over || today >= (i + 1 < next.count ? next[i + 1] : goal)
@@ -154,7 +172,8 @@ struct ModCut: Equatable {
 
     private var advice: String {
         if left <= 14 { return "Mach jetzt einen Termin, spätestens für den \(goal.dayMonth)." }
-        if neckDue <= today { return "Lass jetzt den Nacken kürzen, die Seiten bleiben dran." }
+        if opens { return "Zum Friseur kannst du trotzdem schon, zeig dort die Karte." }
+        if neckDue <= today { return "Lass jetzt Nacken und Pony kürzen, die Seiten bleiben dran." }
         if ears == nil, look <= today { return "Kämm sie glatt nach unten und schau auch auf die untere Schicht." }
         return "Stehen sie ab, ist das normal und geht vorbei."
     }
@@ -214,7 +233,7 @@ struct ModCut: Equatable {
 
     // MARK: Beim Friseur
 
-    enum Visit { case tidy, shorter, mod }
+    enum Visit { case front, tidy, shorter, mod }
 
     /// Der fertige Schnitt steht erst zur Wahl, wenn die Länge fast reicht
     var close: Bool { phase != .cut && left <= 21 }
@@ -222,6 +241,9 @@ struct ModCut: Equatable {
     /// Was der Besuch beim Friseur ändert. Frühere Tage bleiben immer gespeichert.
     static func visit(_ v: Visit, _ s: inout Settings, today: Day) {
         switch v {
+        case .front:
+            s.frontCut = today
+            trimmed(&s, on: today)
         case .tidy: trimmed(&s, on: today)
         case .mod:
             s.modDone = today
@@ -234,6 +256,14 @@ struct ModCut: Equatable {
             s.earsChecked = nil
             s.modDone = nil
         }
+    }
+
+    /// Den ersten Besuch wieder zurücknehmen
+    static func unfronted(_ s: inout Settings) {
+        guard let day = s.frontCut else { return }
+        s.frontCut = nil
+        let l = (s.neckCuts ?? []).filter { $0 != day }
+        (s.neckCuts, s.neckCut) = (l.isEmpty ? nil : l, l.last)
     }
 
     /// Nacken gekürzt

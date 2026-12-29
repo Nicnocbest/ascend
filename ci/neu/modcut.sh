@@ -13,10 +13,10 @@ shot 216-friseur-vorlage 4 -tab 2 -open friseur -vorlage 1
 shot 217-vorlage 4 -tab 2 -open vorlage -vorlage 1
 shot 225-haarziel-feier 9 -tab 0 -done 1 -feast abzeichen -cut done -today 2027-03-31
 # Pflege mit Bildern: Salicylsäure im Gesicht, Test am Unterarm, davor nur Wasser, Frage auf Home, Einrichten
-shot 218-pflege-salicyl 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 1
-shot 219-pflege-test 4 -tab 0 -care serum -acid test -hour 21 -open care-evening -step 1
-shot 220-pflege-wasser 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 0
+shot 218-pflege-salicyl 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 3
+shot 219-pflege-test 4 -tab 0 -care serum -acid test -hour 21 -open care-evening -step 3
+shot 220-pflege-wasser 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 2
 shot 221-pflege-frage 5 -tab 0 -care serum -acid ask -y 420
 shot 222-pflege-einrichten 5 -tab 0 -care serum -acid on -open care-setup
 shot 223-pflege-einrichten-unten 5 -tab 0 -care serum -acid on -open care-setup -y 330
-shot 224-pflege-creme 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 2
+shot 224-pflege-creme 4 -tab 0 -care serum -acid on -hour 21 -open care-evening -step 4

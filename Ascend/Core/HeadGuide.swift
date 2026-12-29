@@ -61,6 +61,50 @@ struct HeadGuide: Equatable {
     }
 }
 
+/// Führt das iPhone um den Kopf: davor anfangen, an einer Seite nach hinten, zurück und an der anderen. Wer es in einem Zug ganz herum schafft, ist auch fertig.
+struct RoundGuide: Equatable {
+    enum Step: Int { case hold, first, second, done }
+
+    private(set) var step = Step.hold
+    /// Wo das iPhone steht, in Grad. Zählt über 180 hinaus weiter, damit nichts springt.
+    private(set) var angle: Float = 0
+    /// Wie viel vom Hinterkopf schon da ist, 0 bis 1
+    private(set) var share: Float = 0
+    /// Die Seite, an der es zuerst nach hinten ging
+    private var side: Float?
+    private var still: Double?, began = 0.0
+
+    /// So weit muss es herum, in Grad. 180 ist genau hinten, aber so weit kommt nicht jeder Arm.
+    static let far: Float = 160
+
+    /// angle: 0 ist vor dem Gesicht, ±180 genau dahinter. cover: `HeadBuilder.round`, t: Sekunden. true: Jetzt ist etwas Neues dran
+    mutating func add(_ now: Float, cover: [Float], _ t: Double) -> Bool {
+        let before = step
+        angle += remainder(now - angle, 360)
+        let half = cover.count / 2, all = cover.isEmpty ? 0 : cover.reduce(0, +) / Float(cover.count)
+        share = max(share, all)
+        switch step {
+        case .hold:
+            guard abs(angle) < 26 else { still = nil; return false }
+            let s = still ?? t
+            still = s
+            if t - s >= 0.6 { (step, began) = (.first, t) }
+        case .first:
+            if side == nil, abs(angle) > 35 { side = angle > 0 ? 1 : -1 }
+            if let s = side, half > 0 {
+                // Die erste Hälfte liegt auf der Seite mit Plus
+                let mine = (s > 0 ? cover.prefix(half) : cover.suffix(half)).reduce(0, +) / Float(half)
+                if angle * s > Self.far && mine > 0.6 || mine > 0.88 || angle * s > 205 { (step, began) = (.second, t) }
+            }
+        case .second, .done: break
+        }
+        // Weiter geht es nicht bei jedem. Wer sich Mühe gegeben hat, bekommt trotzdem ein Ergebnis.
+        if step == .second, all > 0.86 || all > 0.7 && t - began > 14 || t - began > 40 { step = .done }
+        if step == .first, all > 0.86 || t - began > 45 { step = .done }
+        return step != before
+    }
+}
+
 extension HeadPose {
     /// Wie der Kopf für jemanden steht, der von der Kamera aus auf ihn schaut und selbst aufrecht ist. In Grad: zur Seite (plus nach dessen rechts), nach oben, geneigt
     static func facing(_ head: HeadPose, from eye: P3) -> (yaw: Float, pitch: Float, roll: Float) {
@@ -95,6 +139,24 @@ struct ScanTick {
             // Wo es gerade hingeht, sind sie schon etwas heller
             let next = step.rawValue - 1 == k ? 0.42 - 0.2 * off : 0.2
             return ScanTick(angle: Double(n) / Double(count) * 2 * .pi, long: 10 + 9 * lit, light: next + (1 - next) * lit)
+        }
+    }
+
+    /// Der Kopf von oben, die Nase zeigt nach oben. Was gescannt ist, leuchtet, und ein langer Strich zeigt, wo das iPhone gerade ist.
+    /// sign: Dreht sich der Winkel nach links größer, 1, sonst −1. Rechts im Ring ist deine rechte Seite.
+    static func round(_ cover: [Float], at: Float, sign: Float) -> [ScanTick] {
+        guard !cover.isEmpty else { return [] }
+        return (0..<count).map { n in
+            let turn: Float = Float(n) / Float(count) * 360, a: Float = remainder(-turn * sign, 360), w: Float = a < 0 ? a + 360 : a
+            // Vorn und an den Seiten war die Kamera schon
+            var lit: Float = 1
+            if w >= 96, w <= 264 {
+                let slice = Int((w - 96) / 168 * Float(cover.count))
+                lit = min(1, cover[max(0, min(cover.count - 1, slice))] / 0.7)
+            }
+            let off: Float = abs(remainder(w - at, 360)), near: Float = max(0, 1 - off / 7)
+            let long: Float = 10 + 7 * lit + 13 * near, light: Float = max(0.2 + 0.62 * lit, near)
+            return ScanTick(angle: Double(turn) * .pi / 180, long: Double(long), light: Double(light))
         }
     }
 }

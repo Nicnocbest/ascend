@@ -75,6 +75,11 @@ final class AppStore {
             problem = "Deine Daten ließen sich nicht lesen. Die alte Datei liegt noch auf dem iPhone."
         }
         loaded = true
+        // Seit 1.9 gehören Zähne und Mundspülung dazu. Wer das nicht will, schaltet es bei der Pflege aus.
+        if data.care != nil, data.care?.teeth == nil {
+            data.care?.teeth = true
+            data.care?.rinse = true
+        }
         Progression.stock = Rack.half(data.settings.plates)
         let copy = try? FileManager.default.attributesOfItem(atPath: Self.url(Storage.older[0]).path)
         kept = (copy?[.modificationDate] as? Date).map { Day($0) }
@@ -360,6 +365,16 @@ final class AppStore {
             d.care?.acid = a
         }
     }
+
+    /// Die Haut verträgt es, der Test ist damit vorbei. also: Heute oder gestern war es schon drauf
+    func acidFine(also: Bool = false) {
+        let night = CarePlan.day(.evening, now: Demo.now)
+        update { $0.care?.acid?.fine(night, also: also) }
+        Notifier.schedule(data)
+    }
+
+    /// Lieber erst testen, und nicht nochmal fragen
+    func acidTest() { update { $0.care?.acid?.tests = CarePlan.tests } }
 
     func acidOff() {
         update { d in

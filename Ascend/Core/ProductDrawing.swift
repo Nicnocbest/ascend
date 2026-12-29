@@ -2,12 +2,14 @@ import Foundation
 
 /// Womit du dich wäschst, pflegst und stylst. Zu jedem Schritt gehört ein Bild: dein eigenes Foto, eins, das schon in der App liegt, oder eine Zeichnung.
 enum Product: String, CaseIterable, Identifiable {
-    case wash, acid, serum, cream, sun, water, cloth
+    case brush, mouthwash, wash, acid, serum, cream, sun, water, cloth
     case shampoo, conditioner, shirt, heat, salt, dryer, air, paste
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .brush: return "Zahnbürste"
+        case .mouthwash: return "Mundspülung"
         case .wash: return "Reiniger"
         case .acid: return "Serum mit Salicylsäure"
         case .serum: return "Augenserum"
@@ -104,6 +106,13 @@ enum ProductDrawing {
     static func lines(_ p: Product) -> [Line] {
         let foam = [dot(42, 93, 7, tone: 0.7), dot(57, 87, 5, tone: 0.7), dot(56, 104, 8, tone: 0.7)]
         switch p {
+        case .brush:
+            let hairs = [24, 32.5, 41].map { y -> Line in path([41, y, 28, y], tone: 0.7) }
+            return [path([42.4, 16, 27, 16, 25, 18, 25, 47, 27, 49, 42, 49], fill: 0.06), curve([42, 12, 42, 8, 54, 8, 54, 14, 54, 24, 54, 39, 53, 53, 53, 65, 60, 76, 60, 93, 60, 109, 58, 134, 50, 134, 42, 134, 42, 109, 42, 93, 42, 79, 47, 66, 46, 53, 42, 47, 42, 26, 42, 12], closed: true, fill: 0.1),
+                    path([48, 88, 54, 88], tone: 0.7), path([48, 96, 54, 96], tone: 0.7), path([48, 104, 54, 104], tone: 0.7)] + hairs
+        case .mouthwash:
+            return [bottle(24, 76, neck: 12, 46), path([36, 46, 33, 14, 67, 14, 64, 46], closed: true, fill: 0.2), path([42, 22, 43, 40], tone: 0.7), path([50, 22, 50, 40], tone: 0.7), path([58, 22, 57, 40], tone: 0.7),
+                    curve([24, 84, 34, 79, 40, 79, 50, 84, 60, 89, 66, 89, 76, 84], tone: 0.7), dot(44, 104, 4, tone: 0.7), dot(57, 112, 5.5, tone: 0.7), dot(58, 98, 2.6, tone: 0.7)]
         case .wash: return pump(24, 58, 13) + foam
         case .cream: return pump(18, 64, 18) + [drop(50, 100, 11, tone: 0.7)]
         case .acid:

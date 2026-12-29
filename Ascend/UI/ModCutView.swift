@@ -49,7 +49,8 @@ struct ModCutCard: View {
                 Button("Nur der Nacken") { visit(.tidy) }
             } else {
                 if p.close { Button("Der ganze Schnitt") { visit(.mod) } }
-                Button("Nur der Nacken") { visit(.tidy) }
+                if p.opens { Button("Pony, Stufen und Nacken") { visit(.front) } }
+                Button("Nur Nacken und Pony") { visit(.tidy) }
             }
             Button("Alles kürzer") { visit(.shorter) }
             Button("Abbrechen", role: .cancel) {}
@@ -137,6 +138,7 @@ struct ModCutCard: View {
         withAnimation(.snappy) {
             store.hair { d in
                 switch s.kind {
+                case .front: if s.done { ModCut.unfronted(&d) } else { ModCut.visit(.front, &d, today: day) }
                 case .neck: if s.done { ModCut.untrimmed(&d, today: day) } else { ModCut.trimmed(&d, on: day) }
                 case .ears: d.earsChecked = s.done ? nil : day
                 case .sides, .cut: break
@@ -398,8 +400,8 @@ struct HairHead: View {
         case .nothing:
             c.fill(f.path(l.shape), with: .color(color))
             return
-        case .fringe: top = -5.8
-        case .nape: top = 4.0
+        case .fringe: top = -7.2
+        case .nape: top = 3.0
         case .ear: top = -3.2 - 0.3 * still
         }
         let fade = Gradient(colors: [color.opacity(0), color])
@@ -442,36 +444,63 @@ private struct BigCard<Content: View>: View {
     }
 }
 
-/// Karte für den Friseur: die Vorlage, sonst die Zeichnung, und das Wichtigste in großer Schrift
+/// Karte für den Friseur. Wachsen die Seiten noch, steht da nur, was heute dran ist. Zum Schluss die ganze Beschreibung.
 struct BarberCard: View {
+    @Environment(AppStore.self) private var store
     @State private var pictures = Pictures.shared
 
     var body: some View {
-        BigCard(title: ModCut.lines) {
-            if let i = pictures.own(Pictures.goal) {
-                Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 24)).frame(maxWidth: .infinity, maxHeight: 340).padding(.top, 4).padding(.bottom, 14)
-                    .accessibilityLabel("Vorlage")
-            } else {
-                HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22).padding(.bottom, 4)
+        let p = ModCut(store.data.settings, today: store.today)
+        if p.phase == .growing, !p.close {
+            BigCard(title: "Heute beim Friseur") {
+                list(p.job)
+                box(ModCut.hands.what, ModCut.hands.why)
+                Text("So soll es \(ModCut.when(p.goal)) aussehen").font(.subheadline).foregroundStyle(Ink.soft).padding(.top, 26).padding(.bottom, 10)
+                picture
             }
-            ForEach(ModCut.look, id: \.0) { name, text in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.subheadline).foregroundStyle(Ink.soft)
-                    Text(ModCut.plain(text)).font(.title3.weight(.semibold))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 6)
-                .accessibilityElement(children: .combine)
+        } else {
+            BigCard(title: ModCut.lines) {
+                picture.padding(.top, 4).padding(.bottom, 14)
+                list(ModCut.look)
+                box(ModCut.never)
             }
-            Text(ModCut.never).font(.title2.weight(.semibold))
-                .foregroundStyle(.black)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.vertical, 18)
-                .background(.white, in: .rect(cornerRadius: 26))
-                .padding(.top, 12)
         }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let i = pictures.own(Pictures.goal) {
+            Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 24)).frame(maxWidth: .infinity, maxHeight: 340).accessibilityLabel("Vorlage")
+        } else {
+            HairHead(t: 1, warm: false, aim: false).padding(.horizontal, 22)
+        }
+    }
+
+    private func list(_ l: [(String, String)]) -> some View {
+        ForEach(l, id: \.0) { name, text in
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.subheadline).foregroundStyle(Ink.soft)
+                Text(ModCut.plain(text)).font(.title3.weight(.semibold))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Was nicht passieren darf, weiß unterlegt
+    private func box(_ what: String, _ why: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(what).font(.title2.weight(.semibold))
+            if let why { Text(why).font(.body) }
+        }
+        .foregroundStyle(.black)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.vertical, 18)
+        .background(.white, in: .rect(cornerRadius: 26))
+        .padding(.top, 12)
+        .accessibilityElement(children: .combine)
     }
 }
 

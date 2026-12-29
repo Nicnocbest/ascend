@@ -55,6 +55,9 @@ final class HoloModel {
     /// Dreht sich weich dorthin. pitch: nach oben ist plus
     func aim(_ yaw: Float, _ pitch: Float, _ roll: Float) { goal = (yaw, -pitch, roll) }
 
+    /// Nach einer ganzen Runde zählt der Winkel von vorn, sonst dreht er sich beim nächsten Mal erst wieder zurück
+    func unwind() { yaw = remainder(yaw, 360) }
+
     /// Niemand gibt mehr vor, wohin er schaut
     func free() { goal = nil }
 

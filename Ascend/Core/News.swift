@@ -280,7 +280,7 @@ enum News {
     // MARK: Haare
 
     /// Alle Kennungen, die `hair` vergibt
-    static let hairIDs = ["hair-neck-1", "hair-neck-2", "hair-neck-3", "hair-ears", "hair-book", "hair-cut"]
+    static let hairIDs = ["hair-front", "hair-neck-1", "hair-neck-2", "hair-neck-3", "hair-ears", "hair-book", "hair-cut"]
 
     /// Der Nacken alle vier Wochen, Ende Februar der Blick auf die Seiten, dann der Friseur. Was erledigt ist, meldet sich nicht mehr.
     static func hair(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
@@ -294,9 +294,13 @@ enum News {
         // Drei Tage vorher, dann ist noch Zeit für einen Termin. Steht der ganze Schnitt an, wird der Nacken dabei mitgemacht.
         let trims = (0..<8).map { p.neckDue + ModCut.trim * $0 }.filter { date($0 - 3, (17, 0), cal) > now && !(open && abs($0 - p.goal) <= 17) }
         for (i, t) in trims.prefix(3).enumerated() {
-            add("neck-\(i + 1)", t - 3, 17, "Nacken kürzen lassen", "Um den \(t.dayMonth) ist er dran. Nur der Nacken, die Seiten \(open && t < p.goal ? "wachsen weiter" : "bleiben, wie sie sind").")
+            add("neck-\(i + 1)", t - 3, 17, "Nacken und Pony kürzen lassen", "Um den \(t.dayMonth) sind sie dran. Die Seiten \(open && t < p.goal ? "wachsen weiter" : "bleiben, wie sie sind").")
         }
         guard open else { return out }
+        // Der erste Besuch steht noch aus: am nächsten Samstag, da haben die meisten offen
+        if p.opens, let day = (0...7).map({ p.today + $0 }).first(where: { $0.weekday == 5 && date($0, (10, 0), cal) > now }), day < p.neckDue - 3 {
+            add("front", day, 10, "Heute zum Friseur?", "Pony über die Augenbrauen, Stufen und Nacken. Die Seiten bleiben dran, zeig dafür die Karte in Journey.")
+        }
         if p.ears == nil, p.look > p.start, p.look < p.goal {
             add("ears", p.look, 11, "Reichen die Seiten bis ans Ohr?", "Kämm sie glatt nach unten und schau auch auf die untere Schicht. Dann hak es in Ascend ab.")
         }

@@ -18,7 +18,7 @@ enum HeadVault {
 
     static func map(_ file: String) -> HeadMap? {
         if let d = DemoHead.map(file) { return d }
-        return (try? Data(contentsOf: url(file))).flatMap(HeadMap.init)
+        return (try? Data(contentsOf: url(file))).flatMap(HeadMap.init)?.refilled(neutral)
     }
 
     static func delete(_ file: String) { try? FileManager.default.removeItem(at: url(file)) }
@@ -31,7 +31,7 @@ extension AppStore {
     /// Neuer Scan. Pro Tag zählt der letzte.
     func add(_ m: HeadMap) -> Bool {
         guard let file = try? HeadVault.save(m) else { problem = "Der Scan ließ sich nicht speichern. Ist auf dem iPhone noch Platz?"; return false }
-        let s = HeadScan(day: today, file: file)
+        let s = HeadScan(day: today, file: file, back: m.behind > 0.35)
         var gone: [String] = []
         update { gone = HeadPlan.add(s, to: &$0) }
         if save() { gone.forEach(HeadVault.delete) }

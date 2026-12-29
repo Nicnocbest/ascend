@@ -228,6 +228,7 @@ enum FaceMap {
         case .cloth: cloth(c, f, CareDrawing.cloth(at: time, held: !levels.isEmpty))
         case .glide: CareDrawing.glides(at: time, levels).forEach { glide(c, f, $0, time == nil) }
         case nil: break
+        case .brush, .swish: break
         }
     }
 
@@ -529,7 +530,11 @@ struct CareView: View {
     /// Kommt etwas gar nicht ins Gesicht, ist das Produkt das ganze Bild.
     @ViewBuilder private func hero(_ step: CareStep, _ tight: Bool) -> some View {
         let picture = stage == .ready ? step.picture : nil
-        if let picture, step.zones.isEmpty {
+        if step.mouth {
+            mouth(step).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottomTrailing) {
+                if let picture { ProductButton(product: picture).frame(width: tight ? 58 : 74, height: tight ? 82 : 104, alignment: .bottom).id(at).transition(.opacity) }
+            }
+        } else if let picture, step.zones.isEmpty {
             ProductButton(product: picture).padding(.vertical, tight ? 10 : 28).id(at).transition(.opacity)
         } else {
             face(step).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottomTrailing) {
@@ -538,6 +543,12 @@ struct CareView: View {
                 }
             }
         }
+    }
+
+    private func mouth(_ step: CareStep) -> some View {
+        var end: Date?
+        if case let .counting(e) = stage { end = e }
+        return MouthView(motion: step.motion, end: end, seconds: step.seconds ?? 0, done: stage == .after || stage == .finish)
     }
 
     private func face(_ step: CareStep) -> some View {
@@ -598,15 +609,17 @@ struct CareView: View {
     /// Große Ziffern, die man auch vom Waschbecken aus sieht. Darüber steht, welche Stelle dran ist.
     private func count(_ step: CareStep, _ end: Date, _ tight: Bool) -> some View {
         TimelineView(.periodic(from: .now, by: 0.2)) { t in
-            let rest = end.timeIntervalSince(t.date)
+            let rest = end.timeIntervalSince(t.date), gone = Double(step.seconds ?? 0) - rest
             let left = max(0, Int(rest.rounded(.up)))
             VStack(alignment: .leading, spacing: 0) {
-                Text(step.name(after: Double(step.seconds ?? 0) - rest)).font(.title.weight(.bold))
+                Text(step.name(after: gone)).font(.title.weight(.bold))
                 Text("\(left)").font(.tall(tight ? 164 : 200)).lineLimit(1).minimumScaleFactor(0.5).frame(height: tight ? 142 : 172).padding(.leading, -6)
                     .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
                     .accessibilityLabel("Noch \(left) Sekunden")
             }
             .onChange(of: left) { _, n in if n == 0 { timeUp(end) } }
+            // Beim Putzen schaust du nicht aufs Display. Kommt das nächste Viertel, tippt es kurz.
+            .onChange(of: step.part(after: gone)) { a, b in if a != nil, b != nil, left > 0 { beat += 1 } }
         }
     }
 
@@ -671,6 +684,8 @@ struct CareCard: View {
     @State private var setup = false
     /// Kurze Antwort, nachdem ein Serum angekommen ist
     @State private var note: String?
+    /// Die Haut verträgt es, jetzt noch: wann war es zuletzt drauf?
+    @State private var since = false
 
     var body: some View {
         // Hier gelesen und nicht erst im TimelineView, sonst kommt die Antwort manchmal nicht an
@@ -684,6 +699,9 @@ struct CareCard: View {
                     if let parcel {
                         Hairline()
                         question(parcel)
+                    } else if CarePlan.asksAcid(store.data, on: CarePlan.day(.evening, now: Demo.now)) {
+                        Hairline()
+                        trust
                     }
                 } else {
                     row("Pflege einrichten", "Waschen, eincremen, erinnern lassen", nil) { setup = true }
@@ -700,7 +718,7 @@ struct CareCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body.weight(.semibold))
-                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Text(detail).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(type.isAccessibilitySize ? 3 : detail.count > 48 ? 2 : 1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 12)
                 if let done {
@@ -723,23 +741,62 @@ struct CareCard: View {
     }
 
     private func question(_ p: Product) -> some View {
+        ask(p, p == .acid ? "Ist das Serum mit Salicylsäure da?" : "Ist dein Augenserum da?", nil, "Ja, ist da", { arrived(p) }, "Noch nicht") {
+            withAnimation(.snappy) { p == .acid ? store.acidLater() : store.serumLater() }
+        }
+    }
+
+    /// Der Test am Unterarm geht drei Abende. Wer es schon verträgt, macht gleich weiter.
+    @ViewBuilder private var trust: some View {
+        if since {
+            ask(.acid, "Heute oder gestern schon benutzt?", "Zwischen zwei Abenden mit Salicylsäure bleiben zwei frei.", "Ja", { fine(also: true) }, "Nein") { fine(also: false) }
+        } else {
+            ask(.acid, "Verträgst du die Salicylsäure?", "Am Arm oder auf der Nase schon probiert, ohne dass es brennt oder rot wird.", "Ja, alles gut", {
+                let known = store.data.care?.acid?.lately(CarePlan.day(.evening, now: Demo.now)) == true
+                if known { fine(also: false) } else { withAnimation(.snappy) { since = true } }
+            }, "Erst testen") {
+                withAnimation(.snappy) {
+                    store.acidTest()
+                    note = "Drei Abende je ein Tropfen am Unterarm. Steht dann in deiner Anleitung."
+                }
+            }
+        }
+    }
+
+    private func fine(also: Bool) {
+        withAnimation(.snappy) {
+            store.acidFine(also: also)
+            since = false
+            if case let .pause(day) = CarePlan.acid(store.data, on: CarePlan.day(.evening, now: Demo.now)) {
+                note = "Dann geht es am \(day.longName) weiter, jeden dritten Abend auf die Nase."
+            } else {
+                note = "Dann kommt es heute Abend auf die Nase, danach jeden dritten Abend."
+            }
+        }
+    }
+
+    private func ask(_ p: Product, _ title: String, _ more: String?, _ yes: String, _ agree: @escaping () -> Void, _ no: String, _ refuse: @escaping () -> Void) -> some View {
         HStack(spacing: 14) {
             ProductView(product: p).frame(width: 56, height: 84)
             VStack(alignment: .leading, spacing: 12) {
-                Text(p == .acid ? "Ist das Serum mit Salicylsäure da?" : "Ist dein Augenserum da?").font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.body.weight(.semibold))
+                    if let more { Text(more).font(.subheadline).foregroundStyle(Ink.soft) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Button { arrived(p) } label: {
-                        Text("Ja, ist da").font(.subheadline.weight(.semibold)).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: .capsule)
+                    Button(action: agree) {
+                        Text(yes).font(.subheadline.weight(.semibold)).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 46).background(.white, in: .capsule)
                     }
-                    Button { withAnimation(.snappy) { p == .acid ? store.acidLater() : store.serumLater() } } label: {
-                        Text("Noch nicht").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).modifier(Pill()).contentShape(.capsule)
+                    Button(action: refuse) {
+                        Text(no).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).modifier(Pill()).contentShape(.capsule)
                     }
                 }
                 .buttonStyle(RowButton())
             }
         }
         .padding(.vertical, 16)
-        .id(p)
+        .id(title)
         .transition(.opacity)
     }
 
@@ -747,8 +804,9 @@ struct CareCard: View {
         let now = CarePlan.serumStart(store.data, now: Demo.now) == store.today
         withAnimation(.snappy) {
             if p == .acid {
+                // Danach kommt gleich die Frage, ob du es schon verträgst
                 store.acidHere()
-                note = "Heute Abend testest du es kurz am Unterarm. Steht dann in deiner Anleitung."
+                note = nil
             } else {
                 store.serumHere()
                 note = now ? "Das Serum ist jetzt in deiner Anleitung." : "Ab morgen früh ist das Serum in deiner Anleitung."
@@ -834,6 +892,10 @@ struct CareSetup: View {
 
     private var products: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Section_(title: "Zähne").padding(.top, 28).padding(.bottom, 4)
+            habit(.brush, "Zähne putzen", "Morgens und abends, zwei Minuten", care.teeth == true) { care.teeth = care.teeth != true }
+            Hairline()
+            habit(.mouthwash, "Mundspülung", "Vor dem Putzen, damit das Fluorid danach drauf bleibt", care.rinse == true) { care.rinse = care.rinse != true }
             Section_(title: "Das hast du").padding(.top, 28)
             Text("Tipp auf ein Bild, um dein eigenes Foto zu nehmen.").font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2).padding(.bottom, 4)
             item(.wash, .wash, "Mild und ohne Körnchen")
@@ -846,7 +908,32 @@ struct CareSetup: View {
             if care.serumFrom != nil || care.serumDue != nil { name(.serum) }
             Hairline()
             acid
-            if care.acid?.off != true { name(.acid) }
+            if care.acid?.off != true {
+                name(.acid)
+                Toggle(isOn: Binding(get: { care.acid?.wide != true }, set: { on in
+                    var a = care.acid ?? .init()
+                    a.wide = on ? nil : true
+                    care.acid = a
+                })) { two("Nur auf die Nase", "Aus heißt: Stirn, Nase und Kinn") }.frame(minHeight: 72)
+            }
+        }
+    }
+
+    /// Zähne und Mundspülung: an oder aus, mit Bild zum Austauschen
+    private func habit(_ p: Product, _ title: String, _ note: String, _ on: Bool, _ flip: @escaping () -> Void) -> some View {
+        HStack(spacing: 14) {
+            small(p)
+            Button(action: flip) {
+                HStack(spacing: 12) {
+                    two(title, note)
+                    Spacer(minLength: 0)
+                    Tick(done: on)
+                }
+                .frame(minHeight: 84)
+            }
+            .buttonStyle(RowButton())
+            .sensoryFeedback(.selection, trigger: on)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 
@@ -972,7 +1059,7 @@ struct CareSetup: View {
         case let .ordered(day): return "Bestellt, kommt am \(day.longName), \(day.dayMonth)"
         case .ask: return "Bestellt, müsste bald da sein"
         case let .test(n): return "Abends, erst am Unterarm testen. Heute ist Abend \(n) von \(CarePlan.tests)."
-        case .tonight: return "Heute Abend dran, sonst jeden dritten Abend"
+        case .tonight: return care.acid?.wide == true ? "Heute Abend dran, sonst jeden dritten Abend" : "Heute Abend auf die Nase, sonst jeden dritten Abend"
         case let .pause(day): return day == night + 1 ? "Morgen Abend geht es weiter" : "Jeden dritten Abend, wieder am \(day.longName)"
         }
     }
@@ -1001,7 +1088,7 @@ struct CareSetup: View {
             care = c
             morning = s.morningReminder
         } else {
-            care = Care(from: CarePlan.start(store.data, today: store.today))
+            care = Care(from: CarePlan.start(store.data, today: store.today), teeth: true, rinse: true)
         }
         time = Calendar.current.date(from: DateComponents(hour: s.reminderHour, minute: s.reminderMinute)) ?? Date()
     }

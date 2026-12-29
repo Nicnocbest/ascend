@@ -64,14 +64,15 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 - `Core/Head.swift`: Der Kopf ist eine aufgeschnittene Rolle, je Stelle ein Abstand zur Mittelachse in Millimetern. So lassen sich zwei Scans Stelle für Stelle vergleichen, und eine Datei hat nur 300 KB.
 - `Services/HeadScanner.swift`, `Core/HeadBuilder.swift`: setzt aus den Tiefenbildern der Face-ID-Kamera einen Kopf zusammen. ARKits Gesichtsnetz liegt oft ein paar Zentimeter neben der Tiefe, das gleicht jedes Bild für sich aus. Ob das Bild gespiegelt ankommt, findet es selbst heraus.
-- Was die Kamera nicht sieht, meist Hinterkopf und sehr dunkle Haare, füllt der neutrale Kopf `Kopf.bin` auf (aus `Bust.bin`).
+- Von hinten: Nach dem Gesicht geht das iPhone einmal um den Kopf. ARKit liefert Tiefe auch ohne Gesicht, und wie weit sich das iPhone gedreht hat. Den Rest rechnet `HeadBuilder.follow` aus der Form aus, `Core/HeadGuide.swift` (`RoundGuide`) führt mit Stimme und Ticken durch.
+- Was die Kamera nicht sieht, füllt der neutrale Kopf `Kopf.bin` auf (aus `Bust.bin`), dazu Haare in der Dicke, die daneben gemessen wurde.
 - `Core/Hologram.swift` zeichnet die Punkte in reinem Swift, `UI/HologramView.swift` zeigt sie. Unter 2 Millimetern Unterschied leuchtet nichts, das ist Messrauschen.
 - Gespeichert wird nur die Form, kein Foto (`Services/HeadVault.swift`). Ein Scan im Monat, pro Tag zählt der letzte.
 
 **Journey**
 
 - `Core/Story.swift`: links das Startfoto, rechts immer das neueste. Für beide Seiten zählen Fotos ab dem 24. Dezember 2026.
-- `Core/Hair.swift`, `Core/ModCut.swift`: das Haarziel „Mittellanger Stufenschnitt mit Locken, kurzer Nacken“ mit gezeichnetem Kopf, Zeitleiste bis Ende März, Routine für Waschtage und Karte für den Friseur. Alte Felder wie `modCut` bleiben in den Daten stehen. Die Erinnerungen dazu stehen in `News.hair`.
+- `Core/Hair.swift`, `Core/ModCut.swift`: das Haarziel „Mittellanger Stufenschnitt mit Locken, kurzer Nacken“ mit gezeichnetem Kopf, Zeitleiste bis Ende März, Routine für Waschtage und Karte für den Friseur. Solange die Seiten wachsen, zeigt die Karte nur, was heute dran ist: Pony über die Augenbrauen, beim ersten Mal Stufen, Nacken. Alte Felder wie `modCut` bleiben in den Daten stehen. Die Erinnerungen dazu stehen in `News.hair`.
 - `Services/Pictures.swift`: Bilder, die nur auf dem iPhone liegen (Vorlage, Fotos von Produkten). Liegt im Bundle ein Ordner `Produkte` mit `<Name>.png`, nimmt `ProductView` das, sonst zeichnet `Core/ProductDrawing.swift`. Echte Produktfotos gehören nicht ins Repo.
 - `Core/Recap.swift`: der Rückblick am Monatsende
 - Fotos werden nur gedreht und zugeschnitten, nie verzogen. `Core/Perspective.swift` und `Services/PhotoRepair.swift` rechnen einmalig die Fotos zurück, die Version 1.4 schmaler oder breiter gemacht hat.
@@ -98,7 +99,9 @@ Aufgelegt wird nur, was da ist: `Rack` in `Core/Records.swift` kennt die Scheibe
 
 **Pflege und Essen**
 
-- `Core/Care.swift`: welche Schritte wann dran sind und mit welchem Produkt, Kühlen und Ausstreichen, Augenserum, Sonnencreme, Erinnerung zehn Minuten nach dem Training
+- `Core/Care.swift`: welche Schritte wann dran sind und mit welchem Produkt, Kühlen und Ausstreichen, Augenserum, Salicylsäure, Sonnencreme, Erinnerung zehn Minuten nach dem Training
+- Zähne: erst die Mundspülung, dann zwei Minuten putzen, danach nur ausspucken. So rät es der britische Gesundheitsdienst NHS, sonst spült man das Fluorid der Zahnpasta wieder weg. `Core/MouthDrawing.swift` rechnet die 28 Zähne aus, `UI/MouthView.swift` zeichnet sie.
+- Salicylsäure: drei Testabende am Unterarm wie bei The Ordinary beschrieben, oder gleich weiter, wenn du sie verträgst. Dann jeden dritten Abend auf die Nase, vorher nur Wasser.
 - `Core/Food.swift`: vier Vorschläge am Tag, Tauschen, Einkaufszettel. Nichts wird gezählt, es gibt keine Kalorien und kein Körpergewicht.
 - `Core/ScienceTraining.swift`, `ScienceFood.swift`, `ScienceSkin.swift`: die Studien dahinter, mit Link und dem Hinweis, wer mitgemacht hat
 

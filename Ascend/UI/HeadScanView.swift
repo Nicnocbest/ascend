@@ -45,29 +45,44 @@ struct HeadScanView: View {
                 .buttonStyle(.plain).accessibilityLabel(shown ? "Schließen" : "Abbrechen")
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
-            ZStack {
-                Hologram(model: s.model)
-                    .contentShape(.rect)
-                    .gesture(SidePan(changed: { if shown { s.model.drag($0) } }, ended: { s.model.drop() }))
-                ScanRing(part: s.part, step: s.step)
-                    .frame(width: 344, height: 344)
-                    .scaleEffect(shown ? 1.2 : 1)
-                    .opacity(shown || s.trouble != nil ? 0 : 1)
-                    .allowsHitTesting(false)
-            }
-            .frame(minHeight: 360, maxHeight: 452)
-            .padding(.horizontal, -24)
-            .accessibilityHidden(true)
+            stage(s)
             Spacer(minLength: 0)
             words(s)
             buttons(s).padding(.top, 20)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
+        // Hinter dem Kopf liegt die Hand leicht auf dem Display
+        .allowsHitTesting(!s.aside)
         .animation(.snappy(duration: 0.3), value: s.enough)
         .onChange(of: s.result != nil) { _, there in if there { Task { await show(s) } } }
         .sensoryFeedback(.impact(weight: .medium), trigger: s.step) { a, b in b.rawValue > a.rawValue && b != .done }
         .sensoryFeedback(.success, trigger: shown) { _, now in now }
+    }
+
+    /// Der Kopf und der Ring darum
+    private func stage(_ s: HeadScanner) -> some View {
+        ZStack {
+            Hologram(model: s.model)
+                .contentShape(.rect)
+                .gesture(SidePan(changed: { if shown { s.model.drag($0) } }, ended: { s.model.drop() }))
+            ScanRing(ticks: ticks(s))
+                .frame(width: 344, height: 344)
+                .scaleEffect(shown ? 1.2 : 1)
+                .opacity(shown || s.trouble != nil ? 0 : 1)
+                .allowsHitTesting(false)
+        }
+        .frame(minHeight: 360, maxHeight: 452)
+        .padding(.horizontal, -24)
+        .accessibilityHidden(true)
+        .sensoryFeedback(.impact(weight: .medium), trigger: s.round?.step) { a, b in b != nil && a != b }
+        // Hinter dem Kopf siehst du das Display nicht. Jedes neue Stück tickt deshalb in der Hand.
+        .sensoryFeedback(.impact(weight: .light), trigger: s.pieces) { a, b in b > a }
+    }
+
+    private func ticks(_ s: HeadScanner) -> [ScanTick] {
+        guard let r = s.round else { return ScanTick.all(s.part, s.step) }
+        return ScanTick.round(s.cover, at: r.angle, sign: s.turn)
     }
 
     /// Aus dem Gescannten wird der ganze Kopf. Hinter der Linie erscheint, was die Kamera nicht sehen konnte.
@@ -77,6 +92,7 @@ struct HeadScanView: View {
         let m = s.model
         // Ab hier steht er da, wie andere dich sehen
         (m.look, m.mirror, m.zoom) = (look, false, 1.46)
+        m.unwind()
         m.aim(Demo.isOn ? 24 : 0, -4, 0)
         if !calm { m.sweep(2.6, reveal: true) }
         _ = store.add(map)
@@ -109,14 +125,26 @@ struct HeadScanView: View {
         case .thin: return ("Das war zu wenig", "Geh etwas näher ran und dreh den Kopf langsamer.")
         case nil: break
         }
-        if shown { return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "In einem Monat scannst du nochmal und siehst, was sich verändert hat.") }
+        if shown {
+            if let m = s.result, m.behind < 0.35 { return ("Das bist du", "Hinten hat die Kamera zu wenig gesehen, da hat Ascend Haare ergänzt.") }
+            return ("Das bist du", HeadPlan.sorted(store.data).count > 1 ? "Auf der Seite siehst du, was sich verändert hat." : "Rundherum gescannt. In einem Monat siehst du, was sich verändert hat.")
+        }
         switch s.snag {
         case .face: return s.step == .look ? ("Kein Gesicht zu sehen", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg.") : ("Etwas zurückdrehen", "Die Kamera sieht dein Gesicht gerade nicht.")
         case .near: return ("Etwas weiter weg", "Etwa 30 Zentimeter sind gut.")
         case .far: return ("Etwas näher ran", "Etwa 30 Zentimeter sind gut.")
         case .fast: return ("Langsamer", "Sonst verwischt es.")
         case .mouth: return ("Mund zu", "Und möglichst nicht reden.")
+        case .lost: return ("Ein Stück zurück", "Dahin, wo es zuletzt ging, und dann langsamer weiter.")
         case .none: break
+        }
+        if s.step != .done, let r = s.round {
+            switch r.step {
+            case .hold: return ("Jetzt noch hinten", "Halt den Kopf still und das iPhone gerade vors Gesicht.")
+            case .first: return ("Langsam nach hinten", "Führ das iPhone an der Seite vorbei hinter den Kopf. Das Display zeigt immer zu dir.")
+            case .second: return ("Jetzt die andere Seite", "Zurück nach vorn, dann mit der anderen Hand nach hinten.")
+            case .done: break
+            }
         }
         switch s.step {
         case .look: return ("Schau geradeaus", "Halt das iPhone auf Augenhöhe, etwa 30 Zentimeter weg. Brille und Mütze ab.")
@@ -139,7 +167,7 @@ struct HeadScanView: View {
             } else if s.trouble == .broken || s.trouble == .thin {
                 Button("Nochmal versuchen") { round += 1 }.buttonStyle(SolidButton())
             } else if s.enough {
-                quiet("Reicht so") { s.enoughNow() }.transition(.opacity)
+                quiet(s.round != nil && s.pieces < 8 ? "Ohne Hinterkopf fertig" : "Reicht so") { s.enoughNow() }.transition(.opacity)
             }
         }
         .frame(minHeight: 108, alignment: .bottom)
@@ -150,16 +178,14 @@ struct HeadScanView: View {
     }
 }
 
-/// Striche rundherum wie beim Einrichten von Face ID. Sie leuchten auf der Seite, zu der der Kopf schon geschaut hat.
+/// Striche rundherum wie beim Einrichten von Face ID. Sie leuchten auf der Seite, zu der der Kopf schon geschaut hat, und danach da, wo das iPhone schon war.
 private struct ScanRing: View {
-    /// Links, rechts, runter, hoch, je 0 bis 1
-    var part: [Float]
-    var step: HeadGuide.Step
+    var ticks: [ScanTick]
 
     var body: some View {
         Canvas { c, size in
             let r = Double(min(size.width, size.height)) / 2 - 2, x = Double(size.width) / 2, y = Double(size.height) / 2
-            for t in ScanTick.all(part, step) {
+            for t in ticks {
                 let s = sin(t.angle), k = -cos(t.angle)
                 let p = Path { p in
                     p.move(to: CGPoint(x: x + s * r, y: y + k * r))

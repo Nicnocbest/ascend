@@ -81,7 +81,7 @@ struct HeadView: View {
             Text("Dein Kopf aus Licht").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
             Text("Die Face-ID-Kamera tastet deinen Kopf ab, und Ascend baut ihn aus Lichtpunkten nach. Mit einem Scan im Monat siehst du von allen Seiten, was sich verändert.")
                 .foregroundStyle(Ink.soft).padding(.top, 8)
-            Text("Dauert 20 Sekunden. Es entsteht kein Foto, nur die Form, und die bleibt auf dem iPhone.")
+            Text("Dauert eine knappe Minute. Es entsteht kein Foto, nur die Form, und die bleibt auf dem iPhone.")
                 .foregroundStyle(Ink.soft).padding(.top, 10)
             Button("Kopf scannen") { scanning = true }.buttonStyle(SolidButton()).padding(.top, 22)
         }
@@ -108,7 +108,9 @@ struct HeadView: View {
         }
         Text(note(scans)).font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
         let next = HeadPlan.next(store.data) ?? store.today, due = next <= store.today
-        Button(due ? "Neuer Scan" : "Nächster Scan am \(next.dayMonth)") { scanning = true }.buttonStyle(SolidButton(quiet: !due)).padding(.top, 20)
+        // Die ersten Scans gingen nur von vorn. Den Hinterkopf kannst du jederzeit nachholen.
+        let half = scans.last?.back != true
+        Button(due ? "Neuer Scan" : half ? "Auch von hinten scannen" : "Nächster Scan am \(next.dayMonth)") { scanning = true }.buttonStyle(SolidButton(quiet: !due && !half)).padding(.top, 20)
     }
 
     private func note(_ scans: [HeadScan]) -> String {
@@ -178,10 +180,11 @@ struct HoloCard: View {
             .buttonStyle(RowButton())
             .accessibilityLabel(last == nil ? "Hologramm" : "Dein Hologramm")
             Text(words(last)).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            Button(last == nil ? "Kopf scannen" : due ? "Neuer Scan" : "Nächster Scan am \((next ?? store.today).dayMonth)") {
-                if due { scanning = true } else { way.open = .head }
+            let half = last?.back != true
+            Button(last == nil ? "Kopf scannen" : due ? "Neuer Scan" : half ? "Auch von hinten scannen" : "Nächster Scan am \((next ?? store.today).dayMonth)") {
+                if due || half { scanning = true } else { way.open = .head }
             }
-            .buttonStyle(SolidButton(quiet: !due)).padding(.top, 18)
+            .buttonStyle(SolidButton(quiet: !due && !half)).padding(.top, 18)
         }
         .onScrollVisibilityChange(threshold: 0.08) { seen = $0 }
         .onAppear { open = true }

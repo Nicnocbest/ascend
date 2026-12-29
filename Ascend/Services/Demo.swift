@@ -92,13 +92,15 @@ enum Demo {
             d.settings.earsChecked = goal - 30
             if v == "done" { d.settings.modDone = today }
         }
+        // -front 2027-01-02: Da war der erste Besuch beim Friseur, mit Pony und Stufen
+        if let v = value("-front"), let day = Day(iso: v) { ModCut.visit(.front, &d.settings, today: day) }
         // -neck 2027-01-23: An dem Tag wurde der Nacken gekürzt, -rinse 3: drei Schritte vom Waschtag sind abgehakt
         for s in (value("-neck") ?? "").split(separator: ",") { if let day = Day(iso: String(s)) { ModCut.trimmed(&d.settings, on: day) } }
         if let n = value("-rinse").flatMap(Int.init), n > 0 {
             for i in 1...n { ModCut.tick(&d, i, on: today) }
             for i in 1...5 where today.weekday > 0 { ModCut.tick(&d, i, on: today.weekStart) }
         }
-        if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9) }
+        if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9, teeth: true, rinse: true) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2
             var h = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))

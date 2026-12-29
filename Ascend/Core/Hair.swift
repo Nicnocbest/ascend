@@ -136,15 +136,15 @@ enum Head {
     static let middle = Pt(x: 0.35, y: -4.6)
     /// Der fertige Schnitt von der Seite, vom Pony über den Scheitel in den Nacken
     static let goal = curve([
-        10.95, -4.9, 11.05, -6.6, 10.9, -8.4, 10.0, -10.2, 8.7, -12.6, 5.0, -14.95, 0.0, -15.2, -5.4, -15.45, -10.6, -11.9, -10.9, -6.4,
-        -11.0, -4.2, -10.3, -2.0, -9.0, 0.0, -8.0, 1.5, -7.1, 2.9, -6.62, 4.6,
+        11.32, -6.5, 11.5, -7.9, 11.4, -9.4, 10.7, -10.9, 9.4, -13.6, 5.3, -15.8, 0.0, -15.9, -5.6, -16.0, -10.9, -12.3, -11.1, -6.6,
+        -11.2, -4.4, -10.2, -2.4, -8.9, -0.6, -7.9, 0.8, -7.0, 2.0, -6.5, 3.6,
     ], 24)
     private static let skull = curve([
         10.05, -5.15, 9.85, -7.5, 8.5, -10.1, 6.3, -11.5, 4.4, -12.75, 1.9, -13.4, -0.6, -13.4, -4.7, -13.4, -9.35, -10.4, -9.45, -5.4,
         -9.5, -2.9, -8.9, -0.8, -8.0, 0.8, -7.1, 2.3, -6.35, 4.4, -6.15, 6.8, -6.1, 8, -6.2, 10, -6.7, 12,
     ], 60)
     /// Unter dem Nacken geht der Zielumriss am Hals weiter, dort endet kein Haar mehr
-    private static let around = goal + curve([-6.62, 4.6, -6.4, 5.6, -6.35, 6.4, -6.35, 7.2, -6.35, 8.6, -6.5, 10, -7.0, 12], 24).dropFirst()
+    private static let around = goal + curve([-6.5, 3.6, -6.35, 4.6, -6.35, 6.0, -6.35, 7.2, -6.35, 8.6, -6.5, 10, -7.0, 12], 24).dropFirst()
 
     /// Abstand von der Mitte für jeden Winkel, in halben Grad von vorn über oben nach hinten
     struct Rim {
@@ -239,22 +239,22 @@ enum Hair {
     /// Haaransatz von der Seite
     private static let edge: [Pt] = pairs([
         8.55, -9.55, 7.6, -9.6, 6.6, -9.1, 6.1, -7.8, 6.15, -6.3, 4.9, -5.0, 3.4, -3.4, 2.9, -1.2, 2.7, 1.1, 1.1, 1.1, 0.8, -1.2, 0.2, -2.9,
-        -1.0, -3.4, -2.4, -3.0, -3.1, -1.2, -3.2, 0.8, -3.9, 2.6, -5.0, 3.9, -6.5, 4.4, -9, 4.5, -14, 0, -14, -18, 9.5, -18,
+        -1.0, -3.4, -2.4, -3.0, -3.1, -1.2, -3.2, 0.6, -3.9, 1.9, -5.0, 2.9, -6.5, 3.4, -9, 3.5, -14, 0, -14, -18, 9.5, -18,
     ])
     /// Hier hört das Haar im fertigen Schnitt auf: Nacken, hinter dem Ohr, über dem Ohr, Kotelette, Schläfe, Pony
     private static let cut: [Pt] = pairs([
-        -9, 4.7, -7, 4.7, -6, 4.3, -5, 3.3, -4.2, 1.4, -3.6, -1.6, -2.6, -3.1, -1.2, -3.4, 0.1, -3.0, 0.7, -1.0, 1.3, 0.4, 2.0, 0.1, 2.6, -0.8,
-        3.2, -1.7, 4.1, -2.8, 5.3, -3.7, 6.7, -4.4, 8, -4.8, 11, -5.05,
+        -9, 3.7, -7, 3.7, -6, 3.4, -5, 2.5, -4.2, 0.9, -3.6, -1.6, -2.6, -3.1, -1.2, -3.4, 0.1, -3.0, 0.7, -1.0, 1.3, 0.4, 2.0, -0.1, 2.6, -1.2,
+        3.2, -2.3, 4.1, -3.7, 5.3, -5.0, 6.7, -5.9, 8, -6.3, 11, -6.5,
     ])
     /// Zusätzliche Büschel an den Kanten, damit Kotelette, Nacken und Pony dicht sind
     private static let dense: [Double] = [
         1.7, -2.2, 7.3, 2.3, -1.4, 7.3, 1.5, -0.8, 7.3, 2.1, -0.2, 7.3, 1.7, 0.5, 7.3, 2.9, -2.9, 7.2, -0.4, -4.2, 7.4, -1.6, -4.2, 7.4,
-        0.9, -4.0, 7.4, -2.8, -3.6, 7.2, -3.7, -0.8, 6.6, -3.9, 0.8, 6.2, -4.6, 2.2, 5.4, -5.2, 3.2, 4.4, -5.9, 3.4, 3.2, -6.4, 3.0, 1.8,
-        -6.6, 3.6, 0.6, -5.6, 2.2, 4.6, 8.1, -9.6, 0.3, 7.9, -9.8, 1.1, 8.0, -9.6, 2.0, 7.8, -9.6, 2.9, 7.4, -9.5, 3.8, 7.0, -9.1, 4.8,
+        0.9, -4.0, 7.4, -2.8, -3.6, 7.2, -3.7, -0.8, 6.6, -3.9, 0.5, 6.2, -4.6, 1.6, 5.4, -5.2, 2.3, 4.4, -5.9, 2.5, 3.2, -6.4, 2.2, 1.8,
+        -6.6, 2.7, 0.6, -5.6, 1.5, 4.6, 8.1, -9.6, 0.3, 7.9, -9.8, 1.1, 8.0, -9.6, 2.0, 7.8, -9.6, 2.9, 7.4, -9.5, 3.8, 7.0, -9.1, 4.8,
     ]
 
     /// Bis hier sollen die Seiten reichen: hinter dem Ohr hoch, oben am Ohr entlang und vorn zur Schläfe
-    static let mark: [Pt] = Head.curve([-4.7, 0.9, -4.3, -0.6, -3.9, -2.4, -2.7, -3.35, -1.9, -4.0, -0.7, -3.95, 0.2, -3.2, 1.0, -2.4, 0.9, -0.2, 1.75, 0.35, 2.7, 0.4, 3.0, -1.6, 4.3, -2.7], 16)
+    static let mark: [Pt] = Head.curve([-4.7, 0.9, -4.3, -0.6, -3.9, -2.4, -2.7, -3.35, -1.9, -4.0, -0.7, -3.95, 0.2, -3.2, 1.0, -2.4, 0.9, -0.2, 1.5, 0.4, 2.3, 0.45, 2.6, -1.5, 4.0, -3.3], 16)
 
     private static func pairs(_ v: [Double]) -> [Pt] { stride(from: 0, to: v.count - 1, by: 2).map { Pt(x: v[$0], y: v[$0 + 1]) } }
 
@@ -292,7 +292,7 @@ enum Hair {
     private static func whorl(_ degrees: Double) -> Pt3 { Pt3(x: cos(degrees * .pi / 180), y: sin(degrees * .pi / 180), z: 0) }
 
     /// Oben lockig, an den Seiten und vorn nach unten geföhnt
-    private static func curl(_ p: Pt3) -> Double { 0.24 + 0.76 * smooth((-p.y - 7.4 + 4.2 * smooth((-p.x - 1) / 4)) / 3.4) * (1 - 0.65 * smooth((p.x - 6.2) / 2.4)) }
+    private static func curl(_ p: Pt3) -> Double { 0.24 + 0.76 * smooth((-p.y - 7.4 + 4.2 * smooth((-p.x - 1) / 4)) / 3.4) * (1 - 0.4 * smooth((p.x - 7.2) / 2.4)) }
 
     private struct Way { var skin: [Pt3] = [], lift: [Pt3] = [], out: [Pt3] = []; var cut: Double? }
 
@@ -365,15 +365,25 @@ enum Hair {
                 if let c = way.cut {
                     // Der Pony fällt in lockeren Strähnen: Die meisten Büschel enden auf der Stirn, ein paar hängen tiefer
                     let tip = way.skin[min(way.skin.count - 1, Int(c / step))], front = smooth((tip.x - 4.6) / 2.6), u = (size + 1) / 2
-                    full = min(full, c * (1 + 0.05 * e3 + 0.03 * size * (1 - front) + front * (0.66 * u * u - 0.22)))
+                    full = min(full, c * (1 + 0.05 * e3 + 0.03 * size * (1 - front) + front * (0.25 * u * u - 0.18)))
                 }
                 guard full >= 0.8 else { continue }
                 // Zur Spitze hin läuft das Büschel zusammen
-                var s = Strand(skin: [], lift: [], out: way.out, full: full, gain: grows(root), layer: l, mood: mood, turn: k)
-                for i in way.skin.indices {
-                    let f = 0.84 * smooth(Double(i) * step / full)
-                    s.skin.append(way.skin[i] + (lead.skin[i] - way.skin[i]) * f)
-                    s.lift.append(way.lift[i] + (lead.lift[i] - way.lift[i]) * f)
+                func lay(_ full: Double) -> Strand {
+                    var s = Strand(skin: [], lift: [], out: way.out, full: full, gain: grows(root), layer: l, mood: mood, turn: k)
+                    for i in way.skin.indices {
+                        let f = 0.84 * smooth(Double(i) * step / full)
+                        s.skin.append(way.skin[i] + (lead.skin[i] - way.skin[i]) * f)
+                        s.lift.append(way.lift[i] + (lead.lift[i] - way.lift[i]) * f)
+                    }
+                    return s
+                }
+                var s = lay(full)
+                // Vorn hängt nichts über die Augenbraue
+                while s.full > 1.5 {
+                    let e = min(s.skin.count - 1, Int(s.full / step) + 1), tip = s.skin[e] + s.lift[e]
+                    guard tip.x > 5.8, tip.y > -5.4 else { break }
+                    s = lay(s.full - step)
                 }
                 out.append(s)
             }
