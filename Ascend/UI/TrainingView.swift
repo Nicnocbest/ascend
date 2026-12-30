@@ -31,6 +31,7 @@ struct TrainingView: View {
                 week.padding(.top, 14)
                 block.padding(.top, 18)
                 if let f = focus { session(f).padding(.top, 26) } else { off.padding(.top, 30) }
+                SkillCard().padding(.top, 34)
                 HistoryRow().padding(.top, 26)
             }
             .padding(.horizontal, 24)

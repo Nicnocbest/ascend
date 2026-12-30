@@ -309,6 +309,8 @@ struct HomeView: View {
                 row(p.kind == .football ? "Fußball" : "Pause", p.ill ? "Bis du wieder fit bist" : p.kind == .football ? "Heute kein Krafttraining" : "Heute wachsen die Muskeln", nil) { openTraining() }
             }
             Hairline()
+            SkillRow()
+            Hairline()
             if store.data.nextBodyScan(from: today) == today, store.data.height != nil || store.data.bodies.isEmpty {
                 row("Körper-Scan", "Alle zwei Wochen, dauert zwei Minuten", false) { body_ = true }
                 Hairline()

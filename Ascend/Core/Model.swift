@@ -290,6 +290,8 @@ struct AppData: Codable, Equatable {
     var heads: [HeadScan]? = nil
     /// Tag, an dem die Aufgabe vom Wecker erledigt oder ausgelassen war
     var tasked: Day? = nil
+    /// Handstand, Handstand-Push-up und Elbow Lever. nil heißt: noch nicht angefangen
+    var skill: SkillState? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

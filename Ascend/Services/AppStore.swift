@@ -385,6 +385,21 @@ final class AppStore {
         Notifier.schedule(data)
     }
 
+    // MARK: Handstand
+
+    /// Was heute dran ist. Ohne eigenen Stand fängt es bei der ersten Stufe an.
+    var skill: SkillState { data.skill ?? SkillState(start: today) }
+    var skillToday: Skill.Today { Skill.today(skill, on: today, focus: plan.focus, light: phase.light || form.form == .easy) }
+
+    func skill(_ change: (inout SkillState) -> Void) {
+        update { d in
+            var s = d.skill ?? SkillState(start: self.today)
+            change(&s)
+            d.skill = s
+        }
+        save()
+    }
+
     // MARK: Haare
 
     /// Haken auf der Zeitleiste und Besuche beim Friseur. Die Erinnerungen richten sich danach.

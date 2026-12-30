@@ -317,6 +317,42 @@ struct Figure: Equatable {
             let thigh = atan2(knee.y - hip.y, knee.x - hip.x) * 180 / .pi
             return Pose(shoulder: s, trunk: .toward(knee), head: P(-11.8, -4), arm: .to(P(32, 111.5), side: -1), leg: .angles(thigh, -28))
         }
+        // MARK: Handstand und Elbow Lever
+        let wall = P(73, 4)
+        func up(_ y: Double, x: Double = 60, lean: Double = 0) -> Pose {
+            Pose(shoulder: P(x, y), trunk: .toward(P(x + lean, y - 77)), head: P(-4, 11), arm: .to(P(60, 112), side: 1), leg: .straight)
+        }
+        let wallLine = Prop.line(wall, P(73, 113)), pad = Prop.box(44, 109.5, 14, 3.5)
+        f["hsWall"] = Figure(a: up(80, x: 59, lean: 11), b: up(79.2, x: 60, lean: 11), props: [floor, wallLine], parts: [.upperArm, .belly], go: 1.6, stay: 0.6, back: 1.6, rest: 0.4)
+        f["hsPull"] = Figure(a: up(80, x: 58, lean: 13), b: up(79.2, x: 60, lean: 1), props: [floor, wallLine], parts: [.forearm, .belly], go: 1.0, stay: 1.1, back: 0.9, rest: 0.5)
+        f["hsKick"] = Figure(a: up(79.2, x: 60, lean: -3), b: up(79.2, x: 60, lean: 3), props: [floor], parts: [.forearm, .belly], go: 1.3, stay: 0.2, back: 1.3, rest: 0.2)
+        f["hsFree"] = f["hsKick"]
+        f["hsLong"] = f["hsKick"]
+        func pike(_ s: Pt, _ hip: Pt, _ hand: Pt, _ foot: Pt, _ head: Pt) -> Pose { Pose(shoulder: s, trunk: .hip(hip), head: head, arm: .to(hand, side: -1), leg: .to(foot, side: -1)) }
+        f["pike"] = Figure(a: pike(P(49, 90), P(68, 68), P(30, 112), P(88, 111.5), P(-10, 6)), b: pike(P(44, 97), P(60, 73), P(30, 112), P(88, 111.5), P(-9, 7.5)),
+                           props: [floor], parts: [.upperArm], go: 1.5, stay: 0.2, back: 1.0, rest: 0.4)
+        f["pikeBox"] = Figure(a: pike(P(54, 85), P(62, 57), P(42, 112), P(99, 87), P(-6, 10)), b: pike(P(48, 95), P(56, 67), P(42, 112), P(99, 87), P(-7, 9)),
+                              props: [floor, .box(93, 90, 20, 23)], parts: [.upperArm], go: 1.6, stay: 0.2, back: 1.0, rest: 0.4)
+        f["hsNeg"] = Figure(a: up(80, x: 59, lean: 11), b: up(94, x: 57, lean: 13), props: [floor, wallLine, pad], parts: [.upperArm], go: 3.4, stay: 0.3, back: 0.8, rest: 0.6)
+        f["hsHalf"] = Figure(a: up(80, x: 59, lean: 11), b: up(88, x: 58, lean: 12), props: [floor, wallLine, .box(44, 104, 14, 9)], parts: [.upperArm], go: 1.5, stay: 0.2, back: 1.0, rest: 0.4)
+        f["hsPush"] = Figure(a: up(80, x: 59, lean: 11), b: up(94, x: 57, lean: 13), props: [floor, wallLine, pad], parts: [.upperArm], go: 1.7, stay: 0.2, back: 1.1, rest: 0.4)
+        f["hsPushFree"] = Figure(a: up(79.2), b: up(94, x: 55, lean: 8), props: [floor], parts: [.upperArm], go: 1.8, stay: 0.2, back: 1.2, rest: 0.5)
+        // Der Hebel: Hand senkrecht unter dem Ellbogen, der Ellbogen am Bauch
+        func bar(_ tilt: Double, _ y: Double = 88, leg: Pose.Limb = .straight) -> Pose {
+            Pose(shoulder: P(36, y), trunk: .angle(tilt), head: P(-11.5, -2.5), arm: .to(P(50, 112), side: -1), leg: leg)
+        }
+        f["elStand"] = Figure(a: bar(15, 88.5), b: bar(13, 90), props: [floor], parts: [.belly, .forearm], go: 1.6, stay: 0.8, back: 1.4, rest: 0.3)
+        f["elTuck"] = Figure(a: bar(8, 88, leg: .angles(38, 22)), b: bar(2, 88, leg: .angles(38, -42)), props: [floor], parts: [.belly, .forearm], go: 1.2, stay: 1.2, back: 1.0, rest: 0.4)
+        f["elFull"] = Figure(a: bar(13, 89), b: bar(0), props: [floor], parts: [.belly, .forearm], go: 1.4, stay: 1.4, back: 1.1, rest: 0.4)
+        let high = Pose(shoulder: P(50, 79.2), trunk: .angle(-90), head: P(-4, 11), arm: .to(P(50, 112), side: -1), leg: .straight)
+        f["elDown"] = Figure(a: high, b: bar(0), props: [floor], parts: [.upperArm, .belly], go: 3.0, stay: 0.5, back: 1.4, rest: 0.6)
+        f["elKick"] = Figure(a: bar(0), b: high, props: [floor], parts: [.upperArm, .belly], go: 1.0, stay: 0.7, back: 1.8, rest: 0.6)
+        f["elPress"] = Figure(a: bar(0), b: high, props: [floor], parts: [.upperArm, .belly], go: 2.2, stay: 0.8, back: 2.0, rest: 0.7)
+        // Vierfüßler, Schultern über die Hände hinausschieben
+        f["wrist"] = Figure(a: Pose(shoulder: P(42, 80), trunk: .hip(P(70, 87.8)), head: P(-11, 3), arm: .to(P(42, 112), side: -1), leg: .flat(P(2, 23.6), P(26, 23.6))),
+                            b: Pose(shoulder: P(33, 81), trunk: .hip(P(61, 88.5)), head: P(-11, 3), arm: .to(P(42, 112), side: -1), leg: .flat(P(11, 21.5), P(35, 23))),
+                            props: [floor], parts: [.forearm], go: 1.6, stay: 0.7, back: 1.5, rest: 0.4)
+
         f["kneePush"] = Figure(a: knees(79.2), b: knees(100), props: [floor], parts: [.chest, .upperArm], go: 1.3, stay: 0.2, back: 1.1, rest: 0.3)
     }
 }
