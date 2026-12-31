@@ -21,6 +21,9 @@ func testEaten() {
     for k in Known.all { check(k.protein + k.carbs <= 100 && k.portion > 0 && !k.words.isEmpty, k.name); for w in k.words { check(FoodText.read(w).bites.first?.name == k.name, "\(w) ist \(k.name), war \(FoodText.read(w).bites.first?.name ?? "nichts")") } }
     check(Known.seen(["wood", "avocado", "ice_cream", "food", "Avocado"]).map(\.name) == ["Avocado", "Eis"], "Bilderkennung")
 
+    check(Known.seen(["scrambled_eggs", "rice_field", "coffee_bean", "bell", "bell_pepper", "stir_fry"]).map(\.name) == ["Ei", "Gemüse", "Nudeln"], "Echte Namen vom iPhone")
+    let seen = Known.all.flatMap(\.seen)
+    check(Set(seen).count == seen.count, "Kein Bildname doppelt")
     // Nährwerttabelle
     let l = FoodText.label(["Nährwerte je 100 g", "Fett 0,2 g", "Kohlenhydrate 4,0 g", "davon Zucker 4,0 g", "Eiweiß", "11 g", "Salz 0,1 g"])
     check(l?.protein == 11 && l?.carbs == 4, "Tabelle: \(String(describing: l))")
