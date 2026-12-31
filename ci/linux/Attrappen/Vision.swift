@@ -24,3 +24,12 @@ public let VNGenerateImageFeaturePrintRequestRevision1 = 1, VNGenerateImageFeatu
 public enum VNElementType: UInt, Sendable { case unknown, float, double }
 open class VNFeaturePrintObservation: VNObservation { public var elementType: VNElementType { .unknown }; public var elementCount: Int { 0 }; public var data: Data { Data() } }
 public final class VNGenerateImageFeaturePrintRequest: VNImageBasedRequest { public override init() {}; public var results: [VNFeaturePrintObservation]? { nil } }
+public enum VNBarcodeSymbology { case ean13, ean8, upce }
+public class VNBarcodeObservation: VNObservation { public var payloadStringValue: String? { nil } }
+public final class VNDetectBarcodesRequest: VNImageBasedRequest { public override init() {}; public var symbologies: [VNBarcodeSymbology] = []; public var results: [VNBarcodeObservation]? { nil } }
+public class VNRecognizedText { public var string: String { "" } }
+public class VNRecognizedTextObservation: VNObservation { public var boundingBox: CGRect { .zero }; public func topCandidates(_ n: Int) -> [VNRecognizedText] { [] } }
+public enum VNRequestTextRecognitionLevel { case accurate, fast }
+public final class VNRecognizeTextRequest: VNImageBasedRequest { public override init() {}; public var recognitionLevel = VNRequestTextRecognitionLevel.accurate; public var recognitionLanguages: [String] = []; public var results: [VNRecognizedTextObservation]? { nil } }
+public class VNClassificationObservation: VNObservation { public var identifier: String { "" }; public var confidence: Float { 0 } }
+public final class VNClassifyImageRequest: VNImageBasedRequest { public override init() {}; public var results: [VNClassificationObservation]? { nil } }

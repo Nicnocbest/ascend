@@ -1,0 +1,12 @@
+name: Namen
+on:
+  push:
+    branches: [main]
+    paths: ['ci/namen/**']
+jobs:
+  namen:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift ci/namen/main.swift

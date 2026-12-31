@@ -385,6 +385,31 @@ final class AppStore {
         Notifier.schedule(data)
     }
 
+    // MARK: Essen
+
+    func eat(_ items: [Bite]) {
+        let e = Eaten(day: today, at: Date(), items: items.map { var b = $0; b.id = UUID(); return b })
+        update { d in
+            // Ein halbes Jahr reicht, sonst wächst die Datei ewig
+            d.eaten = (d.eaten ?? []).filter { $0.day >= self.today - 183 } + [e]
+        }
+        save()
+    }
+
+    func uneat(_ e: Eaten) {
+        update { $0.eaten?.removeAll { $0.id == e.id } }
+        save()
+    }
+
+    /// Merkt sich, wie dein Becher aussieht oder was nur so aussah. Die letzten zwölf genügen.
+    func learn(_ print: [Float], cup: Bool) {
+        let p = Cup.pack(print)
+        update { d in
+            if cup { d.cups = Array(((d.cups ?? []) + [p]).suffix(12)) } else { d.notCups = Array(((d.notCups ?? []) + [p]).suffix(12)) }
+        }
+        save()
+    }
+
     // MARK: Handstand
 
     /// Was heute dran ist. Ohne eigenen Stand fängt es bei der ersten Stufe an.

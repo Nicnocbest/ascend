@@ -292,6 +292,11 @@ struct AppData: Codable, Equatable {
     var tasked: Day? = nil
     /// Handstand, Handstand-Push-up und Elbow Lever. nil heißt: noch nicht angefangen
     var skill: SkillState? = nil
+    /// Was du gegessen und eingetragen hast, die ältesten zuerst
+    var eaten: [Eaten]? = nil
+    /// So sieht dein Kreatin-Becher aus, und was ihm nur ähnlich sah. Keine Fotos, nur Zahlen.
+    var cups: [Data]? = nil
+    var notCups: [Data]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 

@@ -465,3 +465,6 @@ extension View { public func onLongPressGesture(minimumDuration: Double = 0.5, m
 // Text in einer Zeichnung
 extension GraphicsContext { public func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {} }
 extension Text { public nonisolated func font(_ font: Font?) -> Text { self }; public nonisolated func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text { self } }
+@propertyWrapper public struct FocusState<V: Hashable> { public init() where V == Bool {}; public var wrappedValue: V { get { fatalError() } nonmutating set {} }; public var projectedValue: Binding { fatalError() }; public struct Binding {} }
+extension View { public nonisolated func focused(_ c: FocusState<Bool>.Binding) -> some View { EmptyView() } }
+extension View { public nonisolated func onSubmit(_ action: @escaping () -> Void) -> some View { EmptyView() } }

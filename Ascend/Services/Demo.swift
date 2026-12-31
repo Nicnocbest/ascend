@@ -99,6 +99,10 @@ enum Demo {
             for i in 1...n { ModCut.tick(&d, i, on: today) }
             for i in 1...5 where today.weekday > 0 { ModCut.tick(&d, i, on: today.weekStart) }
         }
+        if value("-eaten") != nil {
+            let day = Calendar.current.startOfDay(for: now)
+            d.eaten = [("3 Eier, 2 Scheiben Brot", 8.0), ("Nudeln mit Hackfleisch", 13.2), ("Banane", 15.5)].map { t, h in Eaten(day: today, at: day.addingTimeInterval(h * 3600), items: FoodText.read(t).bites) }
+        }
         if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9, teeth: true, rinse: true) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2

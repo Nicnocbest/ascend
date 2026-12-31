@@ -17,3 +17,4 @@ public final class CGDataProvider { public init?(data: CFData) {}; public init?(
 public enum CGColorRenderingIntent { case defaultIntent }
 public func CGColorSpaceCreateDeviceGray() -> CGColorSpace { CGColorSpace() }
 extension CGImage { public convenience init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: Any, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool, intent: CGColorRenderingIntent) { self.init() } }
+extension CGImage { public func cropping(to: CGRect) -> CGImage? { nil } }

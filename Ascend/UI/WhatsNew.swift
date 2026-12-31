@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.11", key = "newsSeen"
+    private static let version = "1.12", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Neuer Tab: Food", "Essen scannen oder eintippen. Ascend zeigt dir das Eiweiß und was es dir fürs Training bringt. Dein Kreatin-Becher wird erkannt."),
         ("Deine Statistik", "Jeden Tag ein Kästchen, trainierte Tage in Rot. Für jeden Monat und fürs ganze Jahr, mit einem Tipp als Bild in Fotos."),
         ("Handstand und Elbow Lever", "Jeden Tag ein paar Minuten, Stufe für Stufe bis zum 2. August: Handstand, Handstand-Push-up und aus dem Elbow Lever in den Handstand."),
         ("Links und Rechts stimmen", "Fotos von der Seite liegen jetzt dort, wo sie hingehören, auch deine alten. Beim Aufnehmen merkt Ascend, wenn du dich zur falschen Seite drehst."),
