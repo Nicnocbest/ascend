@@ -20,7 +20,7 @@
 	<key>NSHealthUpdateUsageDescription</key><string>Ascend schreibt nichts in Apple Health.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Damit Ascend deine Lampe im WLAN findet und sie mit dem Wecker angeht.</string>
 	<key>NSMotionUsageDescription</key><string>Ascend liest über deine AirPods, wie du den Kopf hältst: für deine Haltung und fürs Nicken im Training. Nichts davon verlässt dein iPhone.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du Zeitraffer, Vergleich und Sternbild in Fotos sichern kannst.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit du Statistik, Zeitraffer, Vergleich und Sternbild in Fotos sichern kannst.</string>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict><key>UIApplicationShortcutItemType</key><string>photo</string><key>UIApplicationShortcutItemTitle</key><string>Foto von heute</string><key>UIApplicationShortcutItemIconSymbolName</key><string>camera</string></dict>

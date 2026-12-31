@@ -168,7 +168,7 @@ struct SettingsView: View {
             Toggle(isOn: ask({ $0.settings.bedtime == true }) { $0.settings.bedtime = $1 ? true : nil }) { two("Abends", "45 Minuten bevor du ins Bett solltest") }
             Toggle(isOn: remind(\.settings.nightNews)) { two("Wie die Nacht war", "Sobald sie morgens da ist") }
             Toggle(isOn: remind(\.settings.sickNews)) { two("Wenn ich krank werden könnte", "Sobald dein Ruhepuls auffällig ist") }
-            Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Report und Seitenprofile") }
+            Toggle(isOn: remind(\.settings.sundayReminder)) { two("Sonntags", "Statistik und Seitenprofile") }
             Toggle(isOn: remind(\.settings.hairNews)) { two("Haare", "Nacken und Pony alle 4 Wochen, Friseur") }
         }
         .quietRows()

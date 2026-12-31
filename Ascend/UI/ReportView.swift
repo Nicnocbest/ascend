@@ -2,24 +2,19 @@ import SwiftUI
 
 struct ReportView: View {
     @Environment(AppStore.self) private var store
-    @State private var back = 0
 
-    private var monday: Day { store.today.weekStart - 7 * back }
-    /// Letzter gezeigter Tag: heute oder der Sonntag einer vergangenen Woche
-    private var shown: Day { min(store.today, monday + 6) }
-    private var earliest: Day { store.data.startDay.weekStart }
+    private var monday: Day { store.today.weekStart }
+    private var shown: Day { store.today }
 
     var body: some View {
         let r = Report.week(store.data, monday: monday, today: shown)
         let health = HealthBaseline.reading(store.data, today: store.today)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenTitle("Report")
-                pager
-                Text(r.lead).font(.title2.weight(.semibold)).padding(.top, 10).fixedSize(horizontal: false, vertical: true)
-                HabitGrid(monday: monday).padding(.top, 22)
-                if back == 0, health.level == .alert { early(health).padding(.top, 30) }
-                if back == 0 { RecapCard().padding(.top, 30) }
+                ScreenTitle("Statistik")
+                TilesCard().padding(.top, 14)
+                if health.level == .alert { early(health).padding(.top, 30) }
+                RecapCard().padding(.top, 34)
                 sets
                 climb
                 changed(r.changed)
@@ -27,45 +22,18 @@ struct ReportView: View {
                 pulse(r.pulse)
                 posture(r.posture)
                 // Steht oben schon die weiße Karte oder bist du krank gemeldet, braucht es die Zeile nicht
-                if back == 0, health.level != .alert, !store.form.sick {
+                if health.level != .alert, !store.form.sick {
                     WarnRow().padding(.vertical, 6).overlay(alignment: .top) { Hairline() }.overlay(alignment: .bottom) { Hairline() }.padding(.top, 34)
                 }
-                if back == 0 { ahead(r).padding(.top, 42) }
+                ahead(r).padding(.top, 42)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 36)
-            .animation(.snappy, value: back)
         }
         .scrollIndicators(.hidden)
         .modifier(DemoScroll())
         .modifier(TopEdge())
         .background(.black)
-    }
-
-    // MARK: Woche wählen
-
-    private var pager: some View {
-        HStack(spacing: 8) {
-            Text("Woche \(monday.isoWeek), \(monday.short) bis \((monday + 6).short)").foregroundStyle(Ink.soft)
-            Spacer()
-            arrow("chevron.left", "Woche davor", monday > earliest) { back += 1 }
-            arrow("chevron.right", "Woche danach", back > 0) { back -= 1 }
-        }
-        .frame(minHeight: 44)
-        .sensoryFeedback(.selection, trigger: back)
-    }
-
-    /// Geht es in eine Richtung nicht weiter, ist der Pfeil blass. In der allerersten Woche sind beide weg.
-    private func arrow(_ icon: String, _ name: String, _ on: Bool, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40)
-                .glassEffect(.regular.interactive(), in: .circle).contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .disabled(!on)
-        .opacity(on ? 1 : monday > earliest || back > 0 ? 0.3 : 0)
-        .accessibilityHidden(!on)
-        .accessibilityLabel(name)
     }
 
     /// Überschrift mit dem Wert rechts und einem Satz darunter
@@ -115,7 +83,7 @@ struct ReportView: View {
                 }
                 .accessibilityElement(children: .combine)
                 WeekBars(weeks: weeks, shown: monday, here: store.today.weekStart).padding(.top, 16)
-                if back == 0 {
+                Group {
                     Text("Gestrichelt ist geplant. Jede Woche kommt etwas dazu, jede fünfte ist leicht.")
                         .font(.footnote).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                 }
@@ -137,7 +105,7 @@ struct ReportView: View {
                         Spacer(minLength: 8)
                         Text(Climb.digits(gained)).font(.tall(34)).contentTransition(.numericText())
                     }
-                    Text(back == 0 ? "\(c.line) bis \(c.leg.toward)." : "So viel ging es in dieser Woche hoch.").font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text("\(c.line) bis \(c.leg.toward).").font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .buttonStyle(RowButton())
@@ -464,58 +432,5 @@ private struct AheadStrip: View {
         if d.kind == .both { t += " und Fußball" }
         if d.place == .dad { t += ", bei Papa" }
         return t
-    }
-}
-
-/// Foto, Training und Kreatin auf einen Blick
-struct HabitGrid: View {
-    var monday: Day
-    @Environment(AppStore.self) private var store
-
-    var body: some View {
-        let days = (0..<7).map { monday + $0 }
-        VStack(spacing: 11) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: 78, height: 1)
-                ForEach(days, id: \.index) { d in
-                    Text(d.shortName).font(.footnote.weight(.semibold)).foregroundStyle(d == store.today ? .white : Ink.soft).frame(maxWidth: .infinity)
-                }
-            }
-            .accessibilityHidden(true)
-            line("Foto", days) { store.data.hasFace(on: $0) }
-            line("Training", days, rest: { !store.data.week[$0.weekday].trains }) { store.data.session(on: $0) != nil }
-            line("Kreatin", days) { store.data.checks[$0.iso]?.creatine == true }
-            if store.data.care != nil { line("Pflege", days) { Ascent.cared(store.data, $0) } }
-        }
-    }
-
-    private func line(_ name: String, _ days: [Day], rest: @escaping (Day) -> Bool = { _ in false }, _ done: @escaping (Day) -> Bool) -> some View {
-        let hit = days.filter(done).map(\.longName).joined(separator: ", ")
-        return HStack(spacing: 0) {
-            Text(name).font(.subheadline).frame(width: 78, alignment: .leading)
-            // An kranken Tagen fehlt nichts, da ist einfach Pause
-            ForEach(days, id: \.index) { d in dot(done(d), rest(d) || Sick.on(store.data, d, today: store.today), d).frame(maxWidth: .infinity) }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hit.isEmpty ? "\(name): noch nicht" : "\(name): \(hit)")
-    }
-
-    @ViewBuilder private func dot(_ on: Bool, _ rest: Bool, _ d: Day) -> some View {
-        ZStack {
-            if on {
-                Circle().fill(.white)
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
-            } else if d < store.data.startDay {
-                // Da gab es die App noch nicht, also ist auch nichts verpasst
-                Circle().fill(Color.white.opacity(0.16)).frame(width: 4, height: 4)
-            } else if rest {
-                Capsule().fill(Ink.faint).frame(width: 9, height: 2)
-            } else if d == store.today {
-                Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1.6)
-            } else {
-                Circle().fill(Color.white.opacity(d < store.today ? 0.2 : 0.09))
-            }
-        }
-        .frame(width: 26, height: 26)
     }
 }

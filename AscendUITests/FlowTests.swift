@@ -293,8 +293,8 @@ final class FlowTests: XCTestCase {
         // Journey und Report öffnen sich ohne Daten
         app.tabBars.buttons["Journey"].tap()
         XCTAssert(app.staticTexts["Mittellanger Stufenschnitt mit Locken, kurzer Nacken"].waitForExistence(timeout: 4))
-        app.tabBars.buttons["Report"].tap()
-        XCTAssert(app.staticTexts["Was ansteht"].waitForExistence(timeout: 4) || app.staticTexts["Report"].exists)
+        app.tabBars.buttons["Statistik"].tap()
+        XCTAssert(app.staticTexts["Was ansteht"].waitForExistence(timeout: 4) || app.staticTexts["Statistik"].exists)
         shot("report")
 
         // Das erste Training wird auf Home einmal gefeiert

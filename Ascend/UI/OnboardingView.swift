@@ -177,7 +177,7 @@ struct OnboardingView: View {
                 Hairline()
                 toggle("Morgens um 7 erinnern", "Foto, Kreatin und Tagesform", \.settings.morningReminder)
                 Hairline()
-                toggle("Sonntags erinnern", "Report und Seitenprofile", \.settings.sundayReminder)
+                toggle("Sonntags erinnern", "Statistik und Seitenprofile", \.settings.sundayReminder)
             }
         }
     }

@@ -265,7 +265,8 @@ struct SkillRun: View {
         VStack(alignment: .leading, spacing: 0) {
             top
             TimelineView(.periodic(from: .now, by: 0.1)) { t in
-                page(max(t.date, Date()))
+                VStack(alignment: .leading, spacing: 0) { page(max(t.date, Date())) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .onChange(of: Int(t.date.timeIntervalSinceReferenceDate * 10)) { tick(Date()) }
             }
             buttons.padding(.bottom, 14)

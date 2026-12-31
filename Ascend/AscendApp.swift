@@ -168,7 +168,7 @@ struct RootView: View {
             Tab("Home", systemImage: "house", value: 0) { HomeView { tab = 1 } }
             Tab("Training", systemImage: "dumbbell", value: 1) { TrainingView() }
             Tab("Journey", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", value: 2) { JourneyView() }
-            Tab("Report", systemImage: "waveform.path.ecg", value: 3) { ReportView() }
+            Tab("Statistik", systemImage: "square.grid.3x3.fill", value: 3) { ReportView() }
         }
     }
 
