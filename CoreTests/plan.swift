@@ -94,9 +94,9 @@ private func planVolume() {
 
     // Tauschen ändert die Woche nicht
     var d = fresh { $0.swaps = ["bench": "pushUp", "dips": "pushUpClose"] }
-    check(Planner.exercises(d, .push, .home).map(\.sets) == [3, 3, 2, 3, 3, 2], "Sätze gehören zum Platz im Plan")
+    check(Planner.exercises(d, .push, .home).map(\.sets) == [3, 3, 2, 3, 3, 2, 2], "Sätze gehören zum Platz im Plan")
     d.swaps = ["pullUp": "rowDB"]
-    check(Planner.exercises(d, .pull, .dad).map(\.id) == ["rowDB", "curlDB", "hammer", "plank"] && Planner.exercises(d, .pull, .dad)[0].sets == 5, "Doppelt geplant: einmal mit mehr Sätzen")
+    check(Planner.exercises(d, .pull, .dad).map(\.id) == ["rowDB", "curlDB", "hammer", "plank", "prone", "wrist"] && Planner.exercises(d, .pull, .dad)[0].sets == 5, "Doppelt geplant: einmal mit mehr Sätzen")
     // Alles zusammen getauscht, was geht: Es bleibt ein ganzes Training
     var g = Rng(s: 5)
     for _ in 0..<300 {
@@ -547,7 +547,7 @@ private func planWords() {
     }
     // Was dort über Pausen steht, stimmt mit den Übungen überein
     for e in Library.all {
-        let ok = e.abs ? (60...90).contains(e.rest) : [.triceps, .biceps].contains(Library.work[e.id]!.main) ? e.rest == 75 : (90...120).contains(e.rest)
+        let ok = e.abs ? (60...90).contains(e.rest) : [.triceps, .biceps, .forearm, .rear].contains(Library.work[e.id]!.main) ? e.rest == 75 : (90...120).contains(e.rest)
         check(ok, "Pause \(e.id): \(e.rest)")
     }
 }

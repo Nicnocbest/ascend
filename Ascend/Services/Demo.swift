@@ -234,8 +234,13 @@ enum Demo {
 
     /// Gezeichnete Figur für die Körperbilder, in Bildhöhen. n: 0 Start, 1 später
     private static func figure(_ n: Int) -> [Double] {
-        let o = outline(41 + 2.5 * Double(n), 28 + 1.5 * Double(n), 8 + Double(n))
-        return stride(from: 0, to: o.count, by: 2).flatMap { [0.375 + o[$0] / 190, 0.96 - o[$0 + 1] / 196] }
+        let k = Double(n), o: [Double] = outline(41 + 2.5 * k, 28 + 1.5 * k, 8 + k)
+        var out: [Double] = []
+        for i in stride(from: 0, to: o.count - 1, by: 2) {
+            out.append(0.375 + o[i] / 190)
+            out.append(0.96 - o[i + 1] / 196)
+        }
+        return out
     }
 
     private static func body(_ n: Int) -> UIImage {
@@ -245,7 +250,9 @@ enum Demo {
             let c = r.cgContext, l = figure(n)
             c.setFillColor(UIColor(white: n == 0 ? 0.2 : 0.3, alpha: 1).cgColor)
             c.fill(CGRect(origin: .zero, size: size))
-            c.addLines(between: stride(from: 0, to: l.count, by: 2).map { CGPoint(x: l[$0] * 1200, y: l[$0 + 1] * 1200) })
+            var dots: [CGPoint] = []
+            for i in stride(from: 0, to: l.count - 1, by: 2) { dots.append(CGPoint(x: l[i] * 1200, y: l[i + 1] * 1200)) }
+            c.addLines(between: dots)
             c.closePath()
             c.setFillColor(UIColor(white: n == 0 ? 0.55 : 0.75, alpha: 1).cgColor)
             c.fillPath()

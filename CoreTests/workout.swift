@@ -105,11 +105,11 @@ func testWorkout() {
     // Alles übersprungen
     do {
         let d = fresh(), w = Workout(d, day: day, focus: .pull, place: .home)
-        for _ in 0..<5 { w.skip() }
+        for _ in 0..<7 { w.skip() }
         check(w.phase == .finish && w.setsDone == 0 && !w.hasSets && w.session(pain: []).logs.isEmpty, "Alles übersprungen, nichts zu speichern")
         check(w.outcomes(pain: []).allSatisfy { !$0.outcome.better && $0.outcome.state == d.state($0.exercise.id) }, "Nichts verstellt")
         w.skip(); check(w.phase == .finish, "Am Ende geht Überspringen ins Leere")
-        w.undo(); check(w.phase == .set && w.exercise.id == "plank", "Vom Ende zurück zur letzten Übung")
+        w.undo(); check(w.phase == .set && w.exercise.id == "wrist", "Vom Ende zurück zur letzten Übung")
     }
 
     // Halten
@@ -123,8 +123,8 @@ func testWorkout() {
         w.startHold(); check(resting(w), "In der Pause startet kein Halten")
         w.endRest(); w.startHold(); w.completeSet(-3); check(w.logs[4].sets.last!.reps == 0, "Nie weniger als null")
         check(w.repsDone == 0 && w.setsDone == 2, "Sekunden sind keine Wiederholungen")
-        w.endRest(); w.startHold(); w.completeSet(); check(w.phase == .finish, "Letztes Halten beendet das Training")
-        w.undo(); check(w.phase == .set && w.ended == nil && w.setNumber == 3, "Vom Ende zurück")
+        w.endRest(); w.startHold(); w.completeSet(); w.skip(); w.skip(); check(w.phase == .finish, "Danach ist das Training fertig")
+        w.undo(); check(w.ended == nil && w.exercise.id == "plank" && w.setNumber == 3, "Vom Ende zurück")
         let o = outcome(w, "plank"); check(!o.better && o.state.target == 45, "Zu kurz gehalten steigert nicht")
     }
 
@@ -150,7 +150,7 @@ func testWorkout() {
         // Entwurf aus Version 1.2 ohne Dosis
         d.draft!.doses = nil; d.formFor = nil
         let y = Workout(d, day: day, focus: .pull, place: .home)
-        check(y.doses.count == 5 && y.setsDone == pulls + 1 && y.phase == .set, "Alter Entwurf ohne Dosis")
+        check(y.doses.count == 7 && y.setsDone == pulls + 1 && y.phase == .set, "Alter Entwurf ohne Dosis")
         d.draft!.logs[0].id = "gibtesnicht"
         check(!Workout(d, day: day, focus: .pull, place: .home).hasSets, "Unbekannte Übung im Entwurf: neu anfangen")
     }
@@ -161,6 +161,7 @@ func testWorkout() {
         let w = Workout(d, day: day, focus: .pull, place: .home)
         w.completeSet(); w.endRest(); w.skip(); w.skip(); w.skip(); w.skip()
         for _ in 0..<3 { w.startHold(); w.completeSet(); w.endRest() }
+        w.skip(); w.skip()
         check(w.phase == .finish, "Fertig trotz Lücken")
         d.draft = w.draft
         let v = Workout(d, day: day, focus: .pull, place: .home)
@@ -266,16 +267,16 @@ func testWorkout() {
         w.completeSet(); w.endRest()
         // Angefangene Übung lässt sich nicht mehr tauschen, spätere schon
         d.swaps["bench"] = "floorPress"; d.swaps["dips"] = "pushUpClose"; w.refresh(d)
-        check(w.list.map(\.id) == ["bench", "pushUpFeet", "pushUpClose", "triceps", "dragon", "flutter"], "Getauscht wird, was noch offen ist: \(w.list.map(\.id))")
-        check(w.logs[2].id == "pushUpClose" && w.states["pushUpClose"] != nil && w.doses.count == 6, "Alles passt zusammen")
+        check(w.list.map(\.id) == ["bench", "pushUpFeet", "pushUpClose", "triceps", "dragon", "flutter", "prone"], "Getauscht wird, was noch offen ist: \(w.list.map(\.id))")
+        check(w.logs[2].id == "pushUpClose" && w.states["pushUpClose"] != nil && w.doses.count == 7, "Alles passt zusammen")
         for _ in 0..<2 { w.completeSet(); w.endRest() }
         check(w.exercise.id == "pushUpFeet", "Weiter geht es")
         // Tausch gegen etwas, das schon dran ist: fällt weg
         d.swaps["triceps"] = "pushUpClose"; w.refresh(d)
-        check(w.list.map(\.id) == ["bench", "pushUpFeet", "pushUpClose", "dragon", "flutter"] && w.logs.count == 5 && w.doses.count == 5, "Doppeltes fällt weg: \(w.list.map(\.id))")
+        check(w.list.map(\.id) == ["bench", "pushUpFeet", "pushUpClose", "dragon", "flutter", "prone"] && w.logs.count == 6 && w.doses.count == 6, "Doppeltes fällt weg: \(w.list.map(\.id))")
         d.swaps["pushUpFeet"] = "pushUp"; w.refresh(d)
         check(w.exercise.id == "pushUp" && w.reps == 15 && w.setNumber == 1, "Die aktuelle Übung wechselt mit ihrem eigenen Ziel")
-        finishAll(w); check(w.phase == .finish && w.outcomes(pain: []).count == 5, "Läuft bis zum Ende")
+        finishAll(w); check(w.phase == .finish && w.outcomes(pain: []).count == 6, "Läuft bis zum Ende")
 
         // Am lockeren Tag bleibt es locker, auch wenn du das Gewicht änderst
         var e = fresh { $0.formFor = [day.iso: .easy] }

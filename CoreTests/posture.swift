@@ -128,7 +128,7 @@ func testPosture() {
     let bars = data(bad) { $0.swaps = ["row": "rowDB"] }, both = data(bad) { $0.swaps = ["pullUp": "rowDB"] }, none = data(bad) { $0.swaps = ["row": "rowDB", "rowDB": "pullUp"] }
     check(sets(bars)["rowDB"] == 5 && sets(both)["row"]! + sets(both)["rowDB"]! == 9 && sets(both).values.max()! <= 5, "Getauscht: \(sets(both))")
     check(Planner.exercises(none, .pull, .dad).allSatisfy { !Posture.rowing.contains($0.id) } == (sets(none, .pull, .dad) == sets(data([(80, 5), (80, 5)]) { $0.swaps = none.swaps }, .pull, .dad)), "Ohne Rudern im Plan kommt auch nichts dazu")
-    check(Dosing.doses(much, Planner.exercises(much, .pull, .home), form: .normal, phase: .init(index: 0)).map(\.sets) == [4, 3, 2, 2, 3], "Ohne Angabe wie immer")
+    check(Dosing.doses(much, Planner.exercises(much, .pull, .home), form: .normal, phase: .init(index: 0)).map(\.sets) == [4, 3, 2, 2, 3, 2, 3], "Ohne Angabe wie immer")
 
     // MARK: Im Training
     check(Posture.why(1) == "Wegen deiner Haltung: 1 Satz Rudern extra" && Posture.why(2) == "Wegen deiner Haltung: 2 Sätze Rudern extra", "Der Satz im Training")

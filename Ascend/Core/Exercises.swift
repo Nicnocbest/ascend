@@ -228,7 +228,7 @@ enum Library {
 
         Exercise(
             id: "wrist", name: "Unterarm-Curls", muscles: "Unterarm, Griffkraft", kind: .reps,
-            sets: 3, lo: 12, hi: 20, start: 12, note: "Kurzhantel, je Arm", rest: 60,
+            sets: 3, lo: 12, hi: 20, start: 12, note: "Kurzhantel, je Arm", rest: 75,
             levels: ["normal", "3 Sekunden runter", "oben 2 Sekunden halten"],
             setup: "Setz dich hin, Unterarm auf dem Oberschenkel, Handfläche nach oben. Die Hand hängt über dem Knie.",
             steps: [
@@ -243,7 +243,7 @@ enum Library {
         // MARK: Aufrecht stehen
         Exercise(
             id: "prone", name: "Y-Heben im Liegen", muscles: "Oberer Rücken, hintere Schulter", kind: .reps,
-            sets: 2, lo: 10, hi: 18, start: 10, rest: 60, levels: ["normal", "oben 3 Sekunden halten", "mit kleiner Scheibe"],
+            sets: 2, lo: 10, hi: 18, start: 10, rest: 75, levels: ["normal", "oben 3 Sekunden halten", "mit kleiner Scheibe"],
             setup: "Leg dich auf den Bauch, Arme schräg nach vorne wie ein Y, Daumen nach oben.",
             steps: [
                 "Zieh die Schulterblätter nach hinten unten.",

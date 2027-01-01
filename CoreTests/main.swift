@@ -461,7 +461,7 @@ do {
     // Ein Training geschafft
     one.sessions.append(Session(day: wed, focus: .push, place: .home, minutes: 40, logs: Planner.exercises(one, .push, .home).map { e in ExerciseLog(id: e.id, target: e.start, sets: (0..<e.sets).map { _ in SetLog(reps: e.start, load: e.load, level: 0) }) }))
     let two = Report.load(one, shown: wed, today: wed)
-    check(two[0].done == 16 && two[0].planned == start[0].planned, "Geschafft und geplant ergeben zusammen den Plan: \(two[0])")
+    check(two[0].done == 18 && two[0].planned == start[0].planned, "Geschafft und geplant ergeben zusammen den Plan: \(two[0])")
     check(Report.week(one, monday: wed.weekStart, today: wed).lead == "1 von 3 Trainings geschafft.", "Die erste Woche zählt ab dem Start: \(Report.week(one, monday: wed.weekStart, today: wed).lead)")
     // Vergangene Wochen zeigen nur, was war
     let old = Report.load(sim, shown: Day(2027, 3, 7), today: Day(2027, 5, 5))

@@ -294,8 +294,9 @@ struct PoseRun: View {
 
     private static func path(_ l: [Double], _ high: CGFloat) -> Path {
         Path { p in
-            let d = stride(from: 0, to: l.count - 1, by: 2).map { CGPoint(x: l[$0] * high, y: l[$0 + 1] * high) }
-            p.addLines(d)
+            var dots: [CGPoint] = []
+            for i in stride(from: 0, to: l.count - 1, by: 2) { dots.append(CGPoint(x: CGFloat(l[i]) * high, y: CGFloat(l[i + 1]) * high)) }
+            p.addLines(dots)
             p.closeSubpath()
         }
     }
