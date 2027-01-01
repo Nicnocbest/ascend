@@ -97,7 +97,8 @@ enum News {
     static func due(_ d: AppData, _ day: Day) -> [Todo] {
         Todo.allCases.filter { t in
             switch t {
-            case .photo, .creatine: return true
+            case .photo: return d.settings.dailyFace != false
+            case .creatine: return true
             case .care: return Ascent.cares(d, day)
             case .perfume: return d.settings.perfume != false
             }
@@ -194,7 +195,7 @@ enum News {
 
     /// Erinnert später ans Foto. nil heißt: Es ist schon gemacht.
     static func photo(_ d: AppData, on day: Day) -> (title: String, body: String)? {
-        guard !done(d, .photo, day) else { return nil }
+        guard d.settings.dailyFace != false, !done(d, .photo, day) else { return nil }
         let sides = day.weekday == 6
         return (sides ? "Zeit für die Fotos" : "Zeit für dein Foto", sides ? "Heute auch beide Seiten. Stell dich ans Fenster, das Licht von vorn." : "Stell dich ans Fenster, das Licht von vorn.")
     }
@@ -275,6 +276,18 @@ enum News {
         // Mittags bist du auch sonntags auf
         if s.sundayReminder { out.append(Note(id: "sunday", title: "Dein Wochenreport", body: "So war deine Woche, und das steht als Nächstes an.", when: .weekly(1, hour: 12, minute: 0))) }
         return out
+    }
+
+    // MARK: Körperbilder
+
+    static let poseID = "poses"
+
+    /// Einmal im Monat, am Nachmittag. War der Termin schon, kommt sie am nächsten Tag nochmal.
+    static func poses(_ d: AppData, now: Date, _ cal: Calendar = .current) -> [Note] {
+        guard d.settings.poseNews != false, let n = Poses.next(d) else { return [] }
+        let today = Day(now, calendar: cal)
+        guard let day = [n, today, today + 1].first(where: { $0 >= n && date($0, (16, 30), cal) > now }) else { return [] }
+        return [Note(id: poseID, title: "Ein Monat ist rum", body: "Zeit für deine Körperbilder. Danach kommt der Grand Reveal.", when: .at(date(day, (16, 30), cal)))]
     }
 
     // MARK: Haare

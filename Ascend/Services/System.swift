@@ -99,6 +99,8 @@ final class Way {
     var training = false
     /// Journey soll aufgehen, gleich beim Haarziel
     var hair = false
+    /// Journey soll aufgehen und gleich die Körperbilder machen
+    var poses = false
 }
 
 enum Notifier {
@@ -145,6 +147,7 @@ enum Notifier {
             case "task": break
             case "expiry": Way.shared.open = .backup
             case _ where id.hasPrefix("photo"): Way.shared.camera = true
+            case News.poseID: Way.shared.poses = true
             case _ where id.hasPrefix("hair"): Way.shared.hair = true
             case _ where id.hasPrefix("bedtime"):
                 // Steht das Waschen noch aus, geht erst die Anleitung auf
@@ -236,9 +239,9 @@ enum Notifier {
 
     /// Trägt alles neu ein, was regelmäßig kommt. Nach jedem Haken aufrufen, dann meldet sich nichts, was schon erledigt ist.
     static func schedule(_ d: AppData) {
-        let n = UNUserNotificationCenter.current(), l = News.plan(d, now: Date()) + News.hair(d, now: Date())
+        let n = UNUserNotificationCenter.current(), l = News.plan(d, now: Date()) + News.hair(d, now: Date()) + News.poses(d, now: Date())
         // Gleiche Kennungen ersetzt iOS selbst. Würden sie erst gelöscht, könnte das Löschen die neuen mitnehmen.
-        n.removePendingNotificationRequests(withIdentifiers: (News.ids + News.hairIDs).filter { id in !l.contains { $0.id == id } })
+        n.removePendingNotificationRequests(withIdentifiers: (News.ids + News.hairIDs + [News.poseID]).filter { id in !l.contains { $0.id == id } })
         l.forEach(add)
         if d.settings.perfume == false || News.done(d, .perfume, .today) { n.removeDeliveredNotifications(withIdentifiers: News.ids.filter { $0.hasPrefix("perfume") }) }
     }
@@ -465,7 +468,11 @@ struct BackupFile: FileDocument {
             if name.hasPrefix(head) { continue }
             try d.write(to: PhotoVault.url(name), options: [.atomic, .completeFileProtection])
         }
-        guard store.replace(with: c.data) else { throw CocoaError(.fileWriteUnknown) }
+        // Körperbilder stecken in keiner Sicherung. Nur was noch auf dem iPhone liegt, bleibt in der Liste.
+        var fresh = c.data
+        fresh.poseShots?.removeAll { !FileManager.default.fileExists(atPath: PhotoVault.url($0.file).path) }
+        fresh.poses?.removeAll { p in !(fresh.poseShots ?? []).contains { $0.pose == p.id } }
+        guard store.replace(with: fresh) else { throw CocoaError(.fileWriteUnknown) }
     }
 }
 

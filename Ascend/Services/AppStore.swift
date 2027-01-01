@@ -80,6 +80,8 @@ final class AppStore {
             data.care?.teeth = true
             data.care?.rinse = true
         }
+        // Seit 1.13 ist das Gesichtsfoto freiwillig
+        if data.settings.dailyFace == nil { data.settings.dailyFace = false }
         Progression.stock = Rack.half(data.settings.plates)
         let copy = try? FileManager.default.attributesOfItem(atPath: Self.url(Storage.older[0]).path)
         kept = (copy?[.modificationDate] as? Date).map { Day($0) }
@@ -473,6 +475,12 @@ final class AppStore {
 
     /// Foto liegt auf der falschen Seite
     func swapSide(_ face: FaceEntry) { update { Profile.swap(face, in: &$0) } }
+
+    /// Körperbilder
+    func begin(_ shots: [PoseShot]) { change { Poses.begin(shots, in: &$0) } }
+    func add(_ shot: PoseShot) { change { Poses.add(shot, to: &$0) } }
+    func replace(_ pose: String, with shot: PoseShot) { change { Poses.replace(pose, with: shot, in: &$0) } }
+    func removePose(_ pose: String) { change { Poses.remove(pose, from: &$0) } }
 
     func remove(_ face: FaceEntry) { change { Story.remove(face, from: &$0) } }
 

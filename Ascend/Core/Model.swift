@@ -235,6 +235,10 @@ struct Settings: Codable, Equatable {
     var coach: Bool? = nil
     /// Nicken statt tippen im Training. nil heißt: an, sobald AirPods drin sind, die Bewegung messen
     var nod: Bool? = nil
+    /// Gehört das Gesichtsfoto jeden Tag dazu? nil heißt: ja, wie früher. Seit 1.13 ist es freiwillig.
+    var dailyFace: Bool? = nil
+    /// An die Körperbilder erinnern. nil heißt: an
+    var poseNews: Bool? = nil
 }
 
 struct AppData: Codable, Equatable {
@@ -297,6 +301,9 @@ struct AppData: Codable, Equatable {
     /// So sieht dein Kreatin-Becher aus, und was ihm nur ähnlich sah. Keine Fotos, nur Zahlen.
     var cups: [Data]? = nil
     var notCups: [Data]? = nil
+    /// Posen für die Körperbilder, in ihrer Reihenfolge, und die Bilder dazu
+    var poses: [BodyPose]? = nil
+    var poseShots: [PoseShot]? = nil
 
     init(startDay: Day) { self.startDay = startDay }
 
@@ -330,10 +337,10 @@ struct AppData: Codable, Equatable {
 
     var bodiesSorted: [BodyEntry] { bodies.sorted { $0.day < $1.day } }
 
-    /// Nächster Körper-Scan: alle zwei Wochen
+    /// Nächster Körper-Scan: einmal im Monat, so wie die Körperbilder
     func nextBodyScan(from today: Day) -> Day {
         guard let last = bodiesSorted.last else { return today }
-        return max(last.day + 14, today)
+        return max(Poses.month(after: last.day), today)
     }
 }
 

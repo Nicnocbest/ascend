@@ -480,7 +480,7 @@ private func planSeasons() {
     let calm = season(Athlete(name: "Immer da", skip: 0), seed: 9).data, weeks = Volume.weeks(calm, until: Day(2027, 7, 25), count: 40).dropFirst()
     for w in weeks {
         let p = Block.phase(calm, on: w.monday).index
-        check(p == 4 ? w.sets <= 42 && w.light : (52...74).contains(w.sets), "Woche \(p + 1): \(w.sets) Sätze")
+        check(p == 4 ? w.sets <= 48 && w.light : (60...90).contains(w.sets), "Woche \(p + 1): \(w.sets) Sätze")
     }
 }
 

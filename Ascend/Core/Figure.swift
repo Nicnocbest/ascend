@@ -225,6 +225,17 @@ struct Figure: Equatable {
         f["hammer"] = Figure(a: stand(arm: low, arm2: high), b: stand(arm: high, arm2: low), gear: .dumbbell(both: true), props: [floor],
                              parts: [.upperArm, .forearm], go: 1.3, stay: 0.25, back: 1.3, rest: 0.25)
 
+        // Im Sitzen, der Unterarm liegt auf dem Oberschenkel
+        func wrist(_ up: Double) -> Pose {
+            Pose(shoulder: P(58, 52), trunk: .hip(P(68, 79.5)), head: P(-6, -10.5), arm: .angles(97, 186 + up), leg: .to(P(45, 111.5), side: 1))
+        }
+        f["wrist"] = Figure(a: wrist(-5), b: wrist(9), gear: .plate(radius: 5), props: [floor, .box(58, 84, 26, 29)], parts: [.forearm], go: 0.9, stay: 0.5, back: 1.5, rest: 0.3)
+
+        func prone(_ up: Double) -> Pose {
+            Pose(shoulder: P(44, 106), trunk: .hip(P(73, 107.5)), head: P(-11, 0.5), arm: .angles(176 + up, 176 + up), leg: .straight)
+        }
+        f["prone"] = Figure(a: prone(0), b: prone(21), props: [floor], parts: [.upperArm, .chest], go: 1.1, stay: 0.9, back: 1.4, rest: 0.4)
+
         func flag(_ deg: Double) -> Pose {
             Pose(shoulder: P(33, 103), trunk: .angle(-deg), head: P(-11.8, -1), arm: .to(P(11, 97), side: 1), leg: .straight)
         }

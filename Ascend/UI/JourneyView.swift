@@ -8,8 +8,8 @@ struct JourneyView: View {
     @State private var film = false
     @State private var scan = false
     @State private var allLifts = false
-    /// Wie hoch Titel und Auswahl sind und wie weit gerollt ist. Eine Klasse, damit beim Rollen nichts neu gezeichnet wird.
-    private final class Place { var head = 110.0, y = 0.0 }
+    /// Wo der Teil mit dem Gesicht gerade anfängt. Eine Klasse, damit beim Rollen nichts neu gezeichnet wird.
+    private final class Place { var face = 1000.0 }
     @State private var place = Place()
 
     private var today: Day { store.today }
@@ -18,25 +18,35 @@ struct JourneyView: View {
         ScrollViewReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    ScreenTitle("Journey")
+                    PosesCard().padding(.top, 14)
+                    body_.padding(.top, 38)
+                    strength.padding(.top, 38)
+                    ModCutCard().padding(.top, 38).id(ModCut.name)
+                    // Das Gesicht ist freiwillig und steht deshalb ganz unten
                     VStack(alignment: .leading, spacing: 0) {
-                        ScreenTitle(text: "Journey") {
+                        HStack {
+                            Section_(title: "Gesicht")
                             if Story.shots(store.data, angle).count > 2 {
                                 Button { film = true } label: { GlassLabel(text: "Zeitraffer", icon: "play.fill") }.buttonStyle(.plain)
                             }
                         }
                         Segments(options: Angle.allCases, selected: angle, name: { $0.label }) { a in withAnimation(.snappy) { angle = a } }.padding(.top, 14)
                     }
-                    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { place.head = $0 }
+                    .padding(.top, 38)
+                    .id("face")
+                    .onGeometryChange(for: Double.self) { Double($0.frame(in: .scrollView).maxY) } action: { place.face = $0 }
                     // Nur hochrollen, wenn der Vergleich oben angeschnitten ist
-                    StoryView(angle: angle) { if place.y > place.head + 16 { page.scrollTo(StoryView.top, anchor: .top) } }
-                    ModCutCard().padding(.top, 38).id(ModCut.name)
-                    body_.padding(.top, 38)
-                    strength.padding(.top, 38)
+                    StoryView(angle: angle) { if place.face < -16 { page.scrollTo(StoryView.top, anchor: .top) } }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
-            .onScrollGeometryChange(for: Double.self) { g in Double(g.contentOffset.y + g.contentInsets.top) } action: { _, v in place.y = v }
+            .task {
+                guard Demo.value("-to") == "face" else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                page.scrollTo("face", anchor: .top)
+            }
             // Aus einer Mitteilung zum Haarziel. Kurz warten, bis die Seite steht.
             .task(id: Way.shared.hair) {
                 guard Way.shared.hair else { return }
@@ -59,7 +69,7 @@ struct JourneyView: View {
     private var body_: some View {
         let b = store.data.bodiesSorted
         return VStack(alignment: .leading, spacing: 0) {
-            Section_(title: "Körper")
+            Section_(title: "Körper in Zentimetern")
             if let first = b.first, let now = b.last {
                 HStack(alignment: .top, spacing: 20) {
                     OutlineView(before: b.count > 1 ? first : nil, after: now).frame(width: 156, height: 330)
@@ -72,7 +82,7 @@ struct JourneyView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, 16)
-                Text(b.count > 1 ? "Verglichen mit dem \(first.day.dayMonth). Unter einem Zentimeter ist es noch Messungenauigkeit." : "Dein erster Scan. In zwei Wochen siehst du den Unterschied.")
+                Text(b.count > 1 ? "Verglichen mit dem \(first.day.dayMonth). Unter einem Zentimeter ist es noch Messungenauigkeit." : "Dein erster Scan. In einem Monat siehst du den Unterschied.")
                     .font(.footnote).foregroundStyle(Ink.soft).padding(.top, 12).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Die App misst per Kamera, wie breit Schultern, Brust und Arme sind. Gespeichert werden nur Umriss und Zentimeter, kein Foto.")

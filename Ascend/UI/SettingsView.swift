@@ -181,7 +181,10 @@ struct SettingsView: View {
         DatePicker(waits ? "An Schultagen spätestens" : "An Schultagen", selection: time(free: false), displayedComponents: .hourAndMinute)
         if !waits { DatePicker("Wochenende und Ferien", selection: time(free: true), displayedComponents: .hourAndMinute) }
         Toggle(isOn: remind(\.settings.perfume)) { two("Parfüm", "\(News.later) Minuten später nochmal, falls offen") }
-        DatePicker(selection: photoTime, displayedComponents: .hourAndMinute) { two("Foto an Schultagen", "Sonst eine Stunde nach dem Aufstehen") }
+        Toggle(isOn: Binding(get: { store.data.settings.dailyFace != false }, set: { v in store.update { $0.settings.dailyFace = v }; Notifier.schedule(store.data) })) { two("Jeden Tag ein Gesichtsfoto", "Mit Erinnerung und Haken auf Home") }
+        if store.data.settings.dailyFace != false {
+            DatePicker(selection: photoTime, displayedComponents: .hourAndMinute) { two("Foto an Schultagen", "Sonst eine Stunde nach dem Aufstehen") }
+        }
         NavigationLink { QuietPage() } label: { SettingsRow(title: "Auch bei „Nicht stören“") }
             .accessibilityLabel("Auch bei Nicht stören")
     }

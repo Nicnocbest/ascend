@@ -142,7 +142,7 @@ struct Climb: Equatable {
         let c = data.checks[today.iso]
         var m = c?.star == true ? 0 : full
         if data.session(on: today) == nil, Planner.plan(data, on: today, today: today).focus != nil { m += training }
-        if !data.hasFace(on: today) { m += small }
+        if data.settings.dailyFace != false, !data.hasFace(on: today) { m += small }
         if c?.creatine != true { m += small }
         if Ascent.cares(data, today), !Ascent.cared(data, today) { m += small }
         return m

@@ -82,6 +82,7 @@ enum Demo {
         // -lamp on: eine Lampe ist verbunden, silent: sie antwortet nicht
         if value("-lamp") != nil { d.settings.lamps = [lamps[0]] }
         d.settings.onboarded = true
+        d.settings.dailyFace = value("-daily") != nil
         // -cut 4: noch vier Tage bis zum fertigen Schnitt, done: heute geschnitten
         if let v = value("-cut") {
             let goal = today + (Int(v) ?? 0)
@@ -98,6 +99,12 @@ enum Demo {
         if let n = value("-rinse").flatMap(Int.init), n > 0 {
             for i in 1...n { ModCut.tick(&d, i, on: today) }
             for i in 1...5 where today.weekday > 0 { ModCut.tick(&d, i, on: today.weekStart) }
+        }
+        // -poses 1: nur die Startbilder, 2: zwei Monate, due: heute ist es wieder so weit
+        if let v = value("-poses") {
+            let first = v == "due" ? today - 31 : v == "1" ? today : today - 62
+            _ = Poses.begin((0..<6).map { PoseShot(pose: "", day: first, file: "body-\($0)-0", joints: [:], line: figure(0)) }, in: &d)
+            if v == "2" { for (i, p) in Poses.list(d).enumerated() { _ = Poses.add(PoseShot(pose: p.id, day: today, file: "body-\(i)-1"), to: &d) } }
         }
         if value("-eaten") != nil {
             let day = Calendar.current.startOfDay(for: now)
@@ -225,6 +232,26 @@ enum Demo {
         return (right + left).flatMap { [$0.0, $0.1] }
     }
 
+    /// Gezeichnete Figur für die Körperbilder, in Bildhöhen. n: 0 Start, 1 später
+    private static func figure(_ n: Int) -> [Double] {
+        let o = outline(41 + 2.5 * Double(n), 28 + 1.5 * Double(n), 8 + Double(n))
+        return stride(from: 0, to: o.count, by: 2).flatMap { [0.375 + o[$0] / 190, 0.96 - o[$0 + 1] / 196] }
+    }
+
+    private static func body(_ n: Int) -> UIImage {
+        let size = CGSize(width: 900, height: 1200), f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).image { r in
+            let c = r.cgContext, l = figure(n)
+            c.setFillColor(UIColor(white: n == 0 ? 0.2 : 0.3, alpha: 1).cgColor)
+            c.fill(CGRect(origin: .zero, size: size))
+            c.addLines(between: stride(from: 0, to: l.count, by: 2).map { CGPoint(x: l[$0] * 1200, y: l[$0 + 1] * 1200) })
+            c.closePath()
+            c.setFillColor(UIColor(white: n == 0 ? 0.55 : 0.75, alpha: 1).cgColor)
+            c.fillPath()
+        }
+    }
+
     /// Mitesser auf der Stirn, gut verteilt und nicht dort, wo Haare, Brauen oder Pickel sind
     private static let forehead: [(Double, Double)] = {
         var out: [(Double, Double)] = [], s: UInt64 = 7
@@ -263,6 +290,7 @@ enum Demo {
 
     /// Gezeichnetes Gesicht statt eines echten Fotos: "demo-12" von vorne, "demo-left-12" von der Seite
     static func portrait(_ file: String) -> UIImage? {
+        if file.hasPrefix("body-") { return body(Int(file.suffix(1)) ?? 0) }
         if file.hasPrefix("skin-") { return close(Int(file.dropFirst(5)) ?? 0) }
         for a in [Angle.left, .right] where file.hasPrefix("demo-\(a.rawValue)-") { return profile(Int(file.split(separator: "-").last ?? "") ?? 0, a) }
         guard file.hasPrefix("demo-"), let n = Int(file.dropFirst(5)) else { return nil }

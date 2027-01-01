@@ -119,6 +119,7 @@ extension Button where L == Label<Text, Image> { public nonisolated init<S: Stri
 public struct Label<T: View, I: View>: Prim {}
 extension Label where T == Text, I == Image { public nonisolated init<S: StringProtocol>(_ s: S, systemImage: String) {} }
 public struct Menu<L: View, C: View>: Prim { public nonisolated init(@ViewBuilder content: () -> C, @ViewBuilder label: () -> L) {} }
+extension Menu where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, @ViewBuilder content: () -> C) {} }
 public struct ProgressView: Prim { public nonisolated init() {} }
 public struct Toggle<L: View>: Prim { public nonisolated init(isOn: Binding<Bool>, @ViewBuilder label: () -> L) {} }
 extension Toggle where L == Text { public nonisolated init<S: StringProtocol>(_ s: S, isOn: Binding<Bool>) {} }
@@ -171,7 +172,7 @@ public struct GridItem { public enum Size { case fixed(CGFloat), flexible(minimu
 public struct LazyVGrid<C: View>: Prim { public nonisolated init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> C) {} }
 
 // Bewegung
-public struct Animation: Sendable, Equatable { public static let snappy = Animation(), easeOut = Animation(); public static func easeIn(duration: Double) -> Animation { Animation() }; public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() }; public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func linear(duration: Double) -> Animation { Animation() }; public static func spring(duration: Double = 0.5, bounce: Double = 0) -> Animation { Animation() }; public func delay(_ d: Double) -> Animation { self } }
+public struct Animation: Sendable, Equatable { public static let snappy = Animation(), smooth = Animation(), easeOut = Animation(); public static func easeIn(duration: Double) -> Animation { Animation() }; public static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation { Animation() }; public static func easeOut(duration: Double) -> Animation { Animation() }; public static func easeInOut(duration: Double) -> Animation { Animation() }; public static func linear(duration: Double) -> Animation { Animation() }; public static func spring(duration: Double = 0.5, bounce: Double = 0) -> Animation { Animation() }; public func delay(_ d: Double) -> Animation { self } }
 public func withAnimation<R>(_ a: Animation? = nil, _ b: () throws -> R) rethrows -> R { try b() }
 public protocol Transition {}
 public struct OpacityTransition: Transition {}

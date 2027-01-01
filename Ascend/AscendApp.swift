@@ -81,6 +81,7 @@ struct RootView: View {
         .onChange(of: way.camera) { if way.camera { tab = 0 } }
         .onChange(of: way.training, initial: true) { if way.training { way.training = false; tab = 1 } }
         .onChange(of: way.hair, initial: true) { if way.hair { tab = 2 } }
+        .onChange(of: way.poses, initial: true) { if way.poses { tab = 2 } }
         .task { await lock.unlock(enabled: guarded) }
         .task { await Notifier.refresh(store) }
         .task { PostureService.shared.auto(); AlarmService.shared.sync() }

@@ -11,8 +11,10 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
     /// Warum gerade kein Bild kommt
     enum Trouble { case denied, broken, taken, hot }
 
-    /// Rückkamera mit zweifacher Vergrößerung statt der Selfie-Kamera
+    /// Rückkamera statt der Selfie-Kamera
     let back: Bool
+    /// Hinten zweimal heran. Fürs Gesicht ja, für den ganzen Oberkörper nicht.
+    var twice: Bool { true }
     let session = AVCaptureSession()
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
@@ -56,7 +58,7 @@ class CameraCore: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unche
                 guard !self.over else { done.resume(returning: nil); return }
                 if !self.ready {
                     self.ready = self.configure(wantsPhoto)
-                    if self.ready, self.back { self.magnify() }
+                    if self.ready, self.back, self.twice { self.magnify() }
                 }
                 guard self.ready else { done.resume(returning: Trouble.broken); return }
                 self.watch()

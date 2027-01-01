@@ -49,7 +49,7 @@ struct TrainingView: View {
         .sheet(item: $detail) { ExerciseView(exercise: $0, focus: focus ?? .push, place: plan.place) }
         .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
         .onAppear {
-            if Demo.value("-open") == "exercise" { detail = Library.get("bench") }
+            if Demo.value("-open") == "exercise" { detail = Library.get(Demo.value("-pick") ?? "bench") }
             if Demo.value("-open") == "day" { editing = plan }
             if Demo.value("-open") == "path" { path = true }
             if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: Demo.value("-place").flatMap(Place.init) ?? .home) }

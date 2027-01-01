@@ -50,6 +50,8 @@ struct HomeView: View {
     private var sunday: Bool { today.weekday == 6 }
 
     /// Ohne die Seiten ist der Tag trotzdem geschafft, nur sonntags gehören sie dazu
+    private var daily: Bool { store.data.settings.dailyFace != false }
+
     private var faceDone: Bool {
         sunday ? Angle.allCases.allSatisfy { store.data.hasFace(on: today, $0) } : store.data.hasFace(on: today)
     }
@@ -299,10 +301,6 @@ struct HomeView: View {
             // Erst die Pflege, dann das Foto: Direkt nach dem Aufstehen ist das Gesicht oft noch geschwollen
             CareCard()
             Hairline()
-            row("Gesicht", Story.line(store.data, today), faceDone, .face) { shoot() }
-            Hairline()
-            SkinRow()
-            Hairline()
             if let f = p.focus {
                 row(f.title, p.done ? "Geschafft" : store.form.sick ? "Heute besser ausruhen" : workout(f, p), p.done, .training, openTraining)
             } else {
@@ -311,8 +309,11 @@ struct HomeView: View {
             Hairline()
             SkillRow()
             Hairline()
-            if store.data.nextBodyScan(from: today) == today, store.data.height != nil || store.data.bodies.isEmpty {
-                row("Körper-Scan", "Alle zwei Wochen, dauert zwei Minuten", false) { body_ = true }
+            if !Poses.due(store.data, today).isEmpty {
+                row("Körperbilder", "Ein Monat ist rum, Zeit für den Grand Reveal", false) { Way.shared.poses = true }
+                Hairline()
+            } else if store.data.nextBodyScan(from: today) == today, store.data.height != nil || store.data.bodies.isEmpty {
+                row("Körper-Scan", "Einmal im Monat, dauert zwei Minuten", false) { body_ = true }
                 Hairline()
             }
             row("Kreatin", Num.with(store.data.settings.creatineGrams, "g"), store.creatineDone, .creatine) { store.toggleCreatine() }
@@ -334,6 +335,11 @@ struct HomeView: View {
             Hairline()
             PostureRow()
             Hairline()
+            // Freiwillig, deshalb ganz unten
+            row("Gesicht", daily ? Story.line(store.data, today) : "Foto, wenn du Lust hast", daily ? faceDone : nil, .face) { shoot() }
+            Hairline()
+            SkinRow()
+            Hairline()
             if complete {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Image(systemName: "sparkle").foregroundStyle(Ink.gain)
@@ -346,7 +352,7 @@ struct HomeView: View {
     }
 
     /// Alles drin. Sonntags erst mit beiden Seiten und nach dem Training erst nach dem Waschen, sonst stünde das neben einem offenen Kreis.
-    private var complete: Bool { Ascent.full(store.data, today) && faceDone && CarePlan.due(store.data, now: Demo.now) == nil && pillow != false }
+    private var complete: Bool { Ascent.full(store.data, today) && (!daily || faceDone) && CarePlan.due(store.data, now: Demo.now) == nil && pillow != false }
 
     private var pillow: Bool? { SkinPlan.pillow(store.data, today) }
 

@@ -16,7 +16,7 @@ enum LoadKind: String, Codable { case weight, reps, hold }
 
 /// Wofür der Plan die Sätze pro Woche zählt
 enum Muscle: String, CaseIterable {
-    case chest, triceps, back, biceps, front, rear, abs
+    case chest, triceps, back, biceps, front, rear, forearm, abs
     var label: String {
         switch self {
         case .chest: return "Brust"
@@ -25,6 +25,7 @@ enum Muscle: String, CaseIterable {
         case .biceps: return "Bizeps"
         case .front: return "Schulter vorn"
         case .rear: return "Schulter hinten"
+        case .forearm: return "Unterarm"
         case .abs: return "Bauch"
         }
     }
@@ -225,6 +226,34 @@ enum Library {
             tip: "Macht den Arm von der Seite breiter.",
             swaps: ["curlDB"]),
 
+        Exercise(
+            id: "wrist", name: "Unterarm-Curls", muscles: "Unterarm, Griffkraft", kind: .reps,
+            sets: 3, lo: 12, hi: 20, start: 12, note: "Kurzhantel, je Arm", rest: 60,
+            levels: ["normal", "3 Sekunden runter", "oben 2 Sekunden halten"],
+            setup: "Setz dich hin, Unterarm auf dem Oberschenkel, Handfläche nach oben. Die Hand hängt über dem Knie.",
+            steps: [
+                "Lass die Hantel langsam Richtung Finger rollen.",
+                "Mach die Faust zu und zieh das Handgelenk hoch.",
+                "Oben kurz halten, dann die Seite wechseln.",
+            ],
+            mistake: "Den ganzen Arm anheben. Nur das Handgelenk bewegt sich.",
+            tip: "Zu schwer? Nimm auf jeder Seite eine Scheibe ab.",
+            swaps: ["hammer"]),
+
+        // MARK: Aufrecht stehen
+        Exercise(
+            id: "prone", name: "Y-Heben im Liegen", muscles: "Oberer Rücken, hintere Schulter", kind: .reps,
+            sets: 2, lo: 10, hi: 18, start: 10, rest: 60, levels: ["normal", "oben 3 Sekunden halten", "mit kleiner Scheibe"],
+            setup: "Leg dich auf den Bauch, Arme schräg nach vorne wie ein Y, Daumen nach oben.",
+            steps: [
+                "Zieh die Schulterblätter nach hinten unten.",
+                "Heb die Arme, so hoch es geht, die Stirn bleibt am Boden.",
+                "Kurz halten und langsam ablegen.",
+            ],
+            mistake: "Mit Schwung ins Hohlkreuz gehen. Nur die Arme heben ab.",
+            tip: "Das zieht die Schultern nach hinten. Damit stehst du gerader, und deine Brust kommt von der Seite besser raus.",
+            swaps: ["rowDB"]),
+
         // MARK: Bauch
         Exercise(
             id: "dragon", name: "Dragon Flags", muscles: "Ganzer Bauch", kind: .reps,
@@ -270,7 +299,7 @@ enum Library {
         "bench": (.chest, [.triceps, .front]), "floorPress": (.chest, [.triceps, .front]), "pushUp": (.chest, [.triceps, .front]),
         "pushUpFeet": (.chest, [.triceps, .front]), "dips": (.chest, [.triceps, .front]), "pushUpClose": (.triceps, [.chest, .front]), "triceps": (.triceps, []),
         "pullUp": (.back, [.biceps]), "row": (.back, [.biceps, .rear]), "rowDB": (.back, [.biceps, .rear]),
-        "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, []),
+        "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, [.forearm]), "wrist": (.forearm, []), "prone": (.rear, []),
         "dragon": (.abs, []), "flutter": (.abs, []), "plank": (.abs, []),
     ]
 
@@ -280,10 +309,10 @@ enum Library {
     /// Welche Übungen an welchem Ort zum Tag gehören. Bei vier Trainings pro Woche bekommt damit jeder Muskel 12 bis 20 Sätze.
     static func base(_ focus: Focus, _ place: Place) -> [String] {
         switch (focus, place) {
-        case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter"]
-        case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank"]
-        case (.push, .dad): return ["pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank"]
-        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank"]
+        case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter", "prone"]
+        case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank", "prone", "wrist"]
+        case (.push, .dad): return ["pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank", "prone"]
+        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank", "prone", "wrist"]
         }
     }
 
