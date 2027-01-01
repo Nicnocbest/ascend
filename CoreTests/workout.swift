@@ -124,7 +124,7 @@ func testWorkout() {
         w.endRest(); w.startHold(); w.completeSet(-3); check(w.logs[4].sets.last!.reps == 0, "Nie weniger als null")
         check(w.repsDone == 0 && w.setsDone == 2, "Sekunden sind keine Wiederholungen")
         w.endRest(); w.startHold(); w.completeSet(); w.skip(); w.skip(); check(w.phase == .finish, "Danach ist das Training fertig")
-        w.undo(); check(w.ended == nil && w.exercise.id == "plank" && w.setNumber == 3, "Vom Ende zurück")
+        w.undo(); w.undo(); w.undo(); check(w.phase == .set && w.ended == nil && w.exercise.id == "plank" && w.setNumber == 3, "Vom Ende zurück")
         let o = outcome(w, "plank"); check(!o.better && o.state.target == 45, "Zu kurz gehalten steigert nicht")
     }
 
@@ -161,11 +161,11 @@ func testWorkout() {
         let w = Workout(d, day: day, focus: .pull, place: .home)
         w.completeSet(); w.endRest(); w.skip(); w.skip(); w.skip(); w.skip()
         for _ in 0..<3 { w.startHold(); w.completeSet(); w.endRest() }
-        w.skip(); w.skip()
+        while w.phase != .finish { w.completeSet(); w.endRest() }
         check(w.phase == .finish, "Fertig trotz Lücken")
         d.draft = w.draft
         let v = Workout(d, day: day, focus: .pull, place: .home)
-        check(v.phase == .finish && v.setsDone == 4, "Fortgesetzt am Ende, kein Satz zu viel")
+        check(v.phase == .finish && v.setsDone == w.setsDone && v.setsDone == 9, "Fortgesetzt am Ende, kein Satz zu viel")
         // Entwurf steht auf einer fertigen Übung
         d.draft!.index = 0; d.draft!.logs[0].sets = Array(repeating: SetLog(reps: 6, load: 0, level: 0), count: 4)
         let x = Workout(d, day: day, focus: .pull, place: .home)
