@@ -33,12 +33,10 @@ struct Tiles: Equatable {
     var days: Int
     var facts: [Fact]
 
-    /// Am letzten Tag und in den ersten zehn Tagen danach steht das Jahr vorne, sonst der Monat
+    /// Immer beim laufenden Monat anfangen, nur an Silvester steht das ganze Jahr vorne
     static func start(_ today: Day) -> Span {
         let d = today.ymd
-        if d.m == 12, d.d == 31 { return .year(d.y) }
-        if d.m == 1, d.d <= 10 { return .year(d.y - 1) }
-        return .month(Month(today))
+        return d.m == 12 && d.d == 31 ? .year(d.y) : .month(Month(today))
     }
 
     /// Gibt es davor oder danach noch etwas?

@@ -25,7 +25,7 @@ func testTiles() {
     check(Tiles.of(d, .month(Month(Day(2027, 1, 1))), today: today).facts.contains { $0.value == "18" && $0.label == "Sätze" }, "Sätze im Januar")
     check(Tiles.of(AppData(startDay: start), .year(2026), today: start).facts.isEmpty, "Ohne Training keine Fakten")
 
-    check(Tiles.start(Day(2026, 12, 31)) == .year(2026) && Tiles.start(Day(2027, 1, 10)) == .year(2026), "Zum Jahreswechsel das Jahr")
+    check(Tiles.start(Day(2026, 12, 31)) == .year(2026) && Tiles.start(Day(2027, 1, 1)) == .month(Month(Day(2027, 1, 1))), "An Silvester das Jahr, ab Neujahr der neue Monat")
     check(Tiles.start(Day(2027, 1, 11)) == .month(Month(Day(2027, 1, 1))) && Tiles.start(Day(2026, 12, 30)) == .month(Month(start)), "Sonst der Monat")
     check(Tiles.exists(.year(2026), d, today: today) && !Tiles.exists(.year(2025), d, today: today) && !Tiles.exists(.year(2028), d, today: today), "Nur Jahre mit Daten")
     check(!Tiles.exists(Tiles.Span.month(Month(start)).moved(-1), d, today: today), "Nicht vor den Start")
