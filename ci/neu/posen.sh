@@ -10,5 +10,5 @@ shot 287-posen-aendern 5 -tab 2 -poses 1 -open pose-edit
 shot 288-home-posen 5 -tab 0 -poses due -y 420
 shot 289-home-unten 5 -tab 0 -y 1500
 shot 290-journey-gesicht 6 -tab 2 -poses 1 -to face -done 1
-shot 291-unterarm 5 -tab 1 -open exercise -pick wrist
+shot 291-unterarm 5 -tab 1 -open exercise -pick wristCurl
 shot 292-yheben 5 -tab 1 -open exercise -pick prone

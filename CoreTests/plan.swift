@@ -96,7 +96,7 @@ private func planVolume() {
     var d = fresh { $0.swaps = ["bench": "pushUp", "dips": "pushUpClose"] }
     check(Planner.exercises(d, .push, .home).map(\.sets) == [3, 3, 2, 3, 3, 2, 2], "Sätze gehören zum Platz im Plan")
     d.swaps = ["pullUp": "rowDB"]
-    check(Planner.exercises(d, .pull, .dad).map(\.id) == ["rowDB", "curlDB", "hammer", "plank", "prone", "wrist"] && Planner.exercises(d, .pull, .dad)[0].sets == 5, "Doppelt geplant: einmal mit mehr Sätzen")
+    check(Planner.exercises(d, .pull, .dad).map(\.id) == ["rowDB", "curlDB", "hammer", "plank", "prone", "wristCurl"] && Planner.exercises(d, .pull, .dad)[0].sets == 5, "Doppelt geplant: einmal mit mehr Sätzen")
     // Alles zusammen getauscht, was geht: Es bleibt ein ganzes Training
     var g = Rng(s: 5)
     for _ in 0..<300 {

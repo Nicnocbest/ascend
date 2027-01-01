@@ -109,7 +109,7 @@ func testWorkout() {
         check(w.phase == .finish && w.setsDone == 0 && !w.hasSets && w.session(pain: []).logs.isEmpty, "Alles übersprungen, nichts zu speichern")
         check(w.outcomes(pain: []).allSatisfy { !$0.outcome.better && $0.outcome.state == d.state($0.exercise.id) }, "Nichts verstellt")
         w.skip(); check(w.phase == .finish, "Am Ende geht Überspringen ins Leere")
-        w.undo(); check(w.phase == .set && w.exercise.id == "wrist", "Vom Ende zurück zur letzten Übung")
+        w.undo(); check(w.phase == .set && w.exercise.id == "wristCurl", "Vom Ende zurück zur letzten Übung")
     }
 
     // Halten

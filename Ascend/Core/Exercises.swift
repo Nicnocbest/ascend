@@ -227,7 +227,7 @@ enum Library {
             swaps: ["curlDB"]),
 
         Exercise(
-            id: "wrist", name: "Unterarm-Curls", muscles: "Unterarm, Griffkraft", kind: .reps,
+            id: "wristCurl", name: "Unterarm-Curls", muscles: "Unterarm, Griffkraft", kind: .reps,
             sets: 3, lo: 12, hi: 20, start: 12, note: "Kurzhantel, je Arm", rest: 75,
             levels: ["normal", "3 Sekunden runter", "oben 2 Sekunden halten"],
             setup: "Setz dich hin, Unterarm auf dem Oberschenkel, Handfläche nach oben. Die Hand hängt über dem Knie.",
@@ -299,7 +299,7 @@ enum Library {
         "bench": (.chest, [.triceps, .front]), "floorPress": (.chest, [.triceps, .front]), "pushUp": (.chest, [.triceps, .front]),
         "pushUpFeet": (.chest, [.triceps, .front]), "dips": (.chest, [.triceps, .front]), "pushUpClose": (.triceps, [.chest, .front]), "triceps": (.triceps, []),
         "pullUp": (.back, [.biceps]), "row": (.back, [.biceps, .rear]), "rowDB": (.back, [.biceps, .rear]),
-        "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, [.forearm]), "wrist": (.forearm, []), "prone": (.rear, []),
+        "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, [.forearm]), "wristCurl": (.forearm, []), "prone": (.rear, []),
         "dragon": (.abs, []), "flutter": (.abs, []), "plank": (.abs, []),
     ]
 
@@ -310,9 +310,9 @@ enum Library {
     static func base(_ focus: Focus, _ place: Place) -> [String] {
         switch (focus, place) {
         case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter", "prone"]
-        case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank", "prone", "wrist"]
+        case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank", "prone", "wristCurl"]
         case (.push, .dad): return ["pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank", "prone"]
-        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank", "prone", "wrist"]
+        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank", "prone", "wristCurl"]
         }
     }
 

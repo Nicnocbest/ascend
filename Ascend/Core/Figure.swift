@@ -229,7 +229,7 @@ struct Figure: Equatable {
         func wrist(_ up: Double) -> Pose {
             Pose(shoulder: P(58, 52), trunk: .hip(P(68, 79.5)), head: P(-6, -10.5), arm: .angles(97, 186 + up), leg: .to(P(45, 111.5), side: 1))
         }
-        f["wrist"] = Figure(a: wrist(-5), b: wrist(9), gear: .plate(radius: 5), props: [floor, .box(58, 84, 26, 29)], parts: [.forearm], go: 0.9, stay: 0.5, back: 1.5, rest: 0.3)
+        f["wristCurl"] = Figure(a: wrist(-5), b: wrist(9), gear: .plate(radius: 5), props: [floor, .box(58, 84, 26, 29)], parts: [.forearm], go: 0.9, stay: 0.5, back: 1.5, rest: 0.3)
 
         func prone(_ up: Double) -> Pose {
             Pose(shoulder: P(44, 106), trunk: .hip(P(73, 107.5)), head: P(-11, 0.5), arm: .angles(176 + up, 176 + up), leg: .straight)
