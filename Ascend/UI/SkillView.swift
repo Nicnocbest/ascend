@@ -236,6 +236,8 @@ struct MoveHow: View {
 /// Die geführte Einheit: Handgelenke, dann Satz für Satz. Beim Halten zählt eine Stimme mit, denn kopfüber siehst du nichts.
 struct SkillRun: View {
     var today: Skill.Today
+    /// Danach geht es direkt mit dem Training weiter
+    var onward: (() -> Void)? = nil
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -254,6 +256,8 @@ struct SkillRun: View {
     @State private var news: [Skill.News] = []
     @State private var how = false
     @State private var leave = false
+    /// Das Training hat übernommen: Bildschirm und Stimme bleiben an
+    @State private var handed = false
     private static let lead = 6.0
 
     private var move: Move { today.moves[at].move }
@@ -279,11 +283,12 @@ struct SkillRun: View {
             demo()
             if mode == .warm { say("Handgelenke aufwärmen") }
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; CoachService.shared.end() }
+        .onDisappear { if !handed { UIApplication.shared.isIdleTimerDisabled = false; CoachService.shared.end() } }
         .onChange(of: phase) { _, p in if p == .background, mode == .hold { mode = .ready } }
         .sheet(isPresented: $how) { MoveView(move: move) }
         .confirmationDialog("Schon fertig?", isPresented: $leave, titleVisibility: .visible) {
-            if !sets.isEmpty { Button("Speichern und beenden") { finish() } }
+            if !sets.isEmpty { Button(onward == nil ? "Speichern und beenden" : "Speichern, weiter zum Training") { finish() } }
+            if onward != nil, sets.isEmpty { Button("Ohne Handstand zum Training") { close() } }
             Button("Es zwickt etwas") { hurt() }
             Button(sets.isEmpty ? "Beenden" : "Verwerfen", role: .destructive) { dismiss() }
             Button("Weiter üben", role: .cancel) {}
@@ -374,13 +379,15 @@ struct SkillRun: View {
 
     @ViewBuilder private var buttons: some View {
         switch mode {
-        case .warm: Button("Weiter") { set() }.buttonStyle(SolidButton())
+        case .warm:
+            Button("Weiter") { set() }.buttonStyle(SolidButton())
+            if onward != nil { Button("Heute ohne Handstand") { close() }.font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton()) }
         case .ready:
             if move.hold { Button("Los, in \(Int(Self.lead)) Sekunden") { hold() }.buttonStyle(SolidButton()) } else { Button("Satz fertig") { add(move.goal) }.buttonStyle(SolidButton()) }
             Button("So geht’s") { how = true }.font(.subheadline.weight(.semibold)).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 48).buttonStyle(RowButton())
         case .hold: Button("Stopp") { add(max(0, Int(Date().timeIntervalSince(from)))) }.buttonStyle(SolidButton())
         case .pause: Button(last ? "Abschließen" : "Weiter") { next() }.buttonStyle(SolidButton())
-        case .end: Button("Fertig") { dismiss() }.buttonStyle(SolidButton())
+        case .end: Button(onward == nil ? "Fertig" : "Weiter zum Training") { close() }.buttonStyle(SolidButton())
         }
     }
 
@@ -465,9 +472,15 @@ struct SkillRun: View {
         // Ein Satz mit null war keiner
         let real = sets.mapValues { $0.filter { $0 > 0 } }
         store.skill { news = Skill.finish(real, on: store.today, in: &$0) }
-        guard !news.isEmpty else { dismiss(); return }
+        guard !news.isEmpty else { close(); return }
         withAnimation(.snappy) { mode = .end }
         say("Geschafft")
+    }
+
+    private func close() {
+        guard let onward else { dismiss(); return }
+        handed = true
+        onward()
     }
 
     private func hurt() {

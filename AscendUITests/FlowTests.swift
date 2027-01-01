@@ -256,6 +256,7 @@ final class FlowTests: XCTestCase {
         app.buttons["Fertig"].firstMatch.tap()
 
         tap("Training starten")
+        tap("Heute ohne Handstand")
         app.tap() // löst die Frage nach Mitteilungen auf, falls sie da ist
         tap("Ohne Aufwärmen")
         for s in 1...2 {

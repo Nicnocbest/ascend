@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Handstand im Training", "Er steht jetzt ganz oben in deinem Plan. Training starten beginnt damit, danach geht es direkt mit den Übungen weiter."),
         ("Deine neuen Produkte", "Abends kommen Zahnseidesticks und die weiße Zahnpasta dran, morgens die normale. An Waschtagen ersetzt die Lockencreme das Sea Salt Spray."),
         ("Körperbilder mit Grand Reveal", "In Journey wählst du deine Startbilder. Jeden Monat führt dich die Kamera in genau dieselben Posen und löst selbst aus. Danach siehst du Alt gegen Neu."),
         ("Mehr oberer Rücken und Unterarme", "Nach jedem Training Y-Heben im Liegen, damit du gerader stehst. Am Rückentag kommen Unterarm-Curls dazu."),

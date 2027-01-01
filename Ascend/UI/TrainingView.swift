@@ -3,13 +3,30 @@ import SwiftUI
 struct WorkoutStart: Identifiable {
     var focus: Focus
     var place: Place
+    /// Kommt zuerst, solange Arme und Schultern frisch sind. nil: schon geübt, Pause oder mitten im Training
+    var skill: Skill.Today? = nil
     var id: String { focus.rawValue + place.rawValue }
+}
+
+/// Ein Training am Stück: erst Handstand, dann die Übungen
+private struct FullWorkout: View {
+    var start: WorkoutStart
+    @State private var stood = false
+
+    var body: some View {
+        if let t = start.skill, !stood {
+            SkillRun(today: t, onward: { withAnimation(.easeInOut(duration: 0.35)) { stood = true } }).transition(.opacity)
+        } else {
+            WorkoutView(focus: start.focus, place: start.place).transition(.opacity)
+        }
+    }
 }
 
 struct TrainingView: View {
     @Environment(AppStore.self) private var store
     @State private var editing: DayPlan?
     @State private var detail: Exercise?
+    @State private var move: Move?
     @State private var running: WorkoutStart?
     /// An diesem freien Tag willst du trotzdem trainieren. Am nächsten gilt wieder der Plan.
     @State private var extra: Day?
@@ -46,10 +63,12 @@ struct TrainingView: View {
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .sheet(isPresented: $path) { PathSheet() }
         .sheet(isPresented: $form) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
+        .sheet(item: $move) { MoveView(move: $0) }
         .sheet(item: $detail) { ExerciseView(exercise: $0, focus: focus ?? .push, place: plan.place) }
-        .fullScreenCover(item: $running) { WorkoutView(focus: $0.focus, place: $0.place) }
+        .fullScreenCover(item: $running) { FullWorkout(start: $0).background(.black) }
         .onAppear {
             if Demo.value("-open") == "exercise" { detail = Library.get(Demo.value("-pick") ?? "bench") }
+            if Demo.value("-open") == "full", let f = focus { running = WorkoutStart(focus: f, place: plan.place, skill: skill(f)) }
             if Demo.value("-open") == "day" { editing = plan }
             if Demo.value("-open") == "path" { path = true }
             if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: Demo.value("-place").flatMap(Place.init) ?? .home) }
@@ -118,8 +137,14 @@ struct TrainingView: View {
 
     // MARK: Heute
 
+    /// Der Handstand vor dem Training. An einem spontanen Brusttag bleibt das Drücken weg, deshalb zählt der Tag, der wirklich läuft.
+    private func skill(_ f: Focus) -> Skill.Today? {
+        guard !store.form.sick, !Skill.resting(store.skill, store.today), !Skill.done(store.skill, on: store.today) else { return nil }
+        return Skill.today(store.skill, on: store.today, focus: f, light: store.phase.light || store.form.form == .easy)
+    }
+
     private func session(_ f: Focus) -> some View {
-        let place = plan.place
+        let place = plan.place, stand = plan.done || draft != nil ? nil : skill(f)
         // Danach steht hier, was du wirklich gemacht hast
         let made = store.data.session(on: store.today)
         let list = made.map { s in s.logs.map { Library.get($0.id) } } ?? Planner.exercises(store.data, f, place)
@@ -127,7 +152,7 @@ struct TrainingView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(f.title).font(.title2.weight(.semibold))
             HStack {
-                Text(plan.done ? "Heute geschafft" : "\(list.count) Übungen, \(Planner.minutes(list, store.data, doses)) Minuten").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
+                Text(plan.done ? "Heute geschafft" : "\(list.count + (stand?.moves.count ?? 0)) Übungen, \(Planner.minutes(list, store.data, doses) + (stand.map(Skill.minutes) ?? 0)) Minuten").font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 12)
                 if !plan.done {
                     Segments(options: [Place.home, .dad], selected: place, name: { $0 == .home ? "Zuhause" : "Papa" }) { p in store.update { $0.placeFor[$0.key(store.today)] = p } }
@@ -142,6 +167,10 @@ struct TrainingView: View {
                 Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
             VStack(spacing: 0) {
+                ForEach(stand?.moves.map(\.move) ?? []) { m in
+                    Button { move = m } label: { row(m) }.buttonStyle(RowButton())
+                    Hairline(inset: 76)
+                }
                 ForEach(Array(zip(list, doses)), id: \.0.id) { e, d in
                     Button { detail = e } label: { row(e, d, made?.logs.first { $0.id == e.id }) }.buttonStyle(RowButton())
                     if e != list.last { Hairline(inset: 76) }
@@ -188,6 +217,18 @@ struct TrainingView: View {
             if extra { return open ? "Ein Satz extra bei der ersten Übung. " + plus : "Ein Satz extra bei der ersten Übung." }
             return open ? plus : "Du bist fit, aber die Schulter braucht noch Ruhe. Deshalb nach Plan."
         }
+    }
+
+    private func row(_ m: Move) -> some View {
+        HStack(spacing: 16) {
+            FigureView(id: m.id, weight: 4, cropped: true).frame(width: 60, height: 56)
+            Text(m.name).font(.body.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            Text(m.dose).font(.tall(29)).lineLimit(1)
+        }
+        .frame(minHeight: 76)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Zeigt, wie die Übung geht")
     }
 
     private func row(_ e: Exercise, _ d: Dose, _ done: ExerciseLog?) -> some View {
@@ -241,7 +282,7 @@ struct TrainingView: View {
     @ViewBuilder private var start: some View {
         if let f = focus, !plan.done {
             Button(draft == nil ? "Training starten" : "Training fortsetzen") {
-                running = WorkoutStart(focus: draft?.focus ?? f, place: draft?.place ?? plan.place)
+                running = WorkoutStart(focus: draft?.focus ?? f, place: draft?.place ?? plan.place, skill: draft == nil ? skill(f) : nil)
             }
             .buttonStyle(SolidButton())
             .padding(.horizontal, 24)
