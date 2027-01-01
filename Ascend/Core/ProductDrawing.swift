@@ -2,13 +2,15 @@ import Foundation
 
 /// Womit du dich wäschst, pflegst und stylst. Zu jedem Schritt gehört ein Bild: dein eigenes Foto, eins, das schon in der App liegt, oder eine Zeichnung.
 enum Product: String, CaseIterable, Identifiable {
-    case brush, mouthwash, wash, acid, serum, cream, sun, water, cloth
-    case shampoo, conditioner, shirt, heat, salt, dryer, air, paste
+    case brush, toothpaste, floss, mouthwash, wash, acid, serum, cream, sun, water, cloth
+    case shampoo, conditioner, curl, shirt, heat, salt, dryer, air, paste
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .brush: return "Zahnbürste"
+        case .toothpaste: return "Zahnpasta"
+        case .floss: return "Zahnseidesticks"
         case .mouthwash: return "Mundspülung"
         case .wash: return "Reiniger"
         case .acid: return "Serum mit Salicylsäure"
@@ -19,6 +21,7 @@ enum Product: String, CaseIterable, Identifiable {
         case .cloth: return "Waschlappen"
         case .shampoo: return "Shampoo"
         case .conditioner: return "Conditioner"
+        case .curl: return "Lockencreme"
         case .shirt: return "T-Shirt"
         case .heat: return "Hitzeschutz"
         case .salt: return "Sea Salt Spray"
@@ -110,6 +113,10 @@ enum ProductDrawing {
             let hairs = [24, 32.5, 41].map { y -> Line in path([41, y, 28, y], tone: 0.7) }
             return [path([42.4, 16, 27, 16, 25, 18, 25, 47, 27, 49, 42, 49], fill: 0.06), curve([42, 12, 42, 8, 54, 8, 54, 14, 54, 24, 54, 39, 53, 53, 53, 65, 60, 76, 60, 93, 60, 109, 58, 134, 50, 134, 42, 134, 42, 109, 42, 93, 42, 79, 47, 66, 46, 53, 42, 47, 42, 26, 42, 12], closed: true, fill: 0.1),
                     path([48, 88, 54, 88], tone: 0.7), path([48, 96, 54, 96], tone: 0.7), path([48, 104, 54, 104], tone: 0.7)] + hairs
+        case .toothpaste:
+            return tube + [curve([50, 48, 44, 42, 36, 44, 36, 54, 36, 62, 40, 66, 41, 74, 42, 82, 47, 82, 47, 74, 47, 69, 53, 69, 53, 74, 53, 82, 58, 82, 59, 74, 60, 66, 64, 62, 64, 54, 64, 44, 56, 42, 50, 48], closed: true, tone: 0.7)]
+        case .floss:
+            return [curve([30, 20, 30, 8, 70, 8, 70, 20, 70, 34, 70, 44, 62, 50, 56, 54, 55, 62, 55, 74, 55, 96, 54, 116, 50, 134, 46, 116, 45, 96, 45, 74, 45, 62, 44, 54, 38, 50, 34, 47, 30, 40, 30, 20], fill: 0.1), path([30, 22, 70, 22], tone: 0.7)]
         case .mouthwash:
             return [bottle(24, 76, neck: 12, 46), path([36, 46, 33, 14, 67, 14, 64, 46], closed: true, fill: 0.2), path([42, 22, 43, 40], tone: 0.7), path([50, 22, 50, 40], tone: 0.7), path([58, 22, 57, 40], tone: 0.7),
                     curve([24, 84, 34, 79, 40, 79, 50, 84, 60, 89, 66, 89, 76, 84], tone: 0.7), dot(44, 104, 4, tone: 0.7), dot(57, 112, 5.5, tone: 0.7), dot(58, 98, 2.6, tone: 0.7)]
@@ -132,6 +139,8 @@ enum ProductDrawing {
             return [box(14, 56, 86, 122, 8), path([14, 80, 86, 80], tone: 0.7), curve([22, 113, 40, 113, 60, 113, 78, 113], tone: 0.5), curve([70, 56, 70, 40, 84, 40, 82, 56])]
         case .shampoo: return [bottle(23, 77, neck: 13, 42), box(35, 16, 65, 42, 5, fill: 0.2), path([35, 25, 65, 25], tone: 0.7)] + foam
         case .conditioner: return tube + waves([52, 66, 80], 35, 65)
+        case .curl:
+            return [box(22, 44, 78, 134, 14), box(30, 24, 70, 44, 5, fill: 0.2), curve([60, 74, 52, 64, 36, 70, 38, 86, 40, 100, 62, 102, 64, 88, 65, 78, 50, 74, 48, 86, 48, 92, 54, 94, 56, 89], tone: 0.7)]
         case .shirt:
             let neck = Head.curve([38, 28, 42, 40, 58, 40, 62, 28], 14)
             return [Line(p: neck + [Pt(x: 90, y: 44), Pt(x: 81, y: 68), Pt(x: 71, y: 62), Pt(x: 71, y: 124), Pt(x: 29, y: 124), Pt(x: 29, y: 62), Pt(x: 19, y: 68), Pt(x: 10, y: 44)], closed: true, fill: 0.1)]

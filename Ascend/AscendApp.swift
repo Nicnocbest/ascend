@@ -143,7 +143,7 @@ struct RootView: View {
     private func demo() {
         guard Demo.isOn else { return }
         if let v = Demo.value("-care"), v != "none" {
-            var c = Care(from: store.today - 20, teeth: true, rinse: true)
+            var c = Care(from: store.today - 20, teeth: true, rinse: true, floss: true)
             c.serumDue = v == "ask" ? store.today : store.today + 5
             if v == "first" { c.serumFrom = store.today }
             if v == "serum" { c.serumFrom = store.today - 9 }

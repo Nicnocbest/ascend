@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.13", key = "newsSeen"
+    private static let version = "1.14", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Deine neuen Produkte", "Abends kommen Zahnseidesticks und die weiße Zahnpasta dran, morgens die normale. An Waschtagen ersetzt die Lockencreme das Sea Salt Spray."),
         ("Körperbilder mit Grand Reveal", "In Journey wählst du deine Startbilder. Jeden Monat führt dich die Kamera in genau dieselben Posen und löst selbst aus. Danach siehst du Alt gegen Neu."),
         ("Mehr oberer Rücken und Unterarme", "Nach jedem Training Y-Heben im Liegen, damit du gerader stehst. Am Rückentag kommen Unterarm-Curls dazu."),
         ("Gesichtsfoto ist freiwillig", "Es steht jetzt ganz unten, ohne Erinnerung und ohne Haken. In den Einstellungen kannst du es wieder täglich machen."),

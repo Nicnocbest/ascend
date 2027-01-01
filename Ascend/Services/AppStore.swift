@@ -80,6 +80,8 @@ final class AppStore {
             data.care?.teeth = true
             data.care?.rinse = true
         }
+        // Seit 1.14 gehört abends die Zahnseide dazu
+        if data.care != nil, data.care?.floss == nil { data.care?.floss = true }
         // Seit 1.13 ist das Gesichtsfoto freiwillig
         if data.settings.dailyFace == nil { data.settings.dailyFace = false }
         Progression.stock = Rack.half(data.settings.plates)

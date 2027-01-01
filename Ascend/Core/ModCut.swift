@@ -204,9 +204,9 @@ struct ModCut: Equatable {
     static let wash = [
         Wash(id: 1, what: "Shampoo auf die Kopfhaut", how: "Conditioner in die Längen, nass durchkämmen", with: [.shampoo, .conditioner]),
         Wash(id: 2, what: "Mit T-Shirt ausdrücken", how: "Nicht rubbeln", with: [.shirt]),
-        Wash(id: 3, what: "Hitzeschutz", how: "3 bis 5 Sprüher Sea Salt Spray", with: [.heat, .salt]),
-        Wash(id: 4, what: "Pony und Seiten mit den Fingern nach unten föhnen", with: [.dryer]),
-        Wash(id: 5, what: "Oben lockig an der Luft trocknen lassen", with: [.air]),
+        Wash(id: 3, what: "Lockencreme in die nassen Haare", how: "Haselnussgroß von den Spitzen nach oben kneten. Schützt auch beim Föhnen.", with: [.curl]),
+        Wash(id: 4, what: "Pony und Seiten mit den Fingern nach unten föhnen", how: "Lauwarm und auf kleiner Stufe", with: [.dryer]),
+        Wash(id: 5, what: "Oben lockig an der Luft trocknen lassen", how: "Nicht anfassen, bis alles trocken ist", with: [.air]),
         Wash(id: 6, what: "Bei Bedarf erbsengroß matte Paste", with: [.paste], maybe: true),
     ]
 

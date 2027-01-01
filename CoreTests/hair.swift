@@ -19,8 +19,8 @@ func testHair() {
     ] && ModCut.never == "Kein Fade, kein Undercut", "Beschreibung")
     check(ModCut.look.flatMap { $0.1.components(separatedBy: "\n") }.allSatisfy { $0.count <= 25 }, "Neben der Vorlage passt jede Zeile auch auf ein schmales iPhone")
     check(ModCut.wash.map { [$0.what, $0.how].compactMap { $0 }.joined(separator: ", ") } == [
-        "Shampoo auf die Kopfhaut, Conditioner in die Längen, nass durchkämmen", "Mit T-Shirt ausdrücken, Nicht rubbeln", "Hitzeschutz, 3 bis 5 Sprüher Sea Salt Spray",
-        "Pony und Seiten mit den Fingern nach unten föhnen", "Oben lockig an der Luft trocknen lassen", "Bei Bedarf erbsengroß matte Paste",
+        "Shampoo auf die Kopfhaut, Conditioner in die Längen, nass durchkämmen", "Mit T-Shirt ausdrücken, Nicht rubbeln", "Lockencreme in die nassen Haare, Haselnussgroß von den Spitzen nach oben kneten. Schützt auch beim Föhnen.",
+        "Pony und Seiten mit den Fingern nach unten föhnen, Lauwarm und auf kleiner Stufe", "Oben lockig an der Luft trocknen lassen, Nicht anfassen, bis alles trocken ist", "Bei Bedarf erbsengroß matte Paste",
     ] && ModCut.wash.map(\.id) == Array(1...6) && ModCut.wash.allSatisfy { !$0.with.isEmpty } && ModCut.wash.filter(\.maybe).map(\.id) == [6], "Sechs Schritte am Waschtag, jeder mit Bild")
 
     // Tage und Zentimeter

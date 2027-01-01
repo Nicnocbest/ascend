@@ -892,7 +892,10 @@ struct CareSetup: View {
     private var products: some View {
         VStack(alignment: .leading, spacing: 0) {
             Section_(title: "Zähne").padding(.top, 28).padding(.bottom, 4)
-            habit(.brush, "Zähne putzen", "Morgens und abends", care.teeth == true) { care.teeth = care.teeth != true }
+            habit(.toothpaste, "Zähne putzen", care.product(.teeth) == Care.names[.teeth] ? "Morgens normale Zahnpasta, abends die weiße" : "Morgens und abends", care.teeth == true) { care.teeth = care.teeth != true }
+            if care.teeth == true { name(.teeth) }
+            Hairline()
+            habit(.floss, "Zahnseide", "Abends vor dem Putzen", care.floss == true) { care.floss = care.floss != true }
             Hairline()
             habit(.mouthwash, "Mundspülung", "Vor dem Putzen, damit das Fluorid danach drauf bleibt", care.rinse == true) { care.rinse = care.rinse != true }
             Section_(title: "Das hast du").padding(.top, 28)
@@ -1087,7 +1090,7 @@ struct CareSetup: View {
             care = c
             morning = s.morningReminder
         } else {
-            care = Care(from: CarePlan.start(store.data, today: store.today), teeth: true, rinse: true)
+            care = Care(from: CarePlan.start(store.data, today: store.today), teeth: true, rinse: true, floss: true)
         }
         time = Calendar.current.date(from: DateComponents(hour: s.reminderHour, minute: s.reminderMinute)) ?? Date()
     }

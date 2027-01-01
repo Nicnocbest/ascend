@@ -110,7 +110,7 @@ enum Demo {
             let day = Calendar.current.startOfDay(for: now)
             d.eaten = [("3 Eier, 2 Scheiben Brot", 8.0), ("Nudeln mit Hackfleisch", 13.2), ("Banane", 15.5)].map { t, h in Eaten(day: today, at: day.addingTimeInterval(h * 3600), items: FoodText.read(t).bites) }
         }
-        if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9, teeth: true, rinse: true) }
+        if value("-care") != "none" { d.care = Care(from: today - 20, serumFrom: today - 9, teeth: true, rinse: true, floss: true) }
         for i in 0...150 {
             let sick = value("-sick") != nil && i < 2
             var h = HealthDay(sleep: 7.5 + n(0.7), restingHR: (57 + n(1.6) + (sick ? 11 : 0)).rounded(), respiration: 15.2 + n(0.4) + (sick ? 1.6 : 0), hrv: nil, steps: 9000 + n(2500))

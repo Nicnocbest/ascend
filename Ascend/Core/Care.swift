@@ -3,7 +3,7 @@ import Observation
 
 /// Womit du dein Gesicht pflegst, in der Reihenfolge, in der es drankommt
 enum CareItem: String, Codable, CaseIterable, Identifiable {
-    case rinse, teeth, wash, cool, serum, acid, cream, drain, sun
+    case floss, rinse, teeth, wash, cool, serum, acid, cream, drain, sun
     var id: String { rawValue }
 
     /// Was man hat und auswählt. Nur das steht in `Care.items`, denn ältere Versionen kennen die anderen Schritte nicht.
@@ -12,6 +12,7 @@ enum CareItem: String, Codable, CaseIterable, Identifiable {
     /// Wie das Produkt heißt
     var label: String {
         switch self {
+        case .floss: return "Zahnseide"
         case .rinse: return "Mundspülung"
         case .teeth: return "Zähne putzen"
         case .wash: return "Porenreiniger oder Waschgel"
@@ -33,7 +34,7 @@ enum CareItem: String, Codable, CaseIterable, Identifiable {
         case .acid: return "Salicylsäure"
         case .cream: return "eincremen"
         case .sun: return "Sonnencreme"
-        case .rinse, .cool, .drain: return nil
+        case .floss, .rinse, .cool, .drain: return nil
         }
     }
 }
@@ -72,6 +73,8 @@ struct Care: Codable, Equatable {
     /// Morgens und abends Zähne putzen, und davor die Mundspülung. nil heißt: noch nicht gefragt, also nein
     var teeth: Bool? = nil
     var rinse: Bool? = nil
+    /// Abends Zahnseide, vor dem Putzen. nil heißt: noch nicht gefragt, also nein
+    var floss: Bool? = nil
 
     struct Acid: Codable, Equatable {
         /// Seit diesem Tag ist es da
@@ -100,7 +103,7 @@ struct Care: Codable, Equatable {
 
     /// An diesem Dienstag kommen beide Seren
     static let parcel = Day(2026, 12, 29)
-    static let names: [CareItem: String] = [.wash: "CeraVe Porentiefe Reinigung", .cream: "CeraVe Feuchtigkeitslotion", .serum: "alverde Eye Caffeine Shot", .acid: "The Ordinary Salicylic Acid 2 %"]
+    static let names: [CareItem: String] = [.teeth: "Dontodent Brillant Weiß", .floss: "Dontodent Zahnseidesticks", .wash: "CeraVe Porentiefe Reinigung", .cream: "CeraVe Feuchtigkeitslotion", .serum: "alverde Eye Caffeine Shot", .acid: "The Ordinary Salicylic Acid 2 %"]
     /// Salicylsäure kann die Haut austrocknen und röten. Deshalb erst mal zwei Wochen nur abends.
     static let mildUntil = Day(2027, 1, 8)
 
@@ -391,8 +394,9 @@ enum CarePlan {
         var out: [CareStep] = []
         // Erst der Mund, dann das Gesicht. So wäschst du Reste der Zahnpasta gleich mit ab.
         if whole || m == .evening {
+            if m == .evening, c.floss == true { out.append(floss(c)) }
             if c.rinse == true { out.append(rinse(c)) }
-            if c.teeth == true { out.append(brush(c)) }
+            if c.teeth == true { out.append(brush(c, evening: m == .evening)) }
         }
         if !again { out.append(wash(c, bare ? .acid : water(m, data, SkinTips.sore(data, today), now: now, calendar), long: SkinPlan(data, today) != nil)) }
         if puff { out.append(cool(creams ? nil : less)) }
@@ -414,9 +418,19 @@ enum CarePlan {
         ], seconds: 30, then: "Jetzt ausspucken", zones: [], motion: .swish)
     }
 
-    private static func brush(_ c: Care) -> CareStep {
-        CareStep(item: .teeth, title: "Zähne putzen", product: c.product(.teeth), picture: .brush, lines: [
-            "Zwei Minuten, jedes Viertel eine halbe. Kleine Kreise, ohne viel Druck.",
+    private static func floss(_ c: Care) -> CareStep {
+        CareStep(item: .floss, title: "Zahnseide", product: c.product(.floss), picture: .floss, lines: [
+            "Ein Stick reicht für alle Zähne. Spül ihn zwischendurch kurz ab.",
+            "Sägend durch die Lücke gleiten, nicht drücken. Dann an beiden Zähnen auf und ab.",
+            "Blutet es anfangs, mach sanft weiter. Nach einer Woche immer noch: Frag den Zahnarzt.",
+        ], seconds: 90, then: "Zahnseide fertig", zones: [], motion: .brush, parts: ["Oben", "Unten"])
+    }
+
+    /// Weißmacher schmirgeln etwas mehr, deshalb kommen sie nur abends dran
+    private static func brush(_ c: Care, evening: Bool) -> CareStep {
+        let own = c.product(.teeth), white = own == Care.names[.teeth]
+        return CareStep(item: .teeth, title: "Zähne putzen", product: white && !evening ? nil : own, picture: white && !evening ? .brush : .toothpaste, lines: [
+            white && !evening ? "Morgens mit normaler Fluorid-Zahnpasta. Zwei Minuten, ohne viel Druck." : "Zwei Minuten, jedes Viertel eine halbe. Kleine Kreise, ohne viel Druck.",
             "Kauflächen, dann außen, dann innen.",
             "Spuck nur aus und spül nicht nach. So wirkt das Fluorid länger.",
         ], seconds: 120, then: "Jetzt ausspucken", zones: [], motion: .brush, parts: ["Oben rechts", "Oben links", "Unten links", "Unten rechts"])
