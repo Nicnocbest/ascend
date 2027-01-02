@@ -110,6 +110,9 @@ final class AppStore {
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { _ = AppStore.shared.save() } }
     }
 
+    /// Für diesen Tag wird ein Training eingetragen, das du jetzt machst
+    var trainDay: Day { Demo.isOn ? today : min(today, Day.trained(Date())) }
+
     func refreshDay() {
         wake()
         let d = Demo.isOn ? today : Day.today

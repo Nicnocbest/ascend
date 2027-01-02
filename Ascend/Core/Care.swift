@@ -262,7 +262,7 @@ enum CarePlan {
     /// Zu welchem Tag die Pflege zählt. Der Abend geht bis vier Uhr nachts.
     static func day(_ m: CareMoment, now: Date, calendar: Calendar = .current) -> Day {
         let d = Day(now, calendar: calendar)
-        return m == .evening && clock(now, calendar) < dawn ? d - 1 : d
+        return m != .morning && clock(now, calendar) < dawn ? d - 1 : d
     }
 
     // MARK: Augenserum
@@ -365,7 +365,7 @@ enum CarePlan {
     // MARK: Schritte
 
     static func steps(_ m: CareMoment, _ data: AppData, now: Date = Date(), calendar: Calendar = .current) -> [CareStep] {
-        let today = Day(now, calendar: calendar)
+        let today = day(m, now: now, calendar: calendar)
         let c = data.care ?? Care(from: today)
         // Wer morgens trainiert, nimmt danach gleich alles vom Morgen mit
         let whole = m == .morning || (covers(m, now: now, calendar: calendar).contains(.morning) && !done(data, .morning, now: now, calendar: calendar))
@@ -606,8 +606,8 @@ enum CarePlan {
             return Card(moment: m, text: text(m, data, now: now, calendar: calendar), done: false, now: true)
         }
         // Auch wenn gerade nichts dran ist, lässt sich der Haken für heute noch holen
-        let m: CareMoment = clock(now, calendar) < noon ? .morning : .evening
-        let done = Ascent.cared(data, Day(now, calendar: calendar))
+        let t = clock(now, calendar), m: CareMoment = t >= dawn && t < noon ? .morning : .evening
+        let done = Ascent.cared(data, day(m, now: now, calendar: calendar))
         return Card(moment: m, text: done ? "Geschafft" : text(m, data, now: now, calendar: calendar), done: done, now: false)
     }
 

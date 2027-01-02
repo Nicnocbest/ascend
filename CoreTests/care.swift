@@ -383,7 +383,10 @@ func testCare() {
     check(CarePlan.card(owl, now: owlNow, calendar: cal)?.text == "Vor dem Schlafen: Zähne, waschen, eincremen", "So steht es auf Home: \(CarePlan.card(owl, now: owlNow, calendar: cal)?.text ?? "")")
     owl.care?.washed = owlNow
     tick(&owl, .evening, Day(2027, 1, 1))
-    check(due(owl, owlNow) == nil, "Danach ist Ruhe")
+    check(due(owl, owlNow) == nil && CarePlan.card(owl, now: owlNow, calendar: cal)?.text == "Geschafft", "Danach ist Ruhe")
+    // Bis vier Uhr läuft der alte Tag, ein Training zählt bis sieben Uhr dazu
+    let newYear = Day(2027, 1, 1), hours = [(0, 0), (3, 59), (4, 0), (6, 59), (7, 0), (23, 59)].map { at(1, 2, $0.0, $0.1, 2027) }
+    check(hours.map { Day.lived($0, calendar: cal) - newYear } == [0, 0, 1, 1, 1, 1] && hours.map { Day.trained($0, calendar: cal) - newYear } == [0, 0, 0, 0, 1, 1], "Tageswechsel")
     owl.care?.sweat = at(1, 2, 1, 10, 2027)
     check(due(owl, at(1, 2, 1, 20, 2027)) == .workout, "Nach den Zähnen nochmal trainiert: nur waschen")
     var eve = data { $0.teeth = true; $0.sweat = at(12, 25, 20) }
@@ -431,7 +434,7 @@ func testCare() {
         r.tapped("care-workout", AppData(startDay: thursday)); check(r.open == nil, "Ohne Pflege geht nichts auf")
         r.tapped("care-workout", xmas); check(r.open == .workout, "Nach dem Training")
         var d = xmas
-        d.checks[Day.today.iso] = DayChecks(care: [.morning])
+        d.checks[Day(Date()).iso] = DayChecks(care: [.morning])
         r.open = nil
         r.tapped("morning-2", d); check(r.open == nil, "Morgens schon fertig: nur die Startseite")
         r.tapped("morning-2", xmas); check(r.open == .morning, "Morgens")

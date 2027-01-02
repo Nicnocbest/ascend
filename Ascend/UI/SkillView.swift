@@ -395,7 +395,7 @@ struct SkillRun: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer(minLength: 0)
             Text("Geschafft").font(.largeTitle.weight(.bold))
-            let n = Skill.streak(store.skill, on: store.today)
+            let n = Skill.streak(store.skill, on: store.trainDay)
             Text(n > 1 ? "\(n) Tage am Stück geübt" : "Tag eins. Morgen wieder.").foregroundStyle(Ink.soft).padding(.top, 4).padding(.bottom, 18)
             ForEach(Array(news.enumerated()), id: \.offset) { _, x in
                 Hairline()
@@ -471,7 +471,7 @@ struct SkillRun: View {
     private func finish() {
         // Ein Satz mit null war keiner
         let real = sets.mapValues { $0.filter { $0 > 0 } }
-        store.skill { news = Skill.finish(real, on: store.today, in: &$0) }
+        store.skill { news = Skill.finish(real, on: store.trainDay, in: &$0) }
         guard !news.isEmpty else { close(); return }
         withAnimation(.snappy) { mode = .end }
         say("Geschafft")
@@ -486,7 +486,7 @@ struct SkillRun: View {
     private func hurt() {
         let real = sets.mapValues { $0.filter { $0 > 0 } }
         store.skill { s in
-            _ = Skill.finish(real, on: store.today, in: &s)
+            _ = Skill.finish(real, on: store.trainDay, in: &s)
             Skill.hurt(on: store.today, in: &s)
         }
         dismiss()

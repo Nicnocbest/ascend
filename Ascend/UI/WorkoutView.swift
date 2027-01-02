@@ -90,9 +90,9 @@ struct WorkoutView: View {
     }
 
     private func begin() -> Workout {
-        // Kurz nach Mitternacht geht das Training von gestern Abend weiter
+        // Nachts geht das Training vom Abend weiter, und auch ein neues zählt bis sieben Uhr noch dazu
         let old = store.data.draft.flatMap { $0.runs(on: store.today) && $0.focus == focus && $0.place == place ? $0 : nil }
-        let n = Workout(store.data, day: old?.day ?? store.today, focus: focus, place: place)
+        let n = Workout(store.data, day: old?.day ?? store.trainDay, focus: focus, place: place)
         if let o = Demo.value("-open") {
             if o == "workout-rest" { n.completeSet(); n.endRest(); n.completeSet(); n.hurry(Double(Demo.value("-late") ?? "0") ?? 0) }
             if o == "workout-end" || o == "push-end" { while n.phase != .finish { n.completeSet(); n.endRest() } }

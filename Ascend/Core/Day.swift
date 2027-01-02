@@ -27,7 +27,18 @@ struct Day: Hashable, Comparable, Codable, CustomStringConvertible {
         self.init(p[0], p[1], p[2])
     }
 
-    static var today: Day { Day(Date()) }
+    /// Der Tag, den du gerade lebst: Bis vier Uhr nachts ist noch gestern
+    static var today: Day { lived(Date()) }
+
+    static func lived(_ now: Date, calendar: Calendar = .current) -> Day { before(4, now, calendar) }
+
+    /// Zu welchem Tag ein Training zählt: Was vor sieben Uhr morgens fertig wird, gehört noch zum Abend davor
+    static func trained(_ now: Date, calendar: Calendar = .current) -> Day { before(7, now, calendar) }
+
+    private static func before(_ hour: Int, _ now: Date, _ cal: Calendar) -> Day {
+        let d = Day(now, calendar: cal)
+        return cal.component(.hour, from: now) < hour ? d - 1 : d
+    }
 
     var ymd: (y: Int, m: Int, d: Int) {
         let z = index + 719_468

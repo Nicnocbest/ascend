@@ -439,7 +439,7 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   let quietly2 = center.seen.count
   await store.tell(); check(store.data.up == nil && center.seen.count == quietly2, "Ohne ein Zeichen bleibt es still")
   await store.tell(rose: true); await wait(0.2)
-  check(store.data.up?.day == Day.today, "Ausgemacht heißt wach")
+  check(store.data.up?.day == Day(Date()), "Ausgemacht heißt wach")
   check(center.seen.count == quietly2 + 1 && center.seen.last?.title == "Guten Morgen" && center.seen.last?.loud == true, "Die Mitteilung vom Morgen kommt sofort: \(center.seen.map(\.title).suffix(3))")
   await store.tell(rose: true); await wait(0.2)
   check(center.seen.count == quietly2 + 1, "Und nur einmal")

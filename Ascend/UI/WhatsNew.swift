@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Nachts zählt zum Tag davor", "Training und Handstand bis sieben Uhr morgens gehören noch zum Abend. Trainierst du spät, kommt danach gleich die ganze Pflege mit Zähneputzen."),
         ("Handstand im Training", "Er steht jetzt ganz oben in deinem Plan. Training starten beginnt damit, danach geht es direkt mit den Übungen weiter."),
         ("Deine neuen Produkte", "Abends kommen Zahnseidesticks und die weiße Zahnpasta dran, morgens die normale. An Waschtagen ersetzt die Lockencreme das Sea Salt Spray."),
         ("Körperbilder mit Grand Reveal", "In Journey wählst du deine Startbilder. Jeden Monat führt dich die Kamera in genau dieselben Posen und löst selbst aus. Danach siehst du Alt gegen Neu."),
