@@ -108,6 +108,8 @@ struct SettingsView: View {
                 .accessibilityLabel("Deine Woche").accessibilityValue(trainings(perWeek))
             NavigationLink { PlatesPage() } label: { SettingsRow(title: "Deine Scheiben", value: "bis \(Num.with(Rack.full, "kg")) pro Seite") }
                 .accessibilityLabel("Deine Scheiben").accessibilityValue("Bis \(Num.with(Rack.full, "kg")) pro Seite")
+            NavigationLink { PlatesPage(place: .dad) } label: { SettingsRow(title: "Scheiben bei Papa", value: Rack.dad.isEmpty ? "eintragen" : "bis \(Num.with(Rack.dad.reduce(0, +), "kg")) pro Seite") }
+                .accessibilityLabel("Scheiben bei Papa").accessibilityValue(Rack.dad.isEmpty ? "Noch keine" : "Bis \(Num.with(Rack.dad.reduce(0, +), "kg")) pro Seite")
             Toggle(isOn: Binding(get: { store.data.settings.coach != false }, set: { v in store.update { $0.settings.coach = v ? nil : false } })) { two("Stimme im Training", "Übung, Gewicht und Pausen im Ohr") }
             if store.data.settings.coach != false {
                 Toggle(isOn: Binding(get: { store.data.settings.nod != false }, set: { v in store.update { $0.settings.nod = v ? nil : false } })) { two("Nicken statt tippen", "Die Stimme fragt, du nickst") }

@@ -207,7 +207,7 @@ enum Posture {
 
     // MARK: Training
 
-    static let rowing = ["row", "rowDB"]
+    static let rowing = ["row", "rowDB", "rowDad"]
 
     /// So viele Sätze Rudern mehr würden zu deiner Haltung passen
     static func wish(_ w: Week) -> Int {

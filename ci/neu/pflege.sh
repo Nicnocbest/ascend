@@ -23,3 +23,5 @@ shot 309-papa-zahnseide 4 -tab 0 -care serum -papa 1 -hour 21 -open care-evening
 shot 310-papa-eincremen 4 -tab 0 -care serum -papa 1 -hour 21 -open care-evening -step 4
 shot 311-papa-einrichten 5 -tab 0 -care serum -papa 1 -open care-setup -y 1300
 shot 312-home-mittags 5 -tab 0 -care serum -papa 1 -hour 14 -y 420
+shot 313-papa-salbe 4 -tab 0 -care serum -papa 1 -salbe 1 -hour 21 -open care-evening -step 5
+shot 314-salbe-einrichten 5 -tab 0 -care serum -salbe 1 -open care-setup -y 700

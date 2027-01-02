@@ -15,7 +15,7 @@ enum Warmup {
     }
 
     /// Übungen mit der Stange, bei denen sich Reinkommen lohnt
-    static let bar = ["bench", "floorPress", "row"]
+    static let bar = ["bench", "floorPress", "row", "pressDad", "rowDad"]
     /// So oft hintereinander übersprungen, dann bleibt nur noch ein kleiner Knopf
     static let patience = 3
 
@@ -73,10 +73,10 @@ enum Warmup {
         func set(_ n: Int, _ text: String, _ weight: String, _ reps: Int) -> Step {
             Step(id: "set\(n)", name: e.name, text: text, figure: n == 1 ? e.id + "Bar" : e.id, load: weight, reps: reps)
         }
-        var out = [set(1, e.id == "row" ? "Zum Reinkommen. Rücken gerade, ganz ruhig ziehen." : "Zum Reinkommen. Schultern nach hinten unten, langsam runter.", "Leere Stange", 10)]
+        var out = [set(1, e.id.hasPrefix("row") ? "Zum Reinkommen. Rücken gerade, ganz ruhig ziehen." : "Zum Reinkommen. Schultern nach hinten unten, langsam runter.", "Leere Stange", 10)]
         // Gut die Hälfte vom Arbeitsgewicht, auf Scheiben gerundet, die man schnell auflegt
-        let half = (load * 0.6 / 2.5).rounded(.down) * 2.5
-        if load >= 10, half > 0 { out.append(set(2, "Noch nicht anstrengend. Danach kommt dein echtes Gewicht.", Num.with(half, "kg") + " pro Seite", 5)) }
+        let half = e.atDad ? Progression.fit(e, load * 0.6) : (load * 0.6 / 2.5).rounded(.down) * 2.5
+        if load >= 10, half > 0, half < load { out.append(set(2, "Noch nicht anstrengend. Danach kommt dein echtes Gewicht.", Num.with(half, "kg") + " pro Seite", 5)) }
         return out
     }
 }

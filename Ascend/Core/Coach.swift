@@ -132,14 +132,14 @@ extension Workout {
     var loaded: Double? {
         guard logs[index].sets.isEmpty else { return nil }
         for i in (0..<index).reversed() {
-            if let s = logs[i].sets.last, let side = Rack.side(list[i], s.load) { return side }
+            if let s = logs[i].sets.last, list[i].atDad == exercise.atDad, let side = Rack.side(list[i], s.load) { return side }
         }
         return nil
     }
 
     /// Welche Scheiben dafür runter und drauf müssen
     var change: String? {
-        guard exercise.kind == .weight, let old = loaded, let now = Rack.side(exercise, load), let a = Progression.plates(old), let b = Progression.plates(now) else { return nil }
+        guard exercise.kind == .weight, let old = loaded, let now = Rack.side(exercise, load), let a = Progression.plates(old, Rack.stock(exercise)), let b = Progression.plates(now, Rack.stock(exercise)) else { return nil }
         return Rack.change(from: a, to: b)
     }
 }

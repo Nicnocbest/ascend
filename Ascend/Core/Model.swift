@@ -209,6 +209,8 @@ struct Settings: Codable, Equatable {
     var photoWork: Double? = nil
     /// Wie viele Scheiben es zuhause gibt, Gewicht in kg zu Stück. nil heißt: `Rack.home`
     var plates: [String: Int]? = nil
+    /// Dasselbe für die Langhantel bei Papa. nil heißt: noch nicht eingetragen
+    var dadPlates: [String: Int]? = nil
     /// Wann die AirPods vor krummer Haltung warnen. nil heißt: wie in `PostureRules` vorgegeben
     var posture: PostureRules? = nil
     /// Auf dem Weg zum Haarziel: Nacken zuletzt gekürzt, Friseurtermin (nur im früheren Plan), Schnitt fertig
@@ -318,6 +320,11 @@ struct AppData: Codable, Equatable {
     func state(_ id: String) -> ExerciseState {
         if let s = states[id] { return s }
         let e = Library.get(id)
+        // Zum ersten Mal mit der Langhantel bei Papa: so schwer wie zuhause, am Boden etwas leichter. Geht nur weniger, dann mit mehr Wiederholungen.
+        if let home = Library.twin[id] {
+            let want = state(home).load * (id == "pressDad" ? 0.9 : 1), load = Progression.fit(e, want)
+            return ExerciseState(load: load, target: load < want * 0.8 ? e.hi : e.start)
+        }
         return ExerciseState(load: e.load, target: e.start, hold: id == "bench" ? 2 : 0)
     }
 

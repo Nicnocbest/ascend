@@ -222,7 +222,7 @@ struct WorkoutView: View {
                          minus: { w.reps = e.kind == .hold ? max(5, w.reps - 5) : max(0, w.reps - 1) }, plus: { w.reps += e.kind == .hold ? 5 : 1 })
                 Spacer()
                 if e.kind == .weight {
-                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = max(e.step, w.load - e.step) }, plus: { w.load += e.step }).opacity(dim)
+                    Stepper_(text: Num.de(w.load), label: "kg \(e.note)", size: digits, side: .trailing, minus: { w.load = Progression.nudge(e, w.load, up: false) }, plus: { w.load = Progression.nudge(e, w.load, up: true) }).opacity(dim)
                 }
             }
             .overlay(alignment: .topTrailing) { if let ask { NodHelp(kind: ask).frame(height: digits * 1.19).transition(.opacity) } }

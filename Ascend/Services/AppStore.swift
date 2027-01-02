@@ -82,9 +82,12 @@ final class AppStore {
         }
         // Seit 1.14 gehört abends die Zahnseide dazu
         if data.care != nil, data.care?.floss == nil { data.care?.floss = true }
+        // Seit 1.16 gehört die Nasensalbe dazu
+        if data.care != nil, data.care?.balm == nil { data.care?.balm = .init(from: today) }
         // Seit 1.13 ist das Gesichtsfoto freiwillig
         if data.settings.dailyFace == nil { data.settings.dailyFace = false }
         Progression.stock = Rack.half(data.settings.plates)
+        Rack.dad = Rack.half(data.settings.dadPlates ?? [:])
         let copy = try? FileManager.default.attributesOfItem(atPath: Self.url(Storage.older[0]).path)
         kept = (copy?[.modificationDate] as? Date).map { Day($0) }
         save()
@@ -145,6 +148,7 @@ final class AppStore {
             next.checks[today.iso] = c
         }
         if next.settings.plates != data.settings.plates { Progression.stock = Rack.half(next.settings.plates) }
+        if next.settings.dadPlates != data.settings.dadPlates { Rack.dad = Rack.half(next.settings.dadPlates ?? [:]) }
         data = next
         dirty = true
         pending?.cancel()
@@ -193,6 +197,7 @@ final class AppStore {
         let ok = save()
         if !ok { data = before }
         Progression.stock = Rack.half(data.settings.plates)
+        Rack.dad = Rack.half(data.settings.dadPlates ?? [:])
         return ok
     }
 
@@ -255,12 +260,12 @@ final class AppStore {
     var creatineDone: Bool { data.checks[today.iso]?.creatine == true }
     var perfumeDone: Bool { data.checks[today.iso]?.perfume == true }
 
-    /// So viele Scheiben einer Größe gibt es zuhause
-    func setPlates(_ kg: Double, _ count: Int) {
+    /// So viele Scheiben einer Größe gibt es dort
+    func setPlates(_ kg: Double, _ count: Int, at place: Place = .home) {
         update { d in
-            var p = d.settings.plates ?? Rack.home
+            var p = place == .dad ? d.settings.dadPlates ?? [:] : d.settings.plates ?? Rack.home
             p[Rack.key(kg)] = max(0, min(20, count))
-            d.settings.plates = p
+            if place == .dad { d.settings.dadPlates = p } else { d.settings.plates = p }
         }
     }
 

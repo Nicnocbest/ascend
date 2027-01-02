@@ -172,6 +172,10 @@ enum Demo {
             n.rem = h * 0.22
             d.health[today.iso] = n
         }
+        // -stange 1: Bei Papa liegt eine Langhantel mit Scheiben
+        if value("-stange") != nil { d.settings.dadPlates = ["10": 2, "5": 2, "2.5": 2, "1.25": 2] }
+        Rack.dad = Rack.half(d.settings.dadPlates ?? [:])
+        if value("-salbe") != nil { d.care?.balm = .init(from: today - 3) }
         posture(&d, today)
         // -skin 20: so viele Tage mit Foto von ganz nah, bis heute. Zwischendurch fehlt mal eins.
         if let n = value("-skin").flatMap(Int.init) {

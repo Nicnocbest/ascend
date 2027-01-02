@@ -3,7 +3,7 @@ import Observation
 
 /// Womit du dein Gesicht pflegst, in der Reihenfolge, in der es drankommt
 enum CareItem: String, Codable, CaseIterable, Identifiable {
-    case floss, rinse, teeth, wash, cool, serum, acid, cream, drain, sun
+    case floss, rinse, teeth, wash, cool, serum, acid, cream, drain, sun, balm
     var id: String { rawValue }
 
     /// Was man hat und auswählt. Nur das steht in `Care.items`, denn ältere Versionen kennen die anderen Schritte nicht.
@@ -22,10 +22,11 @@ enum CareItem: String, Codable, CaseIterable, Identifiable {
         case .cream: return "Feuchtigkeitscreme"
         case .drain: return "Gesichtsmassage"
         case .sun: return "Sonnencreme"
+        case .balm: return "Nasensalbe"
         }
     }
 
-    /// Ein Wort für die Aufzählung. Mundspülung, Kühlen und Massage stehen nicht drin, sonst wird die Zeile auf Home zu lang.
+    /// Ein Wort für die Aufzählung. Mundspülung, Kühlen, Massage und Salbe stehen nicht drin, sonst wird die Zeile auf Home zu lang.
     fileprivate var word: String? {
         switch self {
         case .teeth: return "Zähne"
@@ -34,7 +35,7 @@ enum CareItem: String, Codable, CaseIterable, Identifiable {
         case .acid: return "Salicylsäure"
         case .cream: return "eincremen"
         case .sun: return "Sonnencreme"
-        case .floss, .rinse, .cool, .drain: return nil
+        case .floss, .rinse, .cool, .drain, .balm: return nil
         }
     }
 }
@@ -77,6 +78,14 @@ struct Care: Codable, Equatable {
     var floss: Bool? = nil
     /// Was es bei Papa nicht gibt, `CareItem.rawValue`. nil heißt: nur das Augenserum
     var missing: [String]? = nil
+    /// Salbe für die wunde Haut an der Nase, morgens und abends zum Schluss
+    var balm: Balm? = nil
+
+    struct Balm: Codable, Equatable {
+        /// Seit diesem Tag dabei
+        var from: Day
+        var off: Bool? = nil
+    }
 
     func misses(_ i: CareItem) -> Bool { (missing ?? [CareItem.serum.rawValue]).contains(i.rawValue) }
 
@@ -112,7 +121,7 @@ struct Care: Codable, Equatable {
 
     /// An diesem Dienstag kommen beide Seren
     static let parcel = Day(2026, 12, 29)
-    static let names: [CareItem: String] = [.teeth: "Dontodent Brillant Weiß", .floss: "Dontodent Zahnseidesticks", .wash: "CeraVe Porentiefe Reinigung", .cream: "CeraVe Feuchtigkeitslotion", .serum: "alverde Eye Caffeine Shot", .acid: "The Ordinary Salicylic Acid 2 %"]
+    static let names: [CareItem: String] = [.teeth: "Dontodent Brillant Weiß", .floss: "Dontodent Zahnseidesticks", .wash: "CeraVe Porentiefe Reinigung", .cream: "CeraVe Feuchtigkeitslotion", .balm: "tetesept Nasen Heilsalbe", .serum: "alverde Eye Caffeine Shot", .acid: "The Ordinary Salicylic Acid 2 %"]
     /// Salicylsäure kann die Haut austrocknen und röten. Deshalb erst mal zwei Wochen nur abends.
     static let mildUntil = Day(2027, 1, 8)
 
@@ -440,7 +449,18 @@ enum CarePlan {
         if creams { out.append(cream(again, less, c, after: bare)) }
         if puff, !red { out.append(drain) }
         if whole, c.items.contains(.sun), !gone(.sun, data, on: today), sunny(today) || peels(data, on: today) { out.append(sun(c)) }
+        // Ganz zum Schluss, sonst wischst du sie beim Eincremen wieder weg
+        if whole || m == .evening, let b = c.balm, b.off != true, !gone(.balm, data, on: today) { out.append(balm(b, today, c)) }
         return out
+    }
+
+    /// So steht es in der Anleitung vom Hersteller: ein- bis mehrmals täglich etwa 1 cm, danach die Nasenflügel leicht massieren. Nach 14 Tagen ohne Besserung zum Arzt oder in die Apotheke.
+    private static func balm(_ b: Care.Balm, _ today: Day, _ c: Care) -> CareStep {
+        CareStep(item: .balm, title: "Nasensalbe", product: c.product(.balm), picture: .balm, lines: [
+            "Gib etwa 1\(Num.gap)cm Salbe dünn um beide Nasenlöcher und ein bisschen hinein.",
+            "Massier die Nasenflügel leicht, dann verteilt sie sich.",
+            today - b.from >= 14 ? "Nach zwei Wochen immer noch wund? Dann frag in der Apotheke oder beim Arzt." : "Tagsüber geht das nach dem Naseputzen nochmal. Tupf dabei, statt zu reiben.",
+        ], zones: [.nose], motion: .spread)
     }
 
     // Mundspülung direkt nach dem Putzen wäscht das Fluorid der Zahnpasta wieder weg, sagt der britische Gesundheitsdienst NHS. Deshalb kommt sie davor.
@@ -558,7 +578,7 @@ enum CarePlan {
         CareStep(item: .acid, title: "Salicylsäure", product: c.product(.acid), picture: .acid, lines: [
             c.acid?.wide == true ? (first ? "Der Test war gut. Nimm heute nur zwei Tropfen für Stirn, Nase und Kinn." : "Verteil zwei, drei Tropfen dünn auf Stirn, Nase und Kinn.")
                 : first ? "Fang klein an: ein Tropfen, dünn auf der Nase verteilt." : "Verteil einen Tropfen dünn auf der Nase, auch an den Seiten.",
-            "Lass Augen, Lippen und gereizte Stellen frei. Nichts abspülen.",
+            c.balm != nil && c.balm?.off != true ? "Lass Augen, Lippen und die wunden Stellen an der Nase frei. Nichts abspülen." : "Lass Augen, Lippen und gereizte Stellen frei. Nichts abspülen.",
             "Kurz kribbeln ist okay. Brennt es, wasch es ab und lass es weg.",
         ], zones: c.acid?.wide == true ? [.forehead, .nose, .chin] : [.nose], motion: .spread)
     }

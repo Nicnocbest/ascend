@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.15", key = "newsSeen"
+    private static let version = "1.16", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,6 +44,8 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Langhantel bei Papa", "Trag im Training an einem Papa-Tag ein, welche Scheiben dort liegen. Dann stehen Rudern und Curls mit der Stange im Plan, ab 12,5 kg pro Seite auch Drücken am Boden."),
+        ("Deine Nasensalbe", "Sie kommt morgens und abends ganz zum Schluss. Ist die Nase nach zwei Wochen noch wund, sagt Ascend Bescheid."),
         ("Pflege bei Papa", "Dort kommt nur dran, was du da hast. Fehlt etwas, tipp auf „Hab ich hier nicht“. Ändern kannst du es in den Einstellungen bei der Pflege."),
         ("Der Morgen geht länger", "Hast du morgens noch nichts gemacht, bleibt die Morgenpflege bis 17 Uhr stehen. Waschen nach dem Training hakt sie nicht mehr allein ab."),
         ("Gesichtsmassage am Morgen", "Nach dem Eincremen führt dich Ascend durch sechs Griffe: Schlüsselbein, Hals, Kinn, Wangen, Augen und nochmal Hals."),

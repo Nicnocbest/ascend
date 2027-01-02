@@ -54,7 +54,7 @@ func testCare() {
         }
     } } }
     for (teeth, rinse) in [(true, true), (false, true), (true, false)] {
-        let d = data { ($0.teeth, $0.rinse, $0.floss) = (teeth, rinse, teeth) }
+        let d = data { ($0.teeth, $0.rinse, $0.floss, $0.balm) = (teeth, rinse, teeth, .init(from: Day(2026, 12, 20))) }
         for m in CareMoment.allCases { seen += CarePlan.steps(m, d, now: at(12, 26, m == .morning ? 8 : 21), calendar: cal) }
     }
     check(Set(seen.map(\.item)) == Set(CareItem.allCases), "Alle Schritte kommen vor")
@@ -95,7 +95,20 @@ func testCare() {
     check(abs(Double(drain.seconds ?? 0) / Double(drain.parts.count) / CareDrawing.stroke - 5) < 0.001 && drain.lines.joined().contains("fünfmal") && drain.lines.joined().contains("Kehlkopf"), "Fünf Striche je Stelle, nie am Kehlkopf")
     for t in stride(from: 0.0, through: 78, by: 0.1) { check(abs(CareZone.allCases.reduce(0) { $0 + drain.light($1, after: t) } - 1) < 0.01, "Auch hier wandert das Licht ohne Loch: \(t)") }
     check(drain.lines.joined().contains("nicht über Pickel") && drain.lines[2].contains("nur kurz") && drain.lines[2].contains("von allein"), "Ehrlich, wie lange es hält")
-    check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.floss, .rinse, .teeth, .cool, .acid, .drain] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
+    check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.floss, .rinse, .teeth, .cool, .acid, .drain, .balm] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
+
+    // Nasensalbe
+    do {
+        let on = Care.Balm(from: Day(2026, 12, 20))
+        func last(_ m: CareMoment, _ day: Int, _ hour: Int, _ change: (inout Care) -> Void = { _ in }) -> CareStep? {
+            CarePlan.steps(m, data { $0.balm = on; change(&$0) }, now: at(12, day, hour), calendar: cal).last
+        }
+        check(last(.morning, 26, 8)?.item == .balm && last(.evening, 26, 21)?.item == .balm, "Morgens und abends ganz zum Schluss")
+        check(last(.workout, 26, 18)?.item != .balm && last(.evening, 26, 21, { $0.balm = nil })?.item != .balm && last(.evening, 26, 21, { $0.balm?.off = true })?.item != .balm, "Nur wenn du sie nimmst")
+        check(last(.evening, 26, 21)?.lines.last?.contains("Arzt") == false && last(.evening, 31, 21, { $0.balm?.from = Day(2026, 12, 17) })?.lines.last?.contains("Arzt") == true, "Nach zwei Wochen zum Arzt oder in die Apotheke")
+        check(last(.evening, 26, 21)?.product == "tetesept Nasen Heilsalbe" && last(.evening, 26, 21)?.zones == [.nose], "Auf die Nase")
+        check(Product.allCases.contains(.balm) && !CareItem.owned.contains(.balm), "Steht nicht in der Liste, die alte Versionen lesen")
+    }
 
     // Die Zeichnung bleibt im Bild, ist links und rechts gleich und springt nie
     func inside(_ l: [Pt]) -> Bool { l.allSatisfy { $0.x > 14 && $0.x < 186 && $0.y > 60 && $0.y < 240 } }

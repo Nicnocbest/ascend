@@ -9,6 +9,8 @@ struct PlateBar: View {
     /// Was vorher drauf lag. Dann rutscht gleich um, was sich ändert.
     var from: Double? = nil
     var tall: CGFloat = 84
+    /// Woraus es zusammengesteckt ist. nil heißt: aus deinen Scheiben zuhause
+    var stock: [Double]? = nil
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var arrived = false
 
@@ -16,7 +18,7 @@ struct PlateBar: View {
     private var scale: CGFloat { tall / Rack.height }
 
     var body: some View {
-        let plates = Rack.layout(Progression.plates(shown) ?? [])
+        let plates = Rack.layout(Progression.plates(shown, stock) ?? [])
         let end = plates.last.map { $0.x + $0.width + Rack.gap } ?? Rack.collar.x + Rack.collar.width + Rack.gap
         ZStack(alignment: .topLeading) {
             // Griff, Aufnahme, Bund
@@ -38,7 +40,7 @@ struct PlateBar: View {
     }
 
     private var label: String {
-        let p = Progression.plates(side) ?? []
+        let p = Progression.plates(side, stock) ?? []
         return p.isEmpty ? "Keine Scheiben" : "Scheiben je Seite, von innen: " + p.map { Num.with($0, "kg") }.joined(separator: ", ")
     }
 
@@ -72,24 +74,26 @@ struct Plates: View {
             Text(problem).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(4).fixedSize(horizontal: false, vertical: true)
         } else if let side = Rack.side(exercise, load) {
             HStack(alignment: .top, spacing: 10) {
-                PlateBar(side: side, from: from, tall: tall)
+                PlateBar(side: side, from: from, tall: tall, stock: Rack.stock(exercise))
                 Text("je Seite").font(.footnote).foregroundStyle(Ink.soft).frame(height: tall)
             }
         }
     }
 }
 
-/// Welche Scheiben es zuhause gibt. Danach richtet sich, wie schwer der Plan werden kann und was auf die Stange kommt.
+/// Welche Scheiben es zuhause oder bei Papa gibt. Danach richtet sich, wie schwer der Plan werden kann und was auf die Stange kommt.
 struct PlatesPage: View {
+    var place = Place.home
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let have = store.data.settings.plates ?? Rack.home
+        let have = place == .dad ? store.data.settings.dadPlates ?? [:] : store.data.settings.plates ?? Rack.home
+        let half = Rack.half(have), full = half.reduce(0, +)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Beide Seiten müssen gleich schwer sein, deshalb zählen nur Paare.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
-                PlateBar(side: Rack.full, tall: 112).frame(maxWidth: .infinity).padding(.top, 30)
-                Figures(value: Num.with(Rack.full, "kg"), label: "passen auf jede Seite").padding(.top, 22).padding(.bottom, 20)
+                Text(place == .dad ? "Alles, was dort auf die Langhantel passt. Beide Seiten müssen gleich schwer sein, deshalb zählen nur Paare." : "Beide Seiten müssen gleich schwer sein, deshalb zählen nur Paare.").foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                PlateBar(side: full, tall: 112, stock: half).frame(maxWidth: .infinity).padding(.top, 30)
+                Figures(value: Num.with(full, "kg"), label: "passen auf jede Seite").padding(.top, 22).padding(.bottom, 20)
                 ForEach(Rack.sizes, id: \.self) { kg in
                     Hairline()
                     row(kg, have[Rack.key(kg)] ?? 0)
@@ -102,7 +106,7 @@ struct PlatesPage: View {
         }
         .scrollIndicators(.hidden)
         .background(.black)
-        .navigationTitle("Deine Scheiben")
+        .navigationTitle(place == .dad ? "Scheiben bei Papa" : "Deine Scheiben")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: have)
     }
@@ -115,10 +119,10 @@ struct PlatesPage: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            key("minus", "Weniger Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count - 1) }.disabled(count == 0).opacity(count == 0 ? 0.4 : 1)
+            key("minus", "Weniger Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count - 1, at: place) }.disabled(count == 0).opacity(count == 0 ? 0.4 : 1)
             Text("\(count)").font(.tall(32)).frame(width: 52).contentTransition(.numericText()).animation(.snappy, value: count)
                 .accessibilityLabel(count == 1 ? "Eine Scheibe" : "\(count) Scheiben")
-            key("plus", "Mehr Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count + 1) }
+            key("plus", "Mehr Scheiben mit \(Num.with(kg, "kg"))") { store.setPlates(kg, count + 1, at: place) }
         }
         .frame(minHeight: 72)
     }
@@ -134,6 +138,17 @@ struct PlatesPage: View {
     private func key(_ icon: String, _ name: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).frame(width: 44, height: 44).background(Ink.fill, in: .circle) }
             .buttonStyle(RowButton()).accessibilityLabel(name)
+    }
+}
+
+/// Dieselbe Seite zum Aufgehen aus dem Training
+struct DadPlates: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            PlatesPage(place: .dad).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        }
     }
 }
 

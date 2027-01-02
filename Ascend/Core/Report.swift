@@ -185,10 +185,11 @@ enum Report {
         // Übungen, bei denen beim nächsten Mal das Gewicht steigt
         let soon = Library.all.filter { e in
             let s = data.state(e.id)
-            return e.kind == .weight && s.target == e.hi && s.hold == 0 && data.sessions.contains { $0.logs.contains { $0.id == e.id } }
+            let full = e.atDad ? Progression.heavier(e, than: s.load).map { s.target >= Progression.ready(e, s.load, for: $0) } ?? false : s.target == e.hi
+            return e.kind == .weight && full && s.hold == 0 && data.sessions.contains { $0.logs.contains { $0.id == e.id } }
         }
         for e in soon.prefix(3) {
-            out.append(ReportLine(tone: .better, text: e.name, note: "Noch einmal \(e.hi) in jedem Satz, dann geht es hoch", value: "\(Num.de(data.state(e.id).load + e.step)) kg"))
+            out.append(ReportLine(tone: .better, text: e.name, note: "Noch einmal \(data.state(e.id).target) in jedem Satz, dann geht es hoch", value: "\(Num.de(Progression.heavier(e, than: data.state(e.id).load) ?? data.state(e.id).load + e.step)) kg"))
         }
         if let h = data.heightDay, today - h >= 28 {
             out.append(ReportLine(tone: .attention, text: "Miss dich kurz neu", note: "Du wächst noch, und deine Größe ist der Maßstab für den Körper-Scan."))

@@ -279,7 +279,7 @@ struct NodFlow {
 
 extension NodFlow.Job {
     /// Übungen am Boden und auf der Bank
-    private static let down: Set = ["bench", "floorPress", "pushUp", "pushUpFeet", "pushUpClose", "dragon", "flutter", "plank"]
+    private static let down: Set = ["bench", "floorPress", "pressDad", "pushUp", "pushUpFeet", "pushUpClose", "dragon", "flutter", "plank"]
 
     @MainActor
     init(_ w: Workout) {

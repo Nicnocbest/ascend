@@ -251,6 +251,7 @@ struct Figure: Equatable {
             Pose(shoulder: P(33, 95 + dy), trunk: .toward(P(109, 108)), head: P(-11.8, -3.6), arm: .to(P(18.5, 111.5), side: -1), leg: .straight)
         }
         f["plank"] = Figure(a: plank(0), b: plank(0.9), props: [floor], parts: [.belly], go: 1.8, stay: 0.2, back: 1.8, rest: 0.2)
+        for (id, home) in Library.twin { f[id] = f[id == "pressDad" ? "floorPress" : home] }
         warm(&f)
         return f
     }()
@@ -261,7 +262,7 @@ struct Figure: Equatable {
 
     private static func warm(_ f: inout [String: Figure]) {
         // Die leere Stange sieht man von der Seite nur als kleines Ende
-        for id in ["bench", "floorPress", "row"] {
+        for id in Warmup.bar {
             f[id + "Bar"] = f[id].map { var x = $0; x.gear = .plate(radius: 3); return x }
         }
         f["rowFree"] = f["rowDB"].map { var x = $0; x.gear = nil; return x }

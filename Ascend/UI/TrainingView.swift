@@ -27,6 +27,7 @@ struct TrainingView: View {
     @State private var editing: DayPlan?
     @State private var detail: Exercise?
     @State private var move: Move?
+    @State private var plates = false
     @State private var running: WorkoutStart?
     /// An diesem freien Tag willst du trotzdem trainieren. Am nächsten gilt wieder der Plan.
     @State private var extra: Day?
@@ -63,6 +64,7 @@ struct TrainingView: View {
         .sheet(isPresented: $dad) { DadSheet().presentationDetents([.medium]) }
         .sheet(isPresented: $path) { PathSheet() }
         .sheet(isPresented: $form) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
+        .sheet(isPresented: $plates) { DadPlates() }
         .sheet(item: $move) { MoveView(move: $0) }
         .sheet(item: $detail) { ExerciseView(exercise: $0, focus: focus ?? .push, place: plan.place) }
         .fullScreenCover(item: $running) { FullWorkout(start: $0).background(.black) }
@@ -70,6 +72,7 @@ struct TrainingView: View {
             if Demo.value("-open") == "exercise" { detail = Library.get(Demo.value("-pick") ?? "bench") }
             if Demo.value("-open") == "full", let f = focus { running = WorkoutStart(focus: f, place: plan.place, skill: skill(f)) }
             if Demo.value("-open") == "day" { editing = plan }
+            if Demo.value("-open") == "dadplates" { plates = true }
             if Demo.value("-open") == "path" { path = true }
             if let w = Demo.value("-open"), w.hasPrefix("workout") || w == "push-end" { running = WorkoutStart(focus: w == "push-end" || Demo.value("-focus") == "push" ? .push : .pull, place: Demo.value("-place").flatMap(Place.init) ?? .home) }
         }
@@ -166,6 +169,7 @@ struct TrainingView: View {
             if plan.kind == .both, !plan.done {
                 Text("Heute ist auch Fußball. Lass dazwischen am besten ein paar Stunden.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
+            if place == .dad, !plan.done, Rack.dad.isEmpty { bar.padding(.top, 14) }
             VStack(spacing: 0) {
                 ForEach(stand?.moves.map(\.move) ?? []) { m in
                     Button { move = m } label: { row(m) }.buttonStyle(RowButton())
@@ -180,6 +184,24 @@ struct TrainingView: View {
             .animation(.snappy, value: place)
             .animation(.snappy, value: doses)
         }
+    }
+
+    /// Die Langhantel bei Papa kommt erst in den Plan, wenn klar ist, was drauf passt
+    private var bar: some View {
+        Button { plates = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "dumbbell.fill").font(.system(size: 15, weight: .bold)).frame(width: 38, height: 38).background(Ink.fill, in: .circle)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Langhantel bei Papa").font(.subheadline.weight(.semibold))
+                    Text("Trag ein, welche Scheiben dort liegen. Dann ist sie im Plan.").font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.faint)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(RowButton())
+        .accessibilityElement(children: .combine)
     }
 
     /// Nur das, was die Tagesform selbst ändert. Was die Woche bringt, steht darüber.
@@ -364,10 +386,10 @@ struct ExerciseView: View {
                     Hairline().padding(.top, 26)
                     HStack(alignment: .top) {
                         Stepper_(text: "\(s.target)", label: e.kind == .hold ? "Sekunden" : "Wiederholungen", size: 64,
-                                 minus: { change(e.kind == .hold ? -Int(e.step) : -1, 0) }, plus: { change(e.kind == .hold ? Int(e.step) : 1, 0) })
+                                 minus: { change(e.kind == .hold ? -Int(e.step) : -1) }, plus: { change(e.kind == .hold ? Int(e.step) : 1) })
                         Spacer()
                         if e.kind == .weight {
-                            Stepper_(text: Num.de(s.load), label: "kg \(e.note)", size: 64, minus: { change(0, -e.step) }, plus: { change(0, e.step) })
+                            Stepper_(text: Num.de(s.load), label: "kg \(e.note)", size: 64, minus: { lift(up: false) }, plus: { lift(up: true) })
                         }
                     }
                     .padding(.top, 20)
@@ -393,11 +415,18 @@ struct ExerciseView: View {
         }
     }
 
-    private func change(_ reps: Int, _ load: Double) {
+    private func lift(up: Bool) {
+        store.update { d in
+            var s = d.state(e.id)
+            s.load = Progression.nudge(e, s.load, up: up)
+            d.states[e.id] = s
+        }
+    }
+
+    private func change(_ reps: Int) {
         store.update { d in
             var s = d.state(e.id)
             s.target = max(1, s.target + reps)
-            if e.kind == .weight { s.load = max(e.step, s.load + load) }
             d.states[e.id] = s
         }
     }

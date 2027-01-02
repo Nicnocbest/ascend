@@ -8,6 +8,7 @@ func testPlan() {
     planNights()
     planCalendar()
     planGoal()
+    planDad()
     planSeasons()
     planChaos()
     planWords()
@@ -34,7 +35,7 @@ private func session(_ day: Day, _ focus: Focus, _ place: Place = .home, light: 
 }
 
 /// Lässt sich das mit den eigenen Scheiben auflegen?
-private func loadable(_ e: Exercise, _ load: Double) -> Bool { e.kind != .weight || Progression.plates(e.note == "pro Seite" ? load : load / 2) != nil }
+private func loadable(_ e: Exercise, _ load: Double) -> Bool { e.kind != .weight || e.atDad && Rack.dad.isEmpty || Progression.plates(e.note == "pro Seite" ? load : load / 2, Rack.stock(e)) != nil }
 
 // MARK: Sätze pro Woche
 
@@ -373,6 +374,60 @@ private func planGoal() {
     for t in [9, 10, 50] { check(Ascent.shape(d, today: monday + t).share == 1 && Ascent.shape(d, today: monday + t).done.last!.y == 1, "Oben angekommen, auch \(t - 9) Tage danach") }
 }
 
+// MARK: Langhantel bei Papa
+
+private func planDad() {
+    defer { Rack.dad = [] }
+    let d = fresh { $0.states["row"] = ExerciseState(load: 15, target: 10); $0.states["curl"] = ExerciseState(load: 15, target: 9) }
+    func ids(_ f: Focus, _ p: Place = .dad) -> [String] { Planner.exercises(d, f, p).map(\.id) }
+    func dad(_ have: [String: Int]) { Rack.dad = Rack.half(have) }
+
+    dad([:])
+    check(ids(.push).first == "pushUp" && Array(ids(.pull).prefix(3)) == ["pullUp", "rowDB", "curlDB"], "Ohne Scheiben bleibt der Plan bei Papa, wie er war")
+    check(!Library.twin.keys.contains { Library.available($0, at: .dad) || Library.available($0, at: .home) }, "Dann gibt es sie auch nicht zum Tauschen")
+    dad(["10": 1])
+    check(Rack.dad.isEmpty && ids(.pull)[1] == "rowDB", "Eine einzelne Scheibe zählt nicht")
+    dad(["5": 2, "2.5": 2])
+    check(ids(.push).first == "pushUp" && Array(ids(.pull).prefix(3)) == ["pullUp", "rowDad", "curlDad"], "Zu leicht zum Drücken, aber gut zum Rudern")
+    dad(["10": 2, "5": 2, "2.5": 2])
+    check(Array(ids(.push).prefix(3)) == ["pressDad", "pushUpFeet", "pushUpClose"] && Array(ids(.pull).prefix(3)) == ["pullUp", "rowDad", "curlDad"], "Mit genug Scheiben alles mit der Stange")
+    check(ids(.push, .home) == Planner.exercises(d, .push, .home).map(\.id) && !(ids(.push, .home) + ids(.pull, .home)).contains { Library.twin[$0] != nil }, "Zuhause ändert sich nichts")
+    check(Planner.swaps(d, "pressDad", .push, .dad).choices == ["pushUp"] && Planner.swaps(d, "rowDad", .pull, .dad).choices == ["rowDB"] && Planner.swaps(d, "curlDad", .pull, .dad).choices == ["curlDB"], "Ohne Stange geht es auch weiter")
+    check(!Dosing.mayOpen(Library.get("pressDad")) && !Library.get("pressDad").shoulder && Posture.rowing.contains("rowDad"), "Unter der Stange nie bis ans Limit")
+
+    // Das erste Gewicht kommt von zuhause, mit den Scheiben von dort
+    check(d.state("rowDad").load == 15 && d.state("rowDad").target == 8 && d.state("curlDad").load == 15 && d.state("pressDad").load == 15, "Gewicht von zuhause: \(d.state("rowDad")) \(d.state("pressDad"))")
+    dad(["20": 2])
+    check(d.state("rowDad").load == 20 && d.state("curlDad").load == 40, "Gibt es nichts Leichteres, steht das da, was geht")
+    dad(["5": 2])
+    check(d.state("rowDad").load == 5 && d.state("rowDad").target == 12, "Zu leicht: gleich mit mehr Wiederholungen")
+
+    // Große Sprünge erst, wenn genug Wiederholungen gehen
+    dad(["10": 2, "5": 2])
+    let row = Library.get("rowDad")
+    var s = ExerciseState(load: 10, target: 12), o = Progression.next(row, s, log(row, [12, 12, 12], s))
+    check(o.better && o.state.load == 10 && o.state.target == 13, "Noch nicht schwerer \(o)")
+    s.target = Progression.ready(row, 10, for: 15); o = Progression.next(row, s, log(row, [20, 20, 20], s))
+    check((13...20).contains(s.target) && o.state.load == 15 && o.state.target == 8, "Jetzt schwerer, ab \(s.target) \(o)")
+    s = ExerciseState(load: 15, target: 20); o = Progression.next(row, s, log(row, [20, 20, 20], s))
+    check(!o.better && o.state == s, "Irgendwann ist auch bei Papa Schluss \(o)")
+    s = ExerciseState(load: 15, target: 8, stall: 3); o = Progression.next(row, s, log(row, [5, 5, 4], s))
+    check(o.state.load == 10 && o.state.target == 12, "Zu schwer: das nächste leichtere Gewicht \(o)")
+    s = ExerciseState(load: 5, target: 8, stall: 3); o = Progression.next(row, s, log(row, [5, 5, 4], s))
+    check(o.state.load == 5 && o.state.target < 8, "Leichter geht nicht: weniger Wiederholungen \(o)")
+    check([5.0, 10, 15].map { Progression.nudge(row, $0, up: true) } == [10, 15, 16.25] && [15.0, 10, 5].map { Progression.nudge(row, $0, up: false) } == [10, 5, 5], "Plus und Minus springen zum nächsten Gewicht")
+    check(Rack.problem(row, 12.5)?.contains("15") == true || Rack.problem(row, 12.5)?.contains("10") == true, "Was nicht aufgeht, steht da: \(Rack.problem(row, 12.5) ?? "nichts")")
+    check(Rack.problem(row, 40)?.contains("bei Papa") == true && Rack.problem(row, 15) == nil, "Zu viel bei Papa: \(Rack.problem(row, 40) ?? "nichts")")
+    let bench = Library.get("bench")
+    check(Progression.plates(18.75) != nil && Rack.problem(bench, 18.75) == nil && Progression.nudge(bench, 18.75, up: true) == 20, "Zuhause zählen weiter die Scheiben von zuhause")
+
+    // Der Ort wird gespeichert, alte Sicherungen kennen ihn nicht
+    var old = AppData(startDay: monday)
+    check(old.settings.dadPlates == nil, "Anfangs nichts eingetragen")
+    old.settings.dadPlates = ["10": 2]
+    check((try? JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(old)))?.settings.dadPlates == ["10": 2], "Gespeichert")
+}
+
 // MARK: Ganze Zeit bis zum Ziel
 
 /// So jemand trainiert von Dezember bis August mit der App
@@ -381,6 +436,8 @@ private struct Athlete {
     /// Wie viel stärker er höchstens wird und nach wie vielen Trainings zwei Drittel davon da sind
     var gain = 0.3, pace = 30.0
     var sleep = 7.6, skip = 0.1, idle = 0.0, dad = 0.0, swap = 0.0
+    /// Scheiben bei Papa
+    var plates: [String: Int] = [:]
     var week: [DayKind]? = nil
 
     /// Was ein Satz hergibt
@@ -445,29 +502,36 @@ private func planSeasons() {
         Athlete(name: "Schnell", gain: 1.1, pace: 35),
         Athlete(name: "Auf der Stelle", gain: 0.06, pace: 4),
         Athlete(name: "Halb bei Papa", dad: 0.5),
+        Athlete(name: "Mit Stange bei Papa", dad: 0.5, plates: ["10": 2, "5": 2, "2.5": 2, "1.25": 2]),
+        Athlete(name: "Nur große Scheiben bei Papa", dad: 0.5, plates: ["15": 2, "10": 2]),
+        Athlete(name: "Immer bei Papa", dad: 1, swap: 0.05, plates: ["10": 4, "5": 2, "2.5": 2]),
         Athlete(name: "Ganze Wochen aus", idle: 0.3),
         Athlete(name: "Viel Fußball", week: [.football, .both, .both, .football, .both, .both, .football]),
         Athlete(name: "Wenig Schlaf", sleep: 5.8),
         Athlete(name: "Tauscht dauernd", swap: 0.15),
         Athlete(name: "Sieben Tage", week: Array(repeating: .both, count: 7)),
     ]
+    defer { Rack.dad = [] }
     for (i, a) in people.enumerated() {
+        Rack.dad = Rack.half(a.plates)
         let r = season(a, seed: UInt64(40 + i)), d = r.data, n = Double(d.sessions.count)
         let light = Double(d.sessions.filter { $0.light == true }.count) / n, chest = weekly(d, .chest), state = ["bench", "row", "curl", "pushUpFeet", "pullUp"].map { id -> String in
             let s = d.state(id), e = Library.get(id); return e.kind == .weight ? "\(e.name) \(Num.de(s.load)) × \(s.target)" : "\(e.name) \(s.target) (\(e.levels[s.level]))"
         }
         print("  \(a.name): \(Int(n)) Trainings, \(Int(light * 100)) % leicht, Brust bis \(Num.de(chest.max()!, 1)) Sätze, nicht geschafft \(100 * r.misses / max(1, r.tries)) %, \(state.joined(separator: ", "))")
         check(r.streak <= 3, "\(a.name): nach vier Fehlversuchen ändert sich etwas, \(r.streak)")
-        // Mit vier Trainings pro Woche nie über 20 Sätze, mit mehr nur in der Woche mit einem Brusttag mehr
-        check(chest.max()! <= (a.swap > 0 || a.week.map { $0.filter(\.trains).count } ?? 4 > 4 ? 21 : 20), "\(a.name): Brust \(chest.max()!) Sätze in einer Woche")
+        // Mit vier Trainings pro Woche nie über 20 Sätze, mit mehr nur in der Woche mit einem Brusttag mehr.
+        // Wer den Trizeps gegen enge Liegestütze tauscht, hat selbst mehr Brust gewählt.
+        check(chest.max()! <= (a.swap > 0 ? 24 : a.week.map { $0.filter(\.trains).count } ?? 4 > 4 ? 21 : 20), "\(a.name): Brust \(chest.max()!) Sätze in einer Woche")
         for f in Focus.allCases { check(abs(n / 2 - Double(d.sessions.filter { $0.focus == f }.count)) <= 1, "\(a.name): Brust und Rücken gleich oft") }
         for e in Library.all { let s = d.state(e.id); check(loadable(e, s.load) && s.target >= 1 && s.target <= Progression.roof(e) && e.levels.indices.contains(s.level), "\(a.name): \(e.id) \(s)") }
         // Wie nah der Plan an dem ist, was wirklich geht
         let trained = Library.all.filter { e in e.kind != .hold && d.sessions.filter { $0.logs.contains { $0.id == e.id } }.count > 25 }
         for e in trained {
             let s = d.state(e.id), can = a.reps(e, s, 0, r.power[e.id]!), top = s.target >= Progression.roof(e)
-            // Unter der freien Stange gibt es keinen offenen Satz, da zieht der Plan bei einem sehr schnellen Zuwachs absichtlich langsamer nach
-            check(top || can - s.target <= (e.id == "bench" ? 9 : 6), "\(a.name): \(e.name) bleibt nicht unter deinen Möglichkeiten, Ziel \(s.target), möglich \(can)")
+            // Unter der freien Stange gibt es keinen offenen Satz, da zieht der Plan bei einem sehr schnellen Zuwachs absichtlich langsamer nach.
+            // Mit zwei Stangen hat jede ihr eigenes Gewicht, und jede kommt nur halb so oft dran.
+            check(top || can - s.target <= (e.id == "bench" ? 9 : a.plates.isEmpty ? 6 : 8), "\(a.name): \(e.name) bleibt nicht unter deinen Möglichkeiten, Ziel \(s.target), möglich \(can)")
             check(s.target - can <= 5, "\(a.name): \(e.name) verlangt nichts Unmögliches, Ziel \(s.target), möglich \(can)")
         }
     }
@@ -487,7 +551,9 @@ private func planSeasons() {
 // MARK: Alles durcheinander
 
 private func planChaos() {
+    defer { Rack.dad = [] }
     for seed in 0..<40 {
+        Rack.dad = Rack.half([[:], ["10": 2, "5": 2, "1.25": 2], ["20": 2], ["5": 4, "2.5": 2]][seed % 4])
         var g = Rng(s: UInt64(900 + seed)), d = AppData(startDay: monday), day = monday
         func p(_ x: Double) -> Bool { Double.random(in: 0..<1, using: &g) < x }
         for _ in 0..<110 {

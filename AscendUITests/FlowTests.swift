@@ -587,6 +587,31 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.buttons["Rückkamera"].waitForExistence(timeout: 5), "Und wieder zurück")
     }
 
+    func testDadBar() {
+        launch(["-demo", "-tab", "1", "-papa", "1", "-today", "2026-12-23"])
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Langhantel bei Papa'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 20), "Fragt nach den Scheiben")
+        let bar = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Drücken am Boden' OR label CONTAINS 'Rudern mit Langhantel'")).firstMatch
+        XCTAssertFalse(bar.exists, "Vorher ist sie nicht im Plan")
+        shot("papa-ohne-stange")
+        card.tap()
+        for kg in ["10", "5"] {
+            let plus = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "Mehr Scheiben mit \(kg)[^0-9,]*kg")).firstMatch
+            XCTAssert(plus.waitForExistence(timeout: 8), "Scheibe mit \(kg)")
+            plus.tap()
+            plus.tap()
+        }
+        shot("papa-scheiben")
+        tap("Fertig")
+        XCTAssert(card.waitForNonExistence(timeout: 6), "Dann fragt es nicht mehr")
+        for _ in 0..<4 where !bar.exists || !bar.isHittable { app.swipeUp() }
+        XCTAssert(bar.exists, "Jetzt steht die Stange im Plan")
+        shot("papa-mit-stange")
+        bar.tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'pro Seite'")).firstMatch.waitForExistence(timeout: 6), "Mit Anleitung und Gewicht")
+        shot("papa-stange-uebung")
+    }
+
     func testDadDaysEveryWeek() {
         // Die App fragt einmal pro Woche nach den Papa-Tagen
         launch(["-demo", "-tab", "0", "-ask", "1"])

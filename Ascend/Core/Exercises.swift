@@ -61,6 +61,9 @@ struct Exercise: Identifiable, Hashable {
     /// Womit man tauschen kann
     var swaps: [String] = []
 
+    /// Mit der Langhantel bei Papa. Dort liegen andere Scheiben, deshalb hat sie ihr eigenes Gewicht.
+    var atDad: Bool { Library.twin[id] != nil }
+
     static func == (l: Exercise, r: Exercise) -> Bool { l.id == r.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
@@ -254,6 +257,43 @@ enum Library {
             tip: "Das zieht die Schultern nach hinten. Damit stehst du gerader, und deine Brust kommt von der Seite besser raus.",
             swaps: ["rowDB"]),
 
+        // MARK: Langhantel bei Papa
+        Exercise(
+            id: "pressDad", name: "Drücken am Boden", muscles: "Brust, Trizeps", kind: .weight,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 12.5, step: 1.25, note: "pro Seite", rest: 120,
+            setup: "Leg dich auf den Boden, Knie angewinkelt. Lass dir die Stange am besten geben.",
+            steps: [
+                "Senk die Stange, bis die Oberarme den Boden berühren.",
+                "Kurz ablegen, nicht aufprallen lassen.",
+                "Drück hoch, bis die Arme fast gestreckt sind.",
+            ],
+            mistake: "Die Ellbogen auf den Boden knallen lassen.",
+            tip: "Der Boden stoppt die Ellbogen, deshalb schont das die Schulter. Bist du allein, mach lieber Liegestütze.",
+            swaps: ["pushUp"]),
+        Exercise(
+            id: "rowDad", name: "Rudern mit Langhantel", muscles: "Oberer Rücken, hintere Schulter", kind: .weight,
+            sets: 3, lo: 8, hi: 12, start: 8, load: 10, step: 1.25, note: "pro Seite", rest: 105,
+            setup: "Knie leicht gebeugt, Oberkörper nach vorne geneigt, Rücken gerade.",
+            steps: [
+                "Zieh die Stange zum Bauchnabel, nicht zur Brust.",
+                "Drück oben kurz die Schulterblätter zusammen.",
+                "Lass sie langsam wieder runter.",
+            ],
+            mistake: "Runder Rücken. Dann Gewicht runter oder zur Kurzhantel wechseln.",
+            tip: "Meldet sich dein unterer Rücken, nimm heute das Rudern mit einem Arm.",
+            swaps: ["rowDB"]),
+        Exercise(
+            id: "curlDad", name: "Curls mit Langhantel", muscles: "Bizeps", kind: .weight,
+            sets: 2, lo: 8, hi: 12, start: 8, load: 10, step: 2.5, note: "plus Stange", rest: 75,
+            setup: "Steh gerade, Ellbogen fest am Körper.",
+            steps: [
+                "Beug die Arme, ohne die Ellbogen nach vorne zu schieben.",
+                "Oben kurz anspannen.",
+                "Drei Sekunden runterlassen, da arbeitet der Bizeps weiter.",
+            ],
+            mistake: "Aus dem Rücken schwingen.",
+            swaps: ["curlDB"]),
+
         // MARK: Bauch
         Exercise(
             id: "dragon", name: "Dragon Flags", muscles: "Ganzer Bauch", kind: .reps,
@@ -300,6 +340,7 @@ enum Library {
         "pushUpFeet": (.chest, [.triceps, .front]), "dips": (.chest, [.triceps, .front]), "pushUpClose": (.triceps, [.chest, .front]), "triceps": (.triceps, []),
         "pullUp": (.back, [.biceps]), "row": (.back, [.biceps, .rear]), "rowDB": (.back, [.biceps, .rear]),
         "curl": (.biceps, []), "curlDB": (.biceps, []), "hammer": (.biceps, [.forearm]), "wristCurl": (.forearm, []), "prone": (.rear, []),
+        "pressDad": (.chest, [.triceps, .front]), "rowDad": (.back, [.biceps, .rear]), "curlDad": (.biceps, []),
         "dragon": (.abs, []), "flutter": (.abs, []), "plank": (.abs, []),
     ]
 
@@ -311,13 +352,23 @@ enum Library {
         switch (focus, place) {
         case (.push, .home): return ["bench", "pushUpFeet", "dips", "triceps", "dragon", "flutter", "prone"]
         case (.pull, .home): return ["pullUp", "row", "curl", "hammer", "plank", "prone", "wristCurl"]
-        case (.push, .dad): return ["pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank", "prone"]
-        case (.pull, .dad): return ["pullUp", "rowDB", "curlDB", "hammer", "plank", "prone", "wristCurl"]
+        // Am Boden drücken lohnt sich erst, wenn es schwerer ist als ein Liegestütz
+        case (.push, .dad): return [Rack.dad.reduce(0, +) >= heavy ? "pressDad" : "pushUp", "pushUpFeet", "pushUpClose", "flutter", "plank", "prone"]
+        case (.pull, .dad):
+            let bar = !Rack.dad.isEmpty
+            return ["pullUp", bar ? "rowDad" : "rowDB", bar ? "curlDad" : "curlDB", "hammer", "plank", "prone", "wristCurl"]
         }
     }
 
-    /// Geht die Übung auch bei Papa? Dort gibt es keine Langhantel, keine Kettlebell und keine Dip-Holme.
+    /// kg pro Seite, ab denen sich das Drücken am Boden lohnt
+    static let heavy = 12.5
+
+    /// Langhantel bei Papa und dieselbe Übung zuhause. Von dort kommt das erste Gewicht.
+    static let twin = ["pressDad": "bench", "rowDad": "row", "curlDad": "curl"]
+
+    /// Geht die Übung an diesem Ort? Bei Papa gibt es keine Kettlebell und keine Dip-Holme, und eine Langhantel erst, wenn ihre Scheiben eingetragen sind.
     static func available(_ id: String, at place: Place) -> Bool {
-        place == .home || !["bench", "floorPress", "row", "curl", "triceps", "dips", "dragon"].contains(id)
+        if twin[id] != nil { return place == .dad && !Rack.dad.isEmpty }
+        return place == .home || !["bench", "floorPress", "row", "curl", "triceps", "dips", "dragon"].contains(id)
     }
 }

@@ -171,6 +171,13 @@ enum Rack {
     /// Deine Scheiben seit Weihnachten 2026, in Stück
     static let home: [String: Int] = [key(15): 1, key(10): 4, key(5): 4, key(2.5): 2, key(1.25): 2]
 
+    /// Was bei Papa auf eine Seite passt. Leer heißt: noch nichts eingetragen, dann bleibt der Plan dort ohne Langhantel.
+    /// Der Speicher setzt das neu, genau wie `Progression.stock`.
+    static var dad: [Double] = []
+
+    /// Die Scheiben, die es für diese Übung gibt
+    static func stock(_ e: Exercise) -> [Double] { e.atDad ? dad : Progression.stock }
+
     static func key(_ kg: Double) -> String { kg == kg.rounded() ? "\(Int(kg))" : "\(kg)" }
 
     /// Was davon auf eine Seite passt. Eine einzelne Scheibe bleibt liegen, beide Seiten müssen gleich schwer sein.
@@ -187,18 +194,19 @@ enum Rack {
     static var full: Double { Progression.stock.reduce(0, +) }
 
     /// Das nächste Gewicht je Seite, das aufgeht
-    static func nearest(_ side: Double) -> Double {
+    static func nearest(_ side: Double, _ stock: [Double]? = nil) -> Double {
         var sums: Set<Double> = [0]
-        for p in Progression.stock { sums.formUnion(sums.map { $0 + p }) }
+        for p in stock ?? Progression.stock { sums.formUnion(sums.map { $0 + p }) }
         return sums.filter { $0 > 0 }.min { (abs($0 - side), $0) < (abs($1 - side), $1) } ?? 0
     }
 
     /// Passt nicht: ein ehrlicher Satz, in der Zählweise der Übung. nil, wenn alles aufgeht.
     static func problem(_ e: Exercise, _ load: Double) -> String? {
-        guard let side = side(e, load), Progression.plates(side) == nil else { return nil }
+        let stock = stock(e), full = stock.reduce(0, +)
+        guard let side = side(e, load), Progression.plates(side, stock) == nil else { return nil }
         let per = e.note == "pro Seite" ? 1.0 : 2.0
-        if side > full { return "So viele Scheiben hast du nicht. Voll sind es \(Num.with(full * per, "kg"))." }
-        return "\(Num.with(load, "kg")) geht mit deinen Scheiben nicht auf. Am nächsten ist \(Num.with(nearest(side) * per, "kg"))."
+        if side > full { return "So viele Scheiben hast du \(e.atDad ? "bei Papa " : "")nicht. Voll sind es \(Num.with(full * per, "kg"))." }
+        return "\(Num.with(load, "kg")) geht mit deinen Scheiben nicht auf. Am nächsten ist \(Num.with(nearest(side, stock) * per, "kg"))."
     }
 
     /// "5 kg runter, 2,5 kg drauf, je Seite"
@@ -234,11 +242,13 @@ enum Rack {
     static let height = 84.0
     /// Auf die Stange passt alles, was du hast. Sonst würde sie mitten im Training länger.
     static var width: Double {
-        let end = collar.x + collar.width + 1 + Progression.stock.reduce(0) { $0 + (size($1).width + gap) * squeeze }
+        let end = collar.x + collar.width + 1 + most.reduce(0) { $0 + (size($1).width + gap) * squeeze }
         return max(172, end + 16)
     }
+    /// Zuhause oder bei Papa, je nachdem, wo mehr Scheiben liegen
+    private static var most: [Double] { dad.count > Progression.stock.count ? dad : Progression.stock }
     /// Bei sehr vielen Scheiben werden sie schmaler gezeichnet
-    private static var squeeze: Double { min(1, 176 / max(1, Progression.stock.reduce(0) { $0 + size($1).width + gap })) }
+    private static var squeeze: Double { min(1, 176 / max(1, most.reduce(0) { $0 + size($1).width + gap })) }
     /// Griffstück bis zum Bund, dann beginnen die Scheiben
     static let collar = (x: 22.0, width: 8.0, height: 30.0)
     static let gap = 3.0

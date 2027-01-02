@@ -2,7 +2,7 @@ import Foundation
 
 /// Womit du dich wäschst, pflegst und stylst. Zu jedem Schritt gehört ein Bild: dein eigenes Foto, eins, das schon in der App liegt, oder eine Zeichnung.
 enum Product: String, CaseIterable, Identifiable {
-    case brush, toothpaste, floss, mouthwash, wash, acid, serum, cream, sun, water, cloth
+    case brush, toothpaste, floss, mouthwash, wash, acid, serum, cream, balm, sun, water, cloth
     case shampoo, conditioner, curl, shirt, heat, salt, dryer, air, paste
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum Product: String, CaseIterable, Identifiable {
         case .acid: return "Serum mit Salicylsäure"
         case .serum: return "Augenserum"
         case .cream: return "Feuchtigkeitscreme"
+        case .balm: return "Nasensalbe"
         case .sun: return "Sonnencreme"
         case .water: return "Lauwarmes Wasser"
         case .cloth: return "Waschlappen"
@@ -121,6 +122,9 @@ enum ProductDrawing {
             return [bottle(24, 76, neck: 12, 46), path([36, 46, 33, 14, 67, 14, 64, 46], closed: true, fill: 0.2), path([42, 22, 43, 40], tone: 0.7), path([50, 22, 50, 40], tone: 0.7), path([58, 22, 57, 40], tone: 0.7),
                     curve([24, 84, 34, 79, 40, 79, 50, 84, 60, 89, 66, 89, 76, 84], tone: 0.7), dot(44, 104, 4, tone: 0.7), dot(57, 112, 5.5, tone: 0.7), dot(58, 98, 2.6, tone: 0.7)]
         case .wash: return pump(24, 58, 13) + foam
+        case .balm:
+            return [path([32, 22, 68, 22, 62, 108, 38, 108], closed: true, fill: 0.1), path([30, 14, 70, 14, 68, 22, 32, 22], closed: true, fill: 0.2), box(42, 108, 58, 126, 4, fill: 0.2),
+                    curve([50, 42, 47, 54, 41, 66, 45, 72, 50, 68, 55, 72, 59, 66], tone: 0.7)]
         case .cream: return pump(18, 64, 18) + [drop(50, 100, 11, tone: 0.7)]
         case .acid:
             return [bottle(26, 74, neck: 11, 58), box(34, 44, 66, 58, 3, fill: 0.2), curve([41, 44, 41, 30, 38, 10, 50, 10, 62, 10, 59, 30, 59, 44], closed: true, fill: 0.2),

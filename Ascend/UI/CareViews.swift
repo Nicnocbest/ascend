@@ -932,6 +932,11 @@ struct CareSetup: View {
             Hairline()
             item(.sun, .sun, CarePlan.peels(draft, on: store.today) ? "Mit Salicylsäure jeden Morgen" : "Kommt von März bis September dazu")
             Hairline()
+            habit(.balm, "Nasensalbe", "Morgens und abends zum Schluss", care.balm != nil && care.balm?.off != true) {
+                if care.balm == nil || care.balm?.off == true { care.balm = .init(from: store.today) } else { care.balm?.off = true }
+            }
+            if care.balm != nil, care.balm?.off != true { name(.balm) }
+            Hairline()
             serum
             if care.serumFrom != nil || care.serumDue != nil { name(.serum) }
             Hairline()
@@ -970,6 +975,7 @@ struct CareSetup: View {
     private var packed: [CareItem] {
         (care.floss == true ? [.floss] : []) + (care.rinse == true ? [.rinse] : []) + care.items.filter { [.wash, .cream, .sun].contains($0) }
             + (care.serumFrom != nil ? [.serum] : []) + (care.acid?.from != nil && care.acid?.off != true ? [.acid] : [])
+            + (care.balm != nil && care.balm?.off != true ? [.balm] : [])
     }
 
     private var dad: some View {
@@ -1134,7 +1140,7 @@ struct CareSetup: View {
             care = c
             morning = s.morningReminder
         } else {
-            care = Care(from: CarePlan.start(store.data, today: store.today), teeth: true, rinse: true, floss: true)
+            care = Care(from: CarePlan.start(store.data, today: store.today), teeth: true, rinse: true, floss: true, balm: .init(from: store.today, off: true))
         }
         time = Calendar.current.date(from: DateComponents(hour: s.reminderHour, minute: s.reminderMinute)) ?? Date()
     }

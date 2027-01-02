@@ -105,9 +105,9 @@ enum Progression {
 
     /// Das nächste Gewicht, das sich auflegen lässt. nil, wenn alle deine Scheiben schon drauf sind.
     static func heavier(_ e: Exercise, than load: Double) -> Double? {
-        let top = stock.reduce(0, +) * sides(e)
+        let stock = Rack.stock(e), top = stock.reduce(0, +) * sides(e)
         var next = ((load / e.step).rounded(.down) + 1) * e.step
-        while next <= top, plates(next / sides(e)) == nil { next += e.step }
+        while next <= top, plates(next / sides(e), stock) == nil { next += e.step }
         // Hast du schon mehr aufgelegt, gibt es bei dir wohl mehr Scheiben
         return next <= top || load > top ? next : nil
     }
@@ -117,9 +117,38 @@ enum Progression {
 
     /// Abgerundet auf das nächste Gewicht, das mit deinen Scheiben aufgeht
     private static func down(_ e: Exercise, _ load: Double) -> Double {
+        if e.atDad { return fit(e, load) }
         var x = max(e.step, (load / e.step + 0.001).rounded(.down) * e.step)
         while x > e.step, plates(x / sides(e)) == nil { x -= e.step }
         return x
+    }
+
+    /// Bei Papa: das schwerste Gewicht bis hier, das die Scheiben dort hergeben. Liegt nichts so Leichtes da, das leichteste.
+    static func fit(_ e: Exercise, _ load: Double) -> Double {
+        let all = possible(e)
+        return all.last { $0 <= load + 0.001 } ?? all.first ?? load
+    }
+
+    /// Alle Gewichte, die sich für diese Übung auflegen lassen, das leichteste zuerst
+    private static func possible(_ e: Exercise) -> [Double] {
+        var sums: Set<Double> = [0]
+        for p in Rack.stock(e) { sums.formUnion(sums.map { $0 + p }) }
+        return sums.filter { $0 > 0 }.map { $0 * sides(e) }.sorted()
+    }
+
+    /// Plus und Minus von Hand. Bei Papa springt es gleich zum nächsten Gewicht, das dort aufgeht.
+    static func nudge(_ e: Exercise, _ load: Double, up: Bool) -> Double {
+        if e.atDad, let near = up ? possible(e).first(where: { $0 > load + 0.001 }) : possible(e).last(where: { $0 < load - 0.001 }) { return near }
+        return up ? load + e.step : e.atDad ? load : max(e.step, load - e.step)
+    }
+
+    /// Bei Papa kann der Sprung zum nächsten Gewicht groß sein. So viele Wiederholungen sollten vorher gehen, damit es danach noch mindestens `lo` werden.
+    static func ready(_ e: Exercise, _ load: Double, for next: Double) -> Int {
+        guard e.atDad else { return e.hi }
+        // Mit etwa 10 kg für die Stange, sonst sähe der Sprung größer aus, als er ist
+        let now = load * 2 / sides(e) + 10, then = next * 2 / sides(e) + 10
+        let reps = 30 * (then / now * (1 + Double(e.lo) / 30) - 1)
+        return min(roof(e), max(e.hi, Int(reps.rounded(.up))))
     }
 
     /// So weit gehen Wiederholungen oder Sekunden hoch, wenn es nicht mehr schwerer wird
@@ -136,7 +165,7 @@ enum Progression {
         let one = step(e, s, log)
         guard one.better, e.kind != .hold, let last = log.sets.last?.reps, last >= s.target + 3 else { return one }
         // Der offene Satz ging weit über den Bereich hinaus: Dann ist das Gewicht zu leicht, egal wo das Ziel gerade stand
-        if e.kind == .weight, last > e.hi, one.state.load == s.load, let load = heavier(e, than: s.load) {
+        if e.kind == .weight, last > e.hi, one.state.load == s.load, let load = heavier(e, than: s.load), last > ready(e, s.load, for: load) || !e.atDad {
             var n = one.state
             n.load = load
             n.target = e.lo
@@ -192,6 +221,10 @@ enum Progression {
                 return out("Nächstes Mal \(unit(e, n.target))", true)
             }
             if e.kind == .weight, let load = heavier(e, than: s.load) {
+                if s.target < ready(e, s.load, for: load) {
+                    n.target = s.target + 1
+                    return out("Nächstes Mal \(unit(e, n.target)), dann kommt mehr drauf", true)
+                }
                 n.load = load
                 n.target = e.lo
                 return out("Nächstes Mal \(loadText(e, n.load))", true)
@@ -204,7 +237,7 @@ enum Progression {
             // Schwerer geht es nicht mehr. Dann zählen mehr Wiederholungen.
             if s.target < roof(e) {
                 n.target = min(roof(e), s.target + up)
-                return out("Nächstes Mal \(unit(e, n.target)), \(e.kind == .weight ? "mehr Scheiben hast du nicht" : "eine schwerere Stufe gibt es nicht")", true)
+                return out("Nächstes Mal \(unit(e, n.target)), \(e.kind == .weight ? e.atDad ? "mehr Scheiben gibt es bei Papa nicht" : "mehr Scheiben hast du nicht" : "eine schwerere Stufe gibt es nicht")", true)
             }
             return out("Obergrenze erreicht. Tausch die Übung, dann geht es weiter hoch.")
         }
@@ -217,9 +250,12 @@ enum Progression {
             if e.kind == .weight, s.load > e.step {
                 // Weit daneben: zwei Stufen, wenn sie klein genug sind
                 let two = low < e.lo - 2 && s.load >= 10 * e.step
-                n.load = down(e, s.load - (two ? 2 : 1) * e.step)
-                n.target = e.lo
-                return out("\(two ? "Zwei Stufen" : "Eine Stufe") leichter: \(loadText(e, n.load))")
+                let less = down(e, s.load - (two ? 2 : 1) * e.step)
+                if less < s.load {
+                    n.load = less
+                    n.target = e.atDad && less < s.load * 0.8 ? e.hi : e.lo
+                    return out(e.atDad ? "Leichter: \(loadText(e, n.load))" : "\(two ? "Zwei Stufen" : "Eine Stufe") leichter: \(loadText(e, n.load))")
+                }
             }
             if s.level > 0 {
                 n.level = s.level - 1
@@ -240,7 +276,8 @@ enum Progression {
     static var stock = Rack.half(nil)
 
     /// Welche Scheiben auf eine Seite kommen, möglichst große. nil, wenn es nicht aufgeht.
-    static func plates(_ perSide: Double) -> [Double]? {
+    static func plates(_ perSide: Double, _ have: [Double]? = nil) -> [Double]? {
+        let stock = have ?? Self.stock
         func find(_ i: Int, _ left: Int) -> [Double]? {
             if left == 0 { return [] }
             guard i < stock.count, left > 0 else { return nil }

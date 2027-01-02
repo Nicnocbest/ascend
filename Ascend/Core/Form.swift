@@ -224,7 +224,7 @@ enum Dosing {
     static let most = 5
 
     /// Bis ans Limit nur da, wo keine Stange auf dich fallen kann und die Schulter nicht leidet
-    static func mayOpen(_ e: Exercise) -> Bool { e.kind != .hold && !e.abs && !e.shoulder && e.id != "floorPress" }
+    static func mayOpen(_ e: Exercise) -> Bool { e.kind != .hold && !e.abs && !e.shoulder && e.id != "floorPress" && e.id != "pressDad" }
 
     /// Wo im Block Sätze dazukommen: erst die zweite Übung, dann die Arme, dann die Hauptübung. So wächst jeder Bereich mit.
     /// Solange sich die Schulter beruhigt, kommt bei allem, was sie reizt, nichts dazu.
@@ -246,6 +246,7 @@ enum Dosing {
     /// Das Gewicht für heute, passend zu deinen Scheiben
     private static func load(_ data: AppData, _ e: Exercise) -> Double {
         let own = data.state(e.id).load
+        if e.atDad { return Progression.fit(e, own) }
         // Zum ersten Mal am Boden: nicht schwerer als zuletzt auf der Bank
         let kg = e.id == "floorPress" && data.states[e.id] == nil ? min(own, data.state("bench").load) : own
         return e.kind == .weight ? (kg / e.step).rounded(.down) * e.step : kg
