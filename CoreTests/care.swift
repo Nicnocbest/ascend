@@ -257,7 +257,7 @@ func testCare() {
             check(t.count <= 46 && !t.hasSuffix(": "), "Zeile auf Home: \(t)")
         }
     } } }
-    check(due(clean, at(12, 26, 21)) == .evening && due(clean, at(12, 26, 15)) == nil && due(data { $0.rinse = true }, at(12, 26, 21)) == nil, "Mit Zähneputzen ist jeder Abend dran")
+    check(due(clean, at(12, 26, 21)) == .evening && due(clean, at(12, 26, 18)) == nil && due(data { $0.rinse = true }, at(12, 26, 21)) == nil, "Mit Zähneputzen ist jeder Abend dran")
     var fed = clean
     fed.care?.washed = at(12, 26, 19)
     check(items(.evening, fed, at(12, 26, 21)) == [.rinse, .teeth, .cream], "Schon gewaschen: Die Zähne bleiben")
@@ -320,7 +320,7 @@ func testCare() {
     check(CarePlan.serum(xmas, on: Day(2026, 12, 29)) == .ask && CarePlan.serum(xmas, on: Day(2027, 1, 9)) == .ask, "Ab dem 29. fragt die App")
     check(CarePlan.serum(data { $0.serumDue = nil }, on: Day(2026, 12, 28)) == .none, "Abgewählt")
     check(CarePlan.serumStart(xmas, now: at(12, 28, 8), calendar: cal) == Day(2026, 12, 28), "Morgens da, dann gleich dabei")
-    check(CarePlan.serumStart(xmas, now: at(12, 28, 15), calendar: cal) == Day(2026, 12, 29), "Mittags da, dann ab morgen")
+    check(CarePlan.serumStart(xmas, now: at(12, 28, 18), calendar: cal) == Day(2026, 12, 29), "Abends da, dann ab morgen")
     var early = xmas
     tick(&early, .morning, Day(2026, 12, 28))
     check(CarePlan.serumStart(early, now: at(12, 28, 9), calendar: cal) == Day(2026, 12, 29), "Morgen schon gemacht, dann ab morgen")
@@ -342,7 +342,7 @@ func testCare() {
 
     // Was gerade dran ist
     check(due(AppData(startDay: Day(2026, 12, 23)), at(12, 25, 8)) == nil, "Nicht eingerichtet, nichts dran")
-    check(due(xmas, at(12, 25, 8)) == .morning && due(xmas, at(12, 25, 12, 59)) == .morning && due(xmas, at(12, 25, 13)) == nil, "Morgen bis 13 Uhr")
+    check(due(xmas, at(12, 25, 8)) == .morning && due(xmas, at(12, 25, 16, 59)) == .morning && due(xmas, at(12, 25, 17)) == nil, "Morgen bis 17 Uhr")
     check(due(xmas, at(12, 25, 3, 30)) == nil && due(xmas, at(12, 25, 4)) == .morning, "Nachts ist noch nicht Morgen")
     check(due(xmas, at(12, 25, 21)) == nil, "Abends nur, wenn du es willst")
     let night = data { $0.evening = true }
@@ -398,6 +398,33 @@ func testCare() {
     check(due(eve, at(12, 25, 22)) == .evening && items(.evening, eve, at(12, 25, 22)) == [.teeth, .cream], "Die Zähne kommen vor dem Schlafen noch")
     check(CarePlan.ticks(.workout, data { $0.evening = true }, now: at(12, 30, 20), calendar: cal) == [.workout, .evening], "Ohne Zähne und Serum zählt es für beides")
 
+    // Nachts nach dem Training gewaschen und der Haken liegt auf heute: Der Morgen ist trotzdem noch offen
+    var mid = data { ($0.teeth, $0.rinse, $0.floss) = (true, true, true) }
+    tick(&mid, .workout, Day(2027, 1, 2))
+    let lunch = CarePlan.card(mid, now: at(1, 2, 13, 44, 2027), calendar: cal)
+    check(lunch?.moment == .morning && lunch?.done == false && lunch?.now == true, "Mittags steht noch der Morgen da: \(lunch?.text ?? "")")
+    check(items(.morning, mid, at(1, 2, 13, 44, 2027)).first == .rinse, "Und der fängt nicht mit Zahnseide an")
+    check(CarePlan.card(mid, now: at(1, 2, 18, 0, 2027), calendar: cal)?.done == false, "Nur nach dem Training gewaschen reicht nicht, solange abends die Zähne kommen")
+    tick(&mid, .morning, Day(2027, 1, 2))
+    check(CarePlan.card(mid, now: at(1, 2, 18, 0, 2027), calendar: cal)?.text == "Geschafft", "Morgen geschafft, bis zum Abend ist Ruhe")
+
+    do {
+        // Bei Papa kommt nur, was es dort gibt
+        var papa = data { ($0.teeth, $0.rinse, $0.floss) = (true, true, true); $0.serumFrom = Day(2026, 12, 29); $0.mild = Day(2026, 12, 30); $0.acid = Care.Acid(from: Day(2026, 12, 29), tests: 0) }
+        let (am, pm) = (at(1, 2, 8, 0, 2027), at(1, 2, 21, 0, 2027))
+        let athome = items(.morning, papa, am)
+        check(athome.contains(.serum) && items(.evening, papa, pm).contains(.acid), "Zu Hause alles")
+        papa.placeFor[Day(2027, 1, 2).iso] = .dad
+        check(items(.morning, papa, am) == athome.filter { $0 != .serum }, "Ohne Nachfrage fehlt nur das Augenserum")
+        for i in [CareItem.floss, .rinse, .cream, .acid, .wash] { papa.care?.miss(i, true) }
+        check(items(.evening, papa, pm) == [.teeth, .wash] && CarePlan.acidCall(papa, on: Day(2027, 1, 2)) == nil, "Nichts da: Zähne putzen und mit Wasser waschen")
+        let plain = CarePlan.steps(.evening, papa, now: pm, calendar: cal)[1]
+        check(plain.product == nil && plain.picture == .water && plain.lines[0].contains("zu Hause") && !CarePlan.optional(plain), "Waschen mit Wasser")
+        papa.care?.miss(.serum, false); papa.care?.miss(.cream, false)
+        check(items(.morning, papa, am).contains(.serum) && items(.evening, papa, pm) == [.teeth, .wash, .cream], "Gekauft, also wieder dabei")
+        check(items(.evening, papa, at(1, 3, 21, 0, 2027)).contains(.floss), "Am nächsten Tag zu Hause wieder alles")
+    }
+
     // Krafttraining erkennen
     func session(_ sets: Int, _ minutes: Int) -> Session {
         Session(day: Day(2026, 12, 25), focus: .push, place: .home, minutes: minutes, logs: [ExerciseLog(id: "bench", target: 8, sets: (0..<sets).map { _ in SetLog(reps: 8, load: 20, level: 0) })])
@@ -413,9 +440,12 @@ func testCare() {
     check(card(AppData(startDay: Day(2026, 12, 23)), at(12, 25, 8)) == nil, "Erst einrichten")
     check(card(xmas, at(12, 25, 8)) == CarePlan.Card(moment: .morning, text: "Waschen und eincremen", done: false, now: true), "Karte morgens")
     check(card(sun, at(3, 9, 8, 0, 2027))?.text == "Waschen, Augenserum, eincremen, Sonnencreme", "Karte mit allem, ohne Kühlen und Ausstreichen")
-    check(card(xmas, at(12, 25, 15)) == CarePlan.Card(moment: .evening, text: "Vor dem Schlafen: waschen und eincremen", done: false, now: false), "Nachmittags geht der Haken noch")
+    check(card(xmas, at(12, 25, 18)) == CarePlan.Card(moment: .evening, text: "Vor dem Schlafen: waschen und eincremen", done: false, now: false), "Nachmittags geht der Haken noch")
     check(card(data { $0.sweat = at(12, 25, 17) }, at(12, 25, 17, 5)) == CarePlan.Card(moment: .workout, text: "Nach dem Training: waschen und eincremen", done: false, now: true), "Karte nach dem Training")
-    check(card(gym, at(12, 25, 15))?.done == true && card(gym, at(12, 25, 15))?.text == "Geschafft", "Karte nach dem Haken")
+    check(card(gym, at(12, 25, 18))?.done == false, "Nach dem Training gewaschen, der Abend fehlt noch")
+    var all = gym
+    tick(&all, .morning, Day(2026, 12, 25))
+    check(card(all, at(12, 25, 18))?.done == true && card(all, at(12, 25, 18))?.text == "Geschafft", "Karte nach dem Haken")
 
     // Einrichten
     check(CarePlan.start(xmas, today: Day(2026, 12, 24)) == Day(2026, 12, 24), "Zählt ab heute")

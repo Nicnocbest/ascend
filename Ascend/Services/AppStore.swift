@@ -345,6 +345,12 @@ final class AppStore {
         update { $0.care?.serumDue = day }
     }
 
+    /// Das gibt es bei Papa nicht, also kommt es dort auch nicht mehr dran
+    func lack(_ i: CareItem) {
+        update { $0.care?.miss(i, true) }
+        Notifier.schedule(data)
+    }
+
     /// Serum weglassen, zum Beispiel weil es brennt
     func serumOff() {
         update { d in

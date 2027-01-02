@@ -19,3 +19,7 @@ shot 245-besuch 5 -tab 2 -open geschnitten -y 2340 -today 2026-12-29
 shot 246-neu 5 -tab 0 -open news
 shot 300-zahnseide 4 -tab 0 -care serum -hour 21 -open care-evening -step 0
 shot 301-zahnseide-zaehler 4 -tab 0 -care serum -hour 21 -open care-evening -step 0 -wash 60
+shot 309-papa-zahnseide 4 -tab 0 -care serum -papa 1 -hour 21 -open care-evening -step 0
+shot 310-papa-eincremen 4 -tab 0 -care serum -papa 1 -hour 21 -open care-evening -step 4
+shot 311-papa-einrichten 5 -tab 0 -care serum -papa 1 -open care-setup -y 1300
+shot 312-home-mittags 5 -tab 0 -care serum -papa 1 -hour 14 -y 420

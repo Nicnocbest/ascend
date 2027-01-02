@@ -57,6 +57,7 @@ enum Demo {
         d.height = 174
         d.heightDay = today - 12
         for i in 0..<70 where [4, 5].contains((start + i).weekday) { d.placeFor[(start + i).iso] = .dad }
+        if value("-papa") != nil { d.placeFor[today.iso] = .dad }
         if value("-ask") == nil { d.dadWeek = today.weekStart }
         if value("-both") != nil { d.week[today.weekday] = .both }
         if value("-remind") != nil { d.settings.morningReminder = true }

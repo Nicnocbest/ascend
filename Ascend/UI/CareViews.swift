@@ -636,13 +636,21 @@ struct CareView: View {
 
     private func buttons(_ step: CareStep) -> some View {
         let side = second(step)
+        // Bei Papa fehlt manches. Einmal antippen, dann kommt es dort nicht mehr dran.
+        let lacking = stage == .ready && CarePlan.optional(step) && store.data.place(on: CarePlan.day(moment, now: Demo.now)) == .dad
         return VStack(spacing: 0) {
             Button(first(step)) { tap(step) }.buttonStyle(SolidButton(quiet: counting))
-            Button(side ?? " ") { tapSecond(step) }
-                .font(.subheadline).foregroundStyle(Ink.soft).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()).padding(.vertical, 2)
-                .opacity(side == nil ? 0 : 1)
-                .disabled(side == nil)
-                .accessibilityHidden(side == nil)
+            HStack(spacing: 8) {
+                if side != nil || !lacking {
+                    Button(side ?? " ") { tapSecond(step) }
+                        .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton())
+                        .opacity(side == nil ? 0 : 1)
+                        .disabled(side == nil)
+                        .accessibilityHidden(side == nil)
+                }
+                if lacking { Button("Hab ich hier nicht") { lack(step) }.frame(maxWidth: .infinity, minHeight: 44).buttonStyle(RowButton()) }
+            }
+            .font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1).minimumScaleFactor(0.8).padding(.vertical, 2)
         }
         .opacity(stage == .finish ? 0 : 1)
         .disabled(stage == .finish)
@@ -677,6 +685,15 @@ struct CareView: View {
 
     private func tapSecond(_ step: CareStep) {
         if burns(step) { stings = true } else { next() }
+    }
+
+    /// Der Rest rückt nach. Ohne Reiniger wird daraus Waschen mit Wasser.
+    private func lack(_ step: CareStep) {
+        store.lack(step.item)
+        let plan = CarePlan.steps(moment, store.data, now: Demo.now)
+        guard plan.indices.contains(at) else { finish(); return }
+        withAnimation(.easeInOut(duration: 0.3)) { steps = plan }
+        beat += 1
     }
 
     /// Bei beiden Seren lässt sich das direkt sagen. Beim ersten Testabend war noch nichts auf der Haut, aber auch da darf man es sich anders überlegen.
@@ -927,6 +944,7 @@ struct CareSetup: View {
                     care.acid = a
                 })) { two("Nur auf die Nase", "Aus heißt: Stirn, Nase und Kinn") }.frame(minHeight: 72)
             }
+            if store.data.placeFor.values.contains(.dad), !packed.isEmpty { dad }
         }
     }
 
@@ -945,6 +963,23 @@ struct CareSetup: View {
             .buttonStyle(RowButton())
             .sensoryFeedback(.selection, trigger: on)
             .accessibilityAddTraits(on ? .isSelected : [])
+        }
+    }
+
+    /// Was du benutzt und bei Papa fehlen kann
+    private var packed: [CareItem] {
+        (care.floss == true ? [.floss] : []) + (care.rinse == true ? [.rinse] : []) + care.items.filter { [.wash, .cream, .sun].contains($0) }
+            + (care.serumFrom != nil ? [.serum] : []) + (care.acid?.from != nil && care.acid?.off != true ? [.acid] : [])
+    }
+
+    private var dad: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Section_(title: "Bei Papa dabei").padding(.top, 28)
+            Text("Was aus ist, kommt an Papa-Tagen nicht dran.").font(.footnote).foregroundStyle(Ink.soft).padding(.top, 2).padding(.bottom, 4)
+            ForEach(packed, id: \.self) { i in
+                Toggle(isOn: Binding(get: { !care.misses(i) }, set: { care.miss(i, !$0) })) { Text(i.label).font(.body.weight(.semibold)) }.frame(minHeight: 56)
+                if i != packed.last { Hairline() }
+            }
         }
     }
 

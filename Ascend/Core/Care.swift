@@ -75,6 +75,15 @@ struct Care: Codable, Equatable {
     var rinse: Bool? = nil
     /// Abends Zahnseide, vor dem Putzen. nil heißt: noch nicht gefragt, also nein
     var floss: Bool? = nil
+    /// Was es bei Papa nicht gibt, `CareItem.rawValue`. nil heißt: nur das Augenserum
+    var missing: [String]? = nil
+
+    func misses(_ i: CareItem) -> Bool { (missing ?? [CareItem.serum.rawValue]).contains(i.rawValue) }
+
+    mutating func miss(_ i: CareItem, _ on: Bool) {
+        let old = (missing ?? [CareItem.serum.rawValue]).filter { $0 != i.rawValue }
+        missing = on ? old + [i.rawValue] : old
+    }
 
     struct Acid: Codable, Equatable {
         /// Seit diesem Tag ist es da
@@ -253,8 +262,8 @@ struct CareStep: Identifiable, Equatable {
 enum CarePlan {
     /// Vorher zählt es noch zum Abend davor
     static let dawn = 4.0
-    /// Bis hier geht der Morgen
-    static let noon = 13.0
+    /// Bis hier geht der Morgen. In den Ferien fängt er auch mal erst mittags an, deshalb so spät.
+    static let noon = 17.0
     /// Ab hier geht der Abend los
     static let dusk = 19.5
     /// Wer ab hier noch trainiert hat, geht danach ins Bett
@@ -274,6 +283,16 @@ enum CarePlan {
         let d = Day(now, calendar: calendar)
         return m != .morning && clock(now, calendar) < dawn ? d - 1 : d
     }
+
+    // MARK: Bei Papa
+
+    /// Was zu Hause liegt, kommt bei Papa nicht dran
+    static func gone(_ i: CareItem, _ data: AppData, on day: Day) -> Bool {
+        data.place(on: day) == .dad && data.care?.misses(i) == true
+    }
+
+    /// Hier lässt sich sagen, dass es bei Papa fehlt. Eine Zahnbürste gibt es überall.
+    static func optional(_ s: CareStep) -> Bool { s.item != .teeth && s.picture?.bought == true }
 
     // MARK: Augenserum
 
@@ -360,6 +379,7 @@ enum CarePlan {
 
     /// Steht abends in der Mitteilung. nil heißt: An dem Abend ist es nicht dran.
     static func acidCall(_ data: AppData, on day: Day) -> String? {
+        guard !gone(.acid, data, on: day) else { return nil }
         switch acid(data, on: day) {
         case let .test(n): return "Heute das Serum mit Salicylsäure testen, Abend \(n) von \(tests)."
         case .tonight: return SkinTips.sore(data, day) ? nil : "Heute mit Salicylsäure. Vorher nur mit Wasser waschen."
@@ -383,7 +403,7 @@ enum CarePlan {
         // Deutlich röter als sonst: heute so sanft wie möglich
         let red = SkinTips.redder(data, today), puff = whole && c.puff != false
         var drops: Bool? = nil
-        if whole, case let .active(first) = serum(data, on: today) { drops = first }
+        if whole, !gone(.serum, data, on: today), case let .active(first) = serum(data, on: today) { drops = first }
         /// Was deshalb wegfällt, steht im letzten Schritt davor
         var less: String?
         if red, puff || drops != nil {
@@ -392,7 +412,7 @@ enum CarePlan {
         }
         // Die Salicylsäure kommt nur abends, nicht gleich nach dem Training
         var peel: CareStep?, bare = false
-        if m == .evening {
+        if m == .evening, !gone(.acid, data, on: today) {
             switch acid(data, on: day(m, now: now, calendar: calendar)) {
             case let .test(n): peel = tryOut(n, c)
             case let .tonight(first):
@@ -402,21 +422,24 @@ enum CarePlan {
         }
         // Die Säure macht die Haut empfindlicher für Sonne, und Sonnencreme ist noch keine da
         if whole, less == nil, peels(data, on: today), !c.items.contains(.sun) { less = "Heute Sonnencreme drüber, das Serum macht die Haut empfindlicher für Sonne." }
-        let creams = c.items.contains(.cream)
+        let creams = c.items.contains(.cream) && !gone(.cream, data, on: today)
         var out: [CareStep] = []
         // Erst der Mund, dann das Gesicht. So wäschst du Reste der Zahnpasta gleich mit ab.
         if whole || m == .evening {
-            if m == .evening, c.floss == true { out.append(floss(c)) }
-            if c.rinse == true { out.append(rinse(c)) }
+            if m == .evening, c.floss == true, !gone(.floss, data, on: today) { out.append(floss(c)) }
+            if c.rinse == true, !gone(.rinse, data, on: today) { out.append(rinse(c)) }
             if c.teeth == true { out.append(brush(c, evening: m == .evening)) }
         }
-        if !again { out.append(wash(c, bare ? .acid : water(m, data, SkinTips.sore(data, today), now: now, calendar), long: SkinPlan(data, today) != nil)) }
+        if !again {
+            let plain = water(m, data, SkinTips.sore(data, today), now: now, calendar) ?? (c.items.contains(.wash) && gone(.wash, data, on: today) ? .away : nil)
+            out.append(wash(c, bare ? .acid : plain, long: SkinPlan(data, today) != nil))
+        }
         if puff { out.append(cool(creams ? nil : less)) }
         if let first = drops, !red { out.append(eyes(first, c)) }
         if let peel { out.append(peel) }
         if creams { out.append(cream(again, less, c, after: bare)) }
         if puff, !red { out.append(drain) }
-        if whole, c.items.contains(.sun), sunny(today) || peels(data, on: today) { out.append(sun(c)) }
+        if whole, c.items.contains(.sun), !gone(.sun, data, on: today), sunny(today) || peels(data, on: today) { out.append(sun(c)) }
         return out
     }
 
@@ -449,7 +472,7 @@ enum CarePlan {
     }
 
     /// Warum diesmal nur Wasser
-    private enum Water { case morning, used, acid }
+    private enum Water { case morning, used, acid, away }
 
     /// Solange die Haut geschont wird: morgens nur Wasser und der Reiniger höchstens einmal am Tag. nil heißt: mit Reiniger
     private static func water(_ m: CareMoment, _ data: AppData, _ sore: Bool, now: Date, _ cal: Calendar) -> Water? {
@@ -475,6 +498,7 @@ enum CarePlan {
             switch water {
             case .morning: why = "Nur lauwarmes Wasser, kein Reiniger. Den nimmst du abends."
             case .used: why = "Nur lauwarmes Wasser. Der Reiniger war heute schon dran."
+            case .away: why = "Nur lauwarmes Wasser, dein Reiniger ist zu Hause. Das reicht für heute."
             case .acid: why = both ? "Nur lauwarmes Wasser. In deinem Reiniger steckt auch Salicylsäure, beides wäre zu viel." : "Nur lauwarmes Wasser, gleich kommt das Serum mit Salicylsäure."
             }
             return CareStep(item: .wash, title: "Mit Wasser waschen", picture: .water, lines: [
@@ -562,7 +586,7 @@ enum CarePlan {
 
     // MARK: Wann
 
-    /// Vor 13 Uhr ist das Waschen nach dem Training auch die Pflege vom Morgen, ab 19:30 Uhr auch die vom Abend.
+    /// Vor 17 Uhr ist das Waschen nach dem Training auch die Pflege vom Morgen, ab 19:30 Uhr auch die vom Abend.
     /// So musst du nicht zweimal kurz hintereinander.
     static func covers(_ m: CareMoment, now: Date = Date(), calendar: Calendar = .current) -> [CareMoment] {
         guard m == .workout else { return [m] }
@@ -620,7 +644,9 @@ enum CarePlan {
         }
         // Auch wenn gerade nichts dran ist, lässt sich der Haken für heute noch holen
         let t = clock(now, calendar), m: CareMoment = t >= dawn && t < noon ? .morning : .evening
-        let done = Ascent.cared(data, day(m, now: now, calendar: calendar))
+        // Wer nur nach dem Training gewaschen hat, war damit noch nicht fertig, solange abends mehr ansteht
+        let ticked = data.checks[day(m, now: now, calendar: calendar).iso]?.care ?? []
+        let done = ticked.contains { $0 != .workout } || !ticked.isEmpty && data.care?.evening != true && !more(data, now: now, calendar)
         return Card(moment: m, text: done ? "Geschafft" : text(m, data, now: now, calendar: calendar), done: done, now: false)
     }
 

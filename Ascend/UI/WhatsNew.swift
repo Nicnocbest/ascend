@@ -10,7 +10,7 @@ struct WhatsNew: ViewModifier {
     /// Hier stand noch nie etwas Neues, also ist auch nach den Mitteilungen noch nie gefragt worden
     @State private var first = false
 
-    private static let version = "1.14", key = "newsSeen"
+    private static let version = "1.15", key = "newsSeen"
 
     /// Wer gerade erst anfängt, für den ist alles neu
     static func skip() { UserDefaults.standard.set(version, forKey: key) }
@@ -44,19 +44,12 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Pflege bei Papa", "Dort kommt nur dran, was du da hast. Fehlt etwas, tipp auf „Hab ich hier nicht“. Ändern kannst du es in den Einstellungen bei der Pflege."),
+        ("Der Morgen geht länger", "Hast du morgens noch nichts gemacht, bleibt die Morgenpflege bis 17 Uhr stehen. Waschen nach dem Training hakt sie nicht mehr allein ab."),
         ("Gesichtsmassage am Morgen", "Nach dem Eincremen führt dich Ascend durch sechs Griffe: Schlüsselbein, Hals, Kinn, Wangen, Augen und nochmal Hals."),
         ("Nachts zählt zum Tag davor", "Training und Handstand bis sieben Uhr morgens gehören noch zum Abend. Trainierst du spät, kommt danach gleich die ganze Pflege mit Zähneputzen."),
         ("Handstand im Training", "Er steht jetzt ganz oben in deinem Plan. Training starten beginnt damit, danach geht es direkt mit den Übungen weiter."),
         ("Deine neuen Produkte", "Abends kommen Zahnseidesticks und die weiße Zahnpasta dran, morgens die normale. An Waschtagen ersetzt die Lockencreme das Sea Salt Spray."),
-        ("Körperbilder mit Grand Reveal", "In Journey wählst du deine Startbilder. Jeden Monat führt dich die Kamera in genau dieselben Posen und löst selbst aus. Danach siehst du Alt gegen Neu."),
-        ("Mehr oberer Rücken und Unterarme", "Nach jedem Training Y-Heben im Liegen, damit du gerader stehst. Am Rückentag kommen Unterarm-Curls dazu."),
-        ("Gesichtsfoto ist freiwillig", "Es steht jetzt ganz unten, ohne Erinnerung und ohne Haken. In den Einstellungen kannst du es wieder täglich machen."),
-        ("Neuer Tab: Food", "Essen scannen oder eintippen. Ascend zeigt dir das Eiweiß und was es dir fürs Training bringt. Dein Kreatin-Becher wird erkannt."),
-        ("Deine Statistik", "Jeden Tag ein Kästchen, trainierte Tage in Rot. Für jeden Monat und fürs ganze Jahr, mit einem Tipp als Bild in Fotos."),
-        ("Handstand und Elbow Lever", "Jeden Tag ein paar Minuten, Stufe für Stufe bis zum 2. August: Handstand, Handstand-Push-up und aus dem Elbow Lever in den Handstand."),
-        ("Links und Rechts stimmen", "Fotos von der Seite liegen jetzt dort, wo sie hingehören, auch deine alten. Beim Aufnehmen merkt Ascend, wenn du dich zur falschen Seite drehst."),
-        ("Näher dran", "Fotos von der Seite zeigen deinen Kopf groß und kaum noch Hintergrund."),
-        ("Kopf-Scan ist raus", "Der Scan mit dem Hologramm ist weg. Journey zeigt wieder nur deine Fotos, dein Haarziel und deine Kraft."),
     ]
 
     var body: some View {
