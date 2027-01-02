@@ -411,7 +411,8 @@ final class FlowTests: XCTestCase {
         tap("Los")
         sleep(2)
         shot("pflege-zaehler")
-        tap("Weiter")
+        // Der Zähler läuft nur 15 Sekunden. Auf einem langsamen Mac ist er hier schon durch.
+        if !app.staticTexts["Jetzt abtupfen"].exists { tap("Weiter") }
         XCTAssert(app.staticTexts["Jetzt abtupfen"].waitForExistence(timeout: 4), "Nach dem Zähler abtupfen")
         tap("Weiter")
         XCTAssert(app.staticTexts["Kühlen"].waitForExistence(timeout: 4), "Dann kühlen")
