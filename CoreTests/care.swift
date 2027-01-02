@@ -376,6 +376,23 @@ func testCare() {
     tick(&both, .morning, Day(2026, 12, 30))
     check(items(.workout, both, at(12, 30, 11)) == [.wash, .cream], "Serum, Kühlen und Ausstreichen nicht zweimal am Tag")
 
+    // Spät trainiert: Zähne und Serum gehören dazu, und der Abend gilt erst als geschafft, wenn sie dran waren
+    var owl = data { ($0.teeth, $0.rinse, $0.floss) = (true, true, true); $0.sweat = at(1, 2, 0, 30, 2027) }
+    let owlNow = at(1, 2, 0, 56, 2027)
+    check(due(owl, owlNow) == .evening && items(.evening, owl, owlNow) == [.floss, .rinse, .teeth, .wash, .cream], "Nach Mitternacht trainiert: die ganze Pflege vom Abend")
+    check(CarePlan.card(owl, now: owlNow, calendar: cal)?.text == "Vor dem Schlafen: Zähne, waschen, eincremen", "So steht es auf Home: \(CarePlan.card(owl, now: owlNow, calendar: cal)?.text ?? "")")
+    owl.care?.washed = owlNow
+    tick(&owl, .evening, Day(2027, 1, 1))
+    check(due(owl, owlNow) == nil, "Danach ist Ruhe")
+    owl.care?.sweat = at(1, 2, 1, 10, 2027)
+    check(due(owl, at(1, 2, 1, 20, 2027)) == .workout, "Nach den Zähnen nochmal trainiert: nur waschen")
+    var eve = data { $0.teeth = true; $0.sweat = at(12, 25, 20) }
+    check(due(eve, at(12, 25, 20, 10)) == .workout && CarePlan.ticks(.workout, eve, now: at(12, 25, 20, 10), calendar: cal) == [.workout], "Früher am Abend erst waschen, der Abend bleibt offen")
+    eve.care?.washed = at(12, 25, 20, 15)
+    tick(&eve, .workout, Day(2026, 12, 25))
+    check(due(eve, at(12, 25, 22)) == .evening && items(.evening, eve, at(12, 25, 22)) == [.teeth, .cream], "Die Zähne kommen vor dem Schlafen noch")
+    check(CarePlan.ticks(.workout, data { $0.evening = true }, now: at(12, 30, 20), calendar: cal) == [.workout, .evening], "Ohne Zähne und Serum zählt es für beides")
+
     // Krafttraining erkennen
     func session(_ sets: Int, _ minutes: Int) -> Session {
         Session(day: Day(2026, 12, 25), focus: .push, place: .home, minutes: minutes, logs: [ExerciseLog(id: "bench", target: 8, sets: (0..<sets).map { _ in SetLog(reps: 8, load: 20, level: 0) })])

@@ -247,6 +247,8 @@ enum CarePlan {
     static let noon = 13.0
     /// Ab hier geht der Abend los
     static let dusk = 19.5
+    /// Wer ab hier noch trainiert hat, geht danach ins Bett
+    static let late = 21.5
     /// Nach dem Training: so lange lohnt sich das Waschen noch, in Sekunden
     static let fresh = 3.0 * 3600
     /// Wer in dieser Zeit gewaschen hat, wäscht abends nicht nochmal
@@ -556,6 +558,17 @@ enum CarePlan {
         return t >= dusk || t < dawn ? [.workout, .evening] : [.workout]
     }
 
+    /// Was nach dieser Anleitung abgehakt ist. Nach dem Training gehört der Abend nur dazu, wenn dort nichts weiter ansteht, sonst fielen Zähne und Serum aus.
+    static func ticks(_ m: CareMoment, _ data: AppData, now: Date = Date(), calendar: Calendar = .current) -> [CareMoment] {
+        covers(m, now: now, calendar: calendar).filter { m != .workout || $0 != .evening || !more(data, now: now, calendar) }
+    }
+
+    /// Abends gibt es mehr zu tun als waschen und eincremen
+    private static func more(_ data: AppData, now: Date, _ cal: Calendar) -> Bool {
+        guard let c = data.care else { return false }
+        return c.teeth == true || acidCall(data, on: day(.evening, now: now, calendar: cal)) != nil
+    }
+
     /// Schon erledigt? Nach dem Training zählt, ob du dich seitdem gewaschen hast.
     static func done(_ data: AppData, _ m: CareMoment, now: Date = Date(), calendar: Calendar = .current) -> Bool {
         let ticked = data.checks[day(m, now: now, calendar: calendar).iso]?.care?.contains(m) == true
@@ -566,7 +579,11 @@ enum CarePlan {
     /// Was gerade dran ist. nil heißt: nichts zu tun.
     static func due(_ data: AppData, now: Date = Date(), calendar: Calendar = .current) -> CareMoment? {
         guard let c = data.care else { return nil }
-        if let s = c.sweat, now.timeIntervalSince(s) < fresh, now.timeIntervalSince(s) > -120, !done(data, .workout, now: now, calendar: calendar) { return .workout }
+        if let s = c.sweat, now.timeIntervalSince(s) < fresh, now.timeIntervalSince(s) > -120, !done(data, .workout, now: now, calendar: calendar) {
+            // Spät am Abend kommt danach nur noch das Bett, also gleich alles auf einmal
+            let t = clock(now, calendar), bed = t >= late || t < dawn
+            return bed && more(data, now: now, calendar) && !done(data, .evening, now: now, calendar: calendar) ? .evening : .workout
+        }
         let t = clock(now, calendar)
         if t >= dawn, t < noon { return done(data, .morning, now: now, calendar: calendar) ? nil : .morning }
         guard t >= dusk || t < dawn, !done(data, .evening, now: now, calendar: calendar), c.evening || c.teeth == true || acidCall(data, on: day(.evening, now: now, calendar: calendar)) != nil else { return nil }
@@ -670,6 +687,7 @@ final class CareRouter {
         guard data.care != nil, let m = Self.moment(id) else { return }
         // Morgens geht es nur dann direkt in die Anleitung, wenn sie noch offen ist
         if m == .morning, CarePlan.done(data, .morning, now: now) { return }
-        open = m
+        // Spät trainiert: gleich die ganze Pflege für die Nacht
+        open = m == .workout && CarePlan.due(data, now: now) == .evening ? .evening : m
     }
 }

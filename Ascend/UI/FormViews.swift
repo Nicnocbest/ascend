@@ -79,7 +79,7 @@ struct FormCard: View {
     var body: some View {
         let f = store.form
         VStack(alignment: .leading, spacing: 0) {
-            if Sick.now(store.data) != nil { resting } else if f.sick { warning } else if f.score == nil && !f.chosen { ask } else { known(f) }
+            if Sick.now(store.data) != nil { resting } else if f.sick { warning } else if f.score == nil && !f.chosen { if early { bed } else { ask } } else { known(f) }
         }
         .sheet(isPresented: $details) { FormSheet().presentationDetents([.fraction(0.8), .large]) }
         .onAppear {
@@ -172,6 +172,18 @@ struct FormCard: View {
     }
 
     // MARK: Noch nichts von der Nacht bekannt
+
+    /// Nach Mitternacht hast du noch gar nicht geschlafen, also wird auch nicht danach gefragt
+    private var early: Bool { Calendar.current.component(.hour, from: Demo.now) < 4 }
+
+    private var bed: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Ab ins Bett").font(.headline)
+            Text("Morgen früh richtet sich dein Training nach dieser Nacht.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
 
     private var ask: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -282,7 +282,7 @@ final class AppStore {
 
     func finishCare(_ m: CareMoment) {
         let now = Demo.now
-        let all = CarePlan.covers(m, now: now)
+        let all = CarePlan.ticks(m, data, now: now)
         let items = CarePlan.steps(m, data, now: now).map(\.item), washes = items.contains(.wash)
         update { d in
             for x in all {
@@ -326,7 +326,7 @@ final class AppStore {
     /// late: auch dann, wenn die zehn Minuten schon um sind
     private func remindToWash(late: Bool = true) {
         let now = Demo.now
-        guard let c = data.care, c.afterWorkout, let s = c.sweat, CarePlan.due(data, now: now) == .workout, let at = CarePlan.remind(s, now: now) else { return }
+        guard let c = data.care, c.afterWorkout, let s = c.sweat, !CarePlan.done(data, .workout, now: now), CarePlan.due(data, now: now) != nil, let at = CarePlan.remind(s, now: now) else { return }
         if late || now.timeIntervalSince(s) < 600 { Notifier.wash(at) }
     }
 
