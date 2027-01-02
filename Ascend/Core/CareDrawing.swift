@@ -77,14 +77,14 @@ enum CareDrawing {
         [82.0, 152, 73, 161, 61, 158, 51, 145],
     ].map { Head.curve($0, 40) }
 
-    /// Zwei Finger am Kiefer entlang und den Hals hinunter
+    /// Zwei Finger am Kiefer entlang und seitlich den Hals hinunter, weit weg vom Kehlkopf
     private static let down = [
-        [48.0, 140, 52, 158, 62, 178, 75, 190, 82, 197, 85, 210, 85, 235],
-        [57.0, 139, 61, 156, 70, 172, 82, 182, 90, 189, 94, 206, 94, 235],
+        [48.0, 140, 51, 158, 58, 176, 66, 189, 70, 199, 72, 211, 72, 235],
+        [57.0, 139, 60, 156, 67, 172, 76, 185, 80, 195, 81, 208, 81, 235],
     ].map { Head.curve($0, 24) }
 
     /// Über dem Schlüsselbein zur Mitte
-    private static let collar = [[38.0, 231, 50, 234, 64, 235.5, 78, 235.5]].map { Head.curve($0, 24) }
+    private static let collar = [[36.0, 224, 48, 227, 60, 228.5, 73, 228.5]].map { Head.curve($0, 24) }
 
     /// Von der Mitte vom Kinn am Kiefer entlang zu den Ohren
     private static let jaw = [
@@ -96,7 +96,7 @@ enum CareDrawing {
     private static let under = [[87.0, 127, 74, 133, 58, 127, 47, 107]].map { Head.curve($0, 30) }
 
     /// Die Schulter als Halt fürs Auge, sonst hinge das Schlüsselbein in der Luft
-    static let shoulder = Head.curve([84.0, 213, 74, 221, 54, 224.5, 30, 227], 24)
+    static let shoulder = Head.curve([75.0, 205, 68, 213, 50, 216.5, 28, 219], 24)
 
     /// In dieser Reihenfolge, so wie in der Anleitung
     private static let order: [(zone: CareZone, paths: [[Pt]])] = [(.collar, collar), (.neck, down), (.chin, jaw), (.cheeks, out), (.eyes, under)]

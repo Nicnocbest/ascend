@@ -28,6 +28,8 @@ struct CareFace: View {
                     FaceMap.light(in: c, size, zones, at: calm ? 0 : t.date.timeIntervalSinceReferenceDate, levels(t.date), cool: cool)
                 }
             }
+            // Läuft unten weich aus, statt an der Kante abzubrechen
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .id("light" + name)
             .transition(.opacity)
             FaceLines(smile: smile, awake: awake)
@@ -115,8 +117,8 @@ enum FaceMap {
         case .chin: return [Blob(m: Pt(x: 100, y: 189), rx: 19, ry: 9)]
         case .eyes: return pair(Blob(m: Pt(x: 73, y: 124), rx: 16, ry: 7))
         case .ears: return pair(Blob(m: Pt(x: 29, y: 111), rx: 6, ry: 13)) + [Blob(m: Pt(x: 100, y: 224), rx: 20, ry: 9)]
-        case .neck: return pair(Blob(m: Pt(x: 88, y: 212), rx: 8, ry: 8))
-        case .collar: return pair(Blob(m: Pt(x: 60, y: 233), rx: 18, ry: 4))
+        case .neck: return pair(Blob(m: Pt(x: 78, y: 212), rx: 8, ry: 9))
+        case .collar: return pair(Blob(m: Pt(x: 56, y: 226), rx: 17, ry: 3.5))
         }
     }
 
