@@ -154,11 +154,11 @@ func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
   check(gone.delivered["posture"] == nil, "Beim Starten verschwindet die Mitteilung")
   s.stop()
 
-  print("7. Mitternacht")
+  print("7. Vier Uhr nachts, der neue Tag beginnt")
   head.angle = 4; head.sent = 0
   let old = Day.today
   let was = Posture.day(store.data, old)
-  let left2 = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)).timeIntervalSince(Date())
+  let left2 = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 4), matchingPolicy: .nextTime)!.timeIntervalSince(Date())
   s.start()
   jump(left2 - 3)
   await wait(5.2)
