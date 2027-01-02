@@ -79,7 +79,7 @@ enum Contour {
     // MARK: Morgens
 
     private static func morning(_ d: AppData, _ today: Day) -> Row {
-        let title = "Morgens kühlen", why = "Kühlen und Ausstreichen helfen gegen Schwellungen, aber nur kurz."
+        let title = "Morgens kühlen", why = "Kühlen und Massage helfen gegen Schwellungen, aber nur kurz."
         guard let c = d.care else { return Row(kind: .morning, title: title, text: "\(why) Richte auf Home die Pflege ein, dann ist es jeden Morgen dabei.") }
         guard c.puff != false else { return Row(kind: .morning, title: title, text: "\(why) Einschalten kannst du es in den Einstellungen unter Pflege.") }
         let marks = week(today).map { day -> Mark in

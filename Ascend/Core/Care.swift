@@ -20,12 +20,12 @@ enum CareItem: String, Codable, CaseIterable, Identifiable {
         case .serum: return "Augenserum"
         case .acid: return "Serum mit Salicylsäure"
         case .cream: return "Feuchtigkeitscreme"
-        case .drain: return "Ausstreichen"
+        case .drain: return "Gesichtsmassage"
         case .sun: return "Sonnencreme"
         }
     }
 
-    /// Ein Wort für die Aufzählung. Mundspülung, Kühlen und Ausstreichen stehen nicht drin, sonst wird die Zeile auf Home zu lang.
+    /// Ein Wort für die Aufzählung. Mundspülung, Kühlen und Massage stehen nicht drin, sonst wird die Zeile auf Home zu lang.
     fileprivate var word: String? {
         switch self {
         case .teeth: return "Zähne"
@@ -62,7 +62,7 @@ struct Care: Codable, Equatable {
     var sweat: Date? = nil
     /// Wann du dein Gesicht zuletzt mit der Anleitung gewaschen hast
     var washed: Date? = nil
-    /// Morgens kühlen und ausstreichen, damit Schwellungen schneller weggehen. nil heißt an
+    /// Morgens kühlen und massieren, damit Schwellungen schneller weggehen. nil heißt an
     var puff: Bool? = nil
     /// Wie deine Produkte heißen, Schlüssel `CareItem.rawValue`. Was fehlt, heißt wie in `names`
     var products: [String: String]? = nil
@@ -130,7 +130,7 @@ struct Care: Codable, Equatable {
 
 /// Stellen im Gesicht, die bei einem Schritt leuchten
 enum CareZone: String, CaseIterable, Identifiable {
-    case forehead, nose, cheeks, chin, eyes, ears, neck
+    case forehead, nose, cheeks, chin, eyes, ears, neck, collar
     var id: String { rawValue }
 
     var label: String {
@@ -142,6 +142,7 @@ enum CareZone: String, CaseIterable, Identifiable {
         case .eyes: return "Unter den Augen"
         case .ears: return "Ohren"
         case .neck: return "Hals"
+        case .collar: return "Schlüsselbein"
         }
     }
 }
@@ -179,6 +180,8 @@ struct CareStep: Identifiable, Equatable {
     var focus = false
     /// Abschnitte, die gleich lange dauern. Steht beim Zählen groß darüber.
     var parts: [String] = []
+    /// Zu jedem Abschnitt die Stelle. Eine darf auch zweimal drankommen.
+    var route: [CareZone] = []
     var id: String { item.rawValue }
 
     /// Statt des Gesichts sind die Zähne zu sehen
@@ -196,22 +199,19 @@ struct CareStep: Identifiable, Equatable {
     /// Welche Stelle gerade dran ist, wenn der Zähler so viele Sekunden läuft
     func zone(after elapsed: Double) -> CareZone? {
         guard seconds != nil, !still else { return nil }
+        if let p = part(after: elapsed), route.indices.contains(p) { return route[p] }
         return zones.first { elapsed < span($0).upperBound } ?? zones.last
     }
 
     /// Steht groß über dem Zähler
     func name(after elapsed: Double) -> String {
         if let p = part(after: elapsed) { return parts[p] }
-        guard let z = zone(after: elapsed) else { return title }
-        guard motion == .glide else { return z.label }
-        return z == .neck ? "Den Hals hinunter" : "Zu den Ohren"
+        return zone(after: elapsed)?.label ?? title
     }
 
     /// Anteil an der Zeit
     private func share(_ z: CareZone) -> Double {
         switch (z, motion) {
-        case (.cheeks, .glide): return 5
-        case (.neck, .glide): return 4
         case (.forehead, _): return focus ? 24 : 8
         case (.nose, _): return focus ? 13 : 5
         case (.cheeks, _): return 11
@@ -222,11 +222,21 @@ struct CareStep: Identifiable, Equatable {
 
     /// 0…1, wie hell eine Stelle beim Zählen leuchtet. Das Licht wandert weich weiter.
     func light(_ z: CareZone, after elapsed: Double) -> Double {
-        guard seconds != nil, zones.contains(z) else { return 0 }
+        guard let seconds, zones.contains(z) else { return 0 }
         if still { return 1 }
-        let s = span(z), soft = 0.7
-        let up = z == zones.first ? 1 : (elapsed - s.lowerBound) / soft + 0.5
-        let down = z == zones.last ? 1 : (s.upperBound - elapsed) / soft + 0.5
+        if !route.isEmpty {
+            let long = Double(seconds) / Double(route.count)
+            return route.indices.filter { route[$0] == z }.reduce(0) { sum, i in
+                sum + Self.glow(elapsed, Double(i) * long...Double(i + 1) * long, first: i == 0, last: i == route.count - 1)
+            }
+        }
+        return Self.glow(elapsed, span(z), first: z == zones.first, last: z == zones.last)
+    }
+
+    private static func glow(_ elapsed: Double, _ s: ClosedRange<Double>, first: Bool, last: Bool) -> Double {
+        let soft = 0.7
+        let up = first ? 1 : (elapsed - s.lowerBound) / soft + 0.5
+        let down = last ? 1 : (s.upperBound - elapsed) / soft + 0.5
         let t = min(1, max(0, min(up, down)))
         return t * t * (3 - 2 * t)
     }
@@ -377,8 +387,8 @@ enum CarePlan {
         /// Was deshalb wegfällt, steht im letzten Schritt davor
         var less: String?
         if red, puff || drops != nil {
-            let what = [drops == nil ? nil : "Augenserum", puff ? "Ausstreichen" : nil].compactMap { $0 }.joined(separator: " und ")
-            less = "\(what) \(puff && drops != nil ? "fallen" : "fällt") heute weg, deine Haut ist röter als sonst."
+            let what = drops == nil ? "Die Massage fällt" : puff ? "Augenserum und Massage fallen" : "Das Augenserum fällt"
+            less = what + " heute weg, deine Haut ist röter als sonst."
         }
         // Die Salicylsäure kommt nur abends, nicht gleich nach dem Training
         var peel: CareStep?, bare = false
@@ -490,11 +500,14 @@ enum CarePlan {
         ], seconds: 30, then: "Jetzt abtupfen", zones: [.eyes, .cheeks], motion: .cloth)
     }
 
-    private static let drain = CareStep(item: .drain, title: "Ausstreichen", lines: [
-        "Streich ganz sanft von der Nase zu den Ohren, dann den Hals hinunter.",
-        "Fast ohne Druck und nicht über Pickel.",
+    /// Sechs Abschnitte mit je fünf Strichen. Erst der Hals, damit die Flüssigkeit aus dem Gesicht danach dorthin abfließen kann.
+    private static let drain = CareStep(item: .drain, title: "Gesichtsmassage", lines: [
+        "Erst Schlüsselbein und Hals, dann Kinn, Wangen und Augen. Nie vorne am Kehlkopf.",
+        "Ganz leicht, je fünfmal, nicht über Pickel oder wunde Stellen. Am Hals nur an den Seiten.",
         "Das wirkt nur kurz. Sobald du auf bist, geht eine Schwellung auch von allein zurück.",
-    ], seconds: 45, then: "Das reicht", zones: [.cheeks, .neck], motion: .glide)
+    ], seconds: 78, then: "Das reicht", zones: [.collar, .neck, .chin, .cheeks, .eyes], motion: .glide,
+       parts: ["Am Schlüsselbein", "Den Hals hinunter", "Vom Kinn zum Ohr", "Von der Nase zum Ohr", "Zur Schläfe", "Den Hals hinunter"],
+       route: [.collar, .neck, .chin, .cheeks, .eyes, .neck])
 
     private static func eyes(_ first: Bool, _ c: Care) -> CareStep {
         CareStep(item: .serum, title: "Augenserum", product: c.product(.serum), picture: .serum, lines: first ? [

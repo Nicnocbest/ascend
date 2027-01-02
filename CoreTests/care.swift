@@ -60,12 +60,12 @@ func testCare() {
     check(Set(seen.map(\.item)) == Set(CareItem.allCases), "Alle Schritte kommen vor")
     for s in seen {
         check((1...3).contains(s.lines.count) && s.zones.isEmpty == (s.mouth || s.title == "Am Unterarm testen") && !s.title.isEmpty, "Form \(s.title)")
-        check((s.picture == nil) == (s.item == .drain), "Zu jedem Schritt ein Bild, nur beim Ausstreichen braucht man nichts: \(s.title)")
+        check((s.picture == nil) == (s.item == .drain), "Zu jedem Schritt ein Bild, nur bei der Massage braucht man nichts: \(s.title)")
         for t in s.lines + [s.title, s.then ?? "ok"] {
             check(!t.contains("!") && !t.contains("–") && !t.contains(" - ") && !t.contains("ß ß") && t.count < 100, "Text: \(t)")
         }
         check((s.seconds == nil) == (s.then == nil), "Zähler und Überschrift danach gehören zusammen")
-        check(s.seconds == (s.title == "Mit Wasser waschen" ? 15 : [.floss: 90, .rinse: 30, .teeth: 120, .wash: 30, .cool: 30, .drain: 45][s.item]), "Einen Zähler haben nur Spülen, Putzen, Waschen, Kühlen und Ausstreichen: \(s.item)")
+        check(s.seconds == (s.title == "Mit Wasser waschen" ? 15 : [.floss: 90, .rinse: 30, .teeth: 120, .wash: 30, .cool: 30, .drain: 78][s.item]), "Einen Zähler haben nur Spülen, Putzen, Waschen, Kühlen und Massieren: \(s.item)")
     }
     check(seen.filter { $0.title == "Gesicht waschen" }.allSatisfy { s in s.lines.contains { $0.contains("lauwarm") } && s.lines.contains { $0.contains("ohne zu schrubben") } }, "Lauwarm und ohne Schrubben")
     check(seen.filter { $0.item == .serum }.allSatisfy { s in s.lines.joined().contains("Alkohol") && s.lines.joined().contains("Wimpernrand") }, "Serum bleibt weg vom Auge")
@@ -84,14 +84,16 @@ func testCare() {
     }
     check(wash.light(.forehead, after: 0) == 1 && wash.light(.chin, after: 30) == 1 && wash.light(.eyes, after: 10) == 0, "Fängt an der Stirn an und hört am Kinn auf")
 
-    // Kühlen liegt still, Ausstreichen geht erst zu den Ohren und dann den Hals hinunter
+    // Kühlen liegt still, die Massage fängt am Schlüsselbein an und hört am Hals auf
     let plan = CarePlan.steps(.morning, xmas, now: at(12, 25, 8), calendar: cal), cool = plan[1], drain = plan[3]
     check(stride(from: 0.0, through: 31, by: 0.5).allSatisfy { cool.zone(after: $0) == nil && cool.name(after: $0) == "Kühlen" && cool.light(.eyes, after: $0) == 1 && cool.light(.cheeks, after: $0) == 1 && cool.light(.chin, after: $0) == 0 }, "Der Waschlappen bleibt auf Augen und Wangen liegen")
     check(cool.lines.joined().contains("kühlem Wasser") && cool.lines.joined().contains("Eis") && !cool.lines.joined().contains("eiskalt"), "Kühl, nie Eis: \(cool.lines)")
     var names: [String] = []
-    for t in stride(from: 0.0, through: 46, by: 0.25) where names.last != drain.name(after: t) { names.append(drain.name(after: t)) }
-    check(names == ["Zu den Ohren", "Den Hals hinunter"] && drain.zone(after: 24.9) == .cheeks && drain.zone(after: 25.1) == .neck, "Ausstreichen: \(names)")
-    for t in stride(from: 0.0, through: 45, by: 0.1) { check(abs(CareZone.allCases.reduce(0) { $0 + drain.light($1, after: t) } - 1) < 0.01, "Auch hier wandert das Licht ohne Loch: \(t)") }
+    for t in stride(from: 0.0, through: 79, by: 0.25) where names.last != drain.name(after: t) { names.append(drain.name(after: t)) }
+    check(names == drain.parts && drain.parts.count == drain.route.count && Set(drain.route) == Set(drain.zones), "Massage: \(names)")
+    check([12.9, 13.1, 38.9, 39.1, 64.9, 65.1].map { drain.zone(after: $0) } == [.collar, .neck, .chin, .cheeks, .eyes, .neck] && drain.light(.neck, after: 20) == 1 && drain.light(.neck, after: 45) == 0 && drain.light(.neck, after: 78) == 1, "Am Ende nochmal den Hals hinunter")
+    check(abs(Double(drain.seconds ?? 0) / Double(drain.parts.count) / CareDrawing.stroke - 5) < 0.001 && drain.lines.joined().contains("fünfmal") && drain.lines.joined().contains("Kehlkopf"), "Fünf Striche je Stelle, nie am Kehlkopf")
+    for t in stride(from: 0.0, through: 78, by: 0.1) { check(abs(CareZone.allCases.reduce(0) { $0 + drain.light($1, after: t) } - 1) < 0.01, "Auch hier wandert das Licht ohne Loch: \(t)") }
     check(drain.lines.joined().contains("nicht über Pickel") && drain.lines[2].contains("nur kurz") && drain.lines[2].contains("von allein"), "Ehrlich, wie lange es hält")
     check(CareItem.allCases.filter { !CareItem.owned.contains($0) } == [.floss, .rinse, .teeth, .cool, .acid, .drain] && Care(from: .today).items.allSatisfy(CareItem.owned.contains), "Ältere Versionen kennen nur vier Schritte")
 
@@ -107,7 +109,7 @@ func testCare() {
     }
     check(CareDrawing.cloth(at: nil) == CareDrawing.cloth(at: 3) && CareDrawing.cloth(at: 0).alpha == 0 && stride(from: 2.0, through: 40, by: 0.5).allSatisfy { CareDrawing.cloth(at: $0, held: true) == CareDrawing.cloth(at: nil) }, "Beim Zählen bleibt er liegen")
     var last: [CareDrawing.Glide] = []
-    for t in stride(from: 0.0, through: 12, by: 1.0 / 60) {
+    for t in stride(from: 0.0, through: 30, by: 1.0 / 60) {
         let g = CareDrawing.glides(at: t)
         check(inside(g.flatMap(\.trail)) && paired(g.map(\.tip)) && g.allSatisfy { $0.alpha > 0 && $0.alpha <= 1 }, "Finger im Bild: \(t)")
         if g.count == last.count { check(zip(g, last).allSatisfy { ($0.tip - $1.tip).length < 3 }, "Finger gleiten ruhig: \(t)") }
@@ -127,10 +129,10 @@ func testCare() {
     let calm = skin(sunny, Day(2027, 1, 9), 3.4), hot = skin(sunny, Day(2027, 1, 9), 7), nine = at(1, 9, 8, 0, 2027)
     check(items(.morning, calm, nine) == [.wash, .cool, .serum, .cream, .drain] && items(.morning, hot, nine) == [.wash, .cool, .cream], "Zu rot: ohne Serum und ohne Ausstreichen")
     let shy = CarePlan.steps(.morning, hot, now: nine, calendar: cal)
-    check(shy[0].title == "Mit Wasser waschen" && shy[0].product == nil && shy[2].lines[2] == "Augenserum und Ausstreichen fallen heute weg, deine Haut ist röter als sonst.", "Und es steht da: \(shy[2].lines[2])")
+    check(shy[0].title == "Mit Wasser waschen" && shy[0].product == nil && shy[2].lines[2] == "Augenserum und Massage fallen heute weg, deine Haut ist röter als sonst.", "Und es steht da: \(shy[2].lines[2])")
     var bare = hot; bare.care?.items = [.wash]; bare.care?.serumFrom = nil; bare.care?.serumDue = nil
     let short = CarePlan.steps(.morning, bare, now: nine, calendar: cal)
-    check(short.map(\.item) == [.wash, .cool] && short[1].lines[2].hasPrefix("Ausstreichen fällt heute weg") && short[1].lines[1].contains("Eis kommt nie"), "Ohne Creme steht es beim Kühlen: \(short.last?.lines ?? [])")
+    check(short.map(\.item) == [.wash, .cool] && short[1].lines[2].hasPrefix("Die Massage fällt heute weg") && short[1].lines[1].contains("Eis kommt nie"), "Ohne Creme steht es beim Kühlen: \(short.last?.lines ?? [])")
     bare.care?.puff = false; bare.care?.items = [.wash, .cream]
     check(CarePlan.steps(.morning, bare, now: nine, calendar: cal).last?.lines.last == "Die Augen lässt du frei.", "Was abgeschaltet ist, fällt auch nicht weg")
     check(items(.evening, hot, at(1, 9, 21, 0, 2027)) == [.wash, .cream] && CarePlan.steps(.evening, hot, now: at(1, 9, 21, 0, 2027), calendar: cal)[1].lines.allSatisfy { !$0.contains("fällt") }, "Abends steht davon nichts")

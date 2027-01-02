@@ -1,6 +1,6 @@
 import Foundation
 
-/// Die ruhigen Bewegungen beim Kühlen und Ausstreichen, im selben Feld wie das Gesicht: 200 mal 240.
+/// Die ruhigen Bewegungen beim Kühlen und bei der Gesichtsmassage, im selben Feld wie das Gesicht: 200 mal 240.
 /// Nur Punkte, gezeichnet wird in CareViews.
 enum CareDrawing {
     private static func mirror(_ l: [Pt]) -> [Pt] { l.map { Pt(x: 200 - $0.x, y: $0.y) } }
@@ -57,7 +57,7 @@ enum CareDrawing {
         return Cloth(edge: round(half), hem: round(hem), loop: Head.curve(loop, 8).map(fall), alpha: down * (1 - up))
     }
 
-    // MARK: Ausstreichen
+    // MARK: Massage
 
     /// Eine Fingerspitze und ihre Spur
     struct Glide: Equatable {
@@ -83,16 +83,34 @@ enum CareDrawing {
         [57.0, 139, 61, 156, 70, 172, 82, 182, 90, 189, 94, 206, 94, 235],
     ].map { Head.curve($0, 24) }
 
-    /// Wo die Finger gerade sind, links und rechts gleich. levels: wie hell Wangen und Hals beim Zählen sind, leer heißt beides nacheinander.
+    /// Über dem Schlüsselbein zur Mitte
+    private static let collar = [[38.0, 231, 50, 234, 64, 235.5, 78, 235.5]].map { Head.curve($0, 24) }
+
+    /// Von der Mitte vom Kinn am Kiefer entlang zu den Ohren
+    private static let jaw = [
+        [94.0, 197, 76, 191, 60, 175, 49, 150],
+        [92.0, 186, 79, 181, 67, 168, 57, 146],
+    ].map { Head.curve($0, 30) }
+
+    /// Unter dem Auge zur Schläfe
+    private static let under = [[87.0, 127, 74, 133, 58, 127, 47, 107]].map { Head.curve($0, 30) }
+
+    /// Die Schulter als Halt fürs Auge, sonst hinge das Schlüsselbein in der Luft
+    static let shoulder = Head.curve([84.0, 213, 74, 221, 54, 224.5, 30, 227], 24)
+
+    /// In dieser Reihenfolge, so wie in der Anleitung
+    private static let order: [(zone: CareZone, paths: [[Pt]])] = [(.collar, collar), (.neck, down), (.chin, jaw), (.cheeks, out), (.eyes, under)]
+
+    /// Wo die Finger gerade sind, links und rechts gleich. levels: wie hell jede Stelle beim Zählen ist, leer heißt alle nacheinander.
     static func glides(at time: Double?, _ levels: [CareZone: Double] = [:]) -> [Glide] {
         // Steht das Bild still, fangen die Pfeile am Hals erst am Kiefer an, sonst kreuzt sich alles
         guard let time else { return (out + down.map { Array($0[($0.count * 2 / 5)...]) }).flatMap { both(Glide(trail: $0, alpha: 0.9)) } }
         guard levels.isEmpty else {
             let t = time.truncatingRemainder(dividingBy: stroke)
-            return run(out, t, levels[.cheeks] ?? 0) + run(down, t, levels[.neck] ?? 0)
+            return order.flatMap { run($0.paths, t, levels[$0.zone] ?? 0) }
         }
-        let t = time.truncatingRemainder(dividingBy: 2 * stroke + 0.5)
-        return t < stroke ? run(out, t, 1) : run(down, t - stroke, 1)
+        let t = time.truncatingRemainder(dividingBy: Double(order.count) * stroke + 0.5), i = Int(t / stroke)
+        return i < order.count ? run(order[i].paths, t - Double(i) * stroke, 1) : []
     }
 
     /// Langsam los, langsam aus. Die Spur ist knapp halb so lang wie der Weg.

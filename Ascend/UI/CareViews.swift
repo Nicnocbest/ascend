@@ -33,7 +33,7 @@ struct CareFace: View {
             FaceLines(smile: smile, awake: awake)
             TimelineView(.animation(minimumInterval: 1 / 60, paused: calm || motion == nil)) { t in
                 Canvas { c, size in
-                    FaceMap.hands(in: c, size, zones, motion, at: calm ? nil : clock(t.date), levels(t.date))
+                    FaceMap.hands(in: c, size, zones, motion, at: calm ? nil : clock(t.date), levels(t.date, all: motion != .glide))
                 }
             }
             .id("hands" + name)
@@ -52,12 +52,12 @@ struct CareFace: View {
         return max(0, Double(s) - end.timeIntervalSince(now))
     }
 
-    /// Wie hell jede Stelle gerade ist
-    private func levels(_ now: Date) -> [CareZone: Double] {
+    /// Wie hell jede Stelle gerade ist. all: Im ersten Moment leuchten noch alle, Finger dürfen das nicht, sonst streichen sie überall zugleich
+    private func levels(_ now: Date, all: Bool = true) -> [CareZone: Double] {
         guard let wash, let end, let s = wash.seconds else { return [:] }
         let elapsed = Double(s) - end.timeIntervalSince(now)
         // Am Anfang leuchtet noch alles, dann bleibt nur die erste Stelle an
-        let turn = min(1, max(0, elapsed / 0.6))
+        let turn = all ? min(1, max(0, elapsed / 0.6)) : 1
         var out: [CareZone: Double] = [:]
         for z in zones { out[z] = 1 + (wash.light(z, after: elapsed) - 1) * turn }
         return out
@@ -116,6 +116,7 @@ enum FaceMap {
         case .eyes: return pair(Blob(m: Pt(x: 73, y: 124), rx: 16, ry: 7))
         case .ears: return pair(Blob(m: Pt(x: 29, y: 111), rx: 6, ry: 13)) + [Blob(m: Pt(x: 100, y: 224), rx: 20, ry: 9)]
         case .neck: return pair(Blob(m: Pt(x: 88, y: 212), rx: 8, ry: 8))
+        case .collar: return pair(Blob(m: Pt(x: 60, y: 233), rx: 18, ry: 4))
         }
     }
 
@@ -226,7 +227,13 @@ enum FaceMap {
         case .spread: spread(c, f, zones, time)
         case .pat: pat(c, f, time)
         case .cloth: cloth(c, f, CareDrawing.cloth(at: time, held: !levels.isEmpty))
-        case .glide: CareDrawing.glides(at: time, levels).forEach { glide(c, f, $0, time == nil) }
+        case .glide:
+            for side in [CareDrawing.shoulder, CareDrawing.shoulder.map(mirror)] {
+                let line = Path { p in p.addLines(side.map { f.at($0) }) }
+                let fade = Gradient(colors: [.white.opacity(0.6), .white.opacity(0)])
+                c.stroke(line, with: .linearGradient(fade, startPoint: f.at(side[0]), endPoint: f.at(side[side.count - 1])), style: StrokeStyle(lineWidth: 3.2 * f.s, lineCap: .round, lineJoin: .round))
+            }
+            CareDrawing.glides(at: time, levels).forEach { glide(c, f, $0, time == nil) }
         case nil: break
         case .brush, .swish: break
         }
@@ -838,7 +845,7 @@ struct CareSetup: View {
                     Toggle(isOn: Binding(get: { care.isMild(store.today) }, set: { care.setMild($0, today: store.today) })) { two("Morgens nur Wasser", mild) }.frame(minHeight: 72)
                     Hairline()
                 }
-                Toggle(isOn: Binding(get: { care.puff != false }, set: { care.puff = $0 ? nil : false })) { two("Morgens gegen Schwellungen", "Kühlen und ausstreichen, gut eine Minute") }.frame(minHeight: 72)
+                Toggle(isOn: Binding(get: { care.puff != false }, set: { care.puff = $0 ? nil : false })) { two("Morgens gegen Schwellungen", "Kühlen und Gesichtsmassage, keine zwei Minuten") }.frame(minHeight: 72)
                 Section_(title: "Erinnern").padding(.top, 30).padding(.bottom, 4)
                 Toggle(isOn: $care.afterWorkout) { two("Nach dem Training", "Zehn Minuten nach dem Ende") }.frame(minHeight: 72)
                 Hairline()

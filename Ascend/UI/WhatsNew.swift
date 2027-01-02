@@ -44,6 +44,7 @@ struct WhatsNewView: View {
     @State private var allowed: UNAuthorizationStatus?
 
     private static let list = [
+        ("Gesichtsmassage am Morgen", "Nach dem Eincremen führt dich Ascend durch sechs Griffe: Schlüsselbein, Hals, Kinn, Wangen, Augen und nochmal Hals."),
         ("Nachts zählt zum Tag davor", "Training und Handstand bis sieben Uhr morgens gehören noch zum Abend. Trainierst du spät, kommt danach gleich die ganze Pflege mit Zähneputzen."),
         ("Handstand im Training", "Er steht jetzt ganz oben in deinem Plan. Training starten beginnt damit, danach geht es direkt mit den Übungen weiter."),
         ("Deine neuen Produkte", "Abends kommen Zahnseidesticks und die weiße Zahnpasta dran, morgens die normale. An Waschtagen ersetzt die Lockencreme das Sea Salt Spray."),

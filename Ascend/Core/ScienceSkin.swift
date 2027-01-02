@@ -39,9 +39,9 @@ extension Science {
             meaning: "Direkt nach dem Aufstehen siehst du also nicht aus wie sonst. Deshalb kommt die Erinnerung ans Foto erst eine Stunde später, an Schultagen nachmittags.",
             source: "Tsukahara 2001, British Journal of Dermatology", url: "https://doi.org/10.1046/j.1365-2133.2001.04430.x"),
         Finding(
-            id: "puff-massage", topic: "Kühlen und Ausstreichen",
+            id: "puff-massage", topic: "Kühlen und Gesichtsmassage",
             claim: "12 Menschen rollten fünf Minuten mit einem Massageroller über eine Wange. Danach war sie mindestens zehn Minuten lang besser durchblutet. Ob das Schwellungen wegnimmt, wurde nicht gemessen. Beim Kühlen spricht eine kleine Studie mit Augengel dafür, dass schon die Kälte etwas bringt.",
-            meaning: "Es dauert gut eine Minute, schadet nicht und wirkt höchstens kurz. Eis kommt nie direkt auf die Haut, und trinken solltest du ganz normal.",
+            meaning: "Es dauert keine zwei Minuten und wirkt höchstens kurz. Ob das Streichen zum Hals hin mehr bringt, ist kaum untersucht. Eis kommt nie direkt auf die Haut, und trinken solltest du ganz normal.",
             source: "Miyaji 2018, Complementary Therapies in Medicine", url: "https://doi.org/10.1016/j.ctim.2018.09.009"),
         Finding(
             id: "skin-salicyl", topic: "Salicylsäure gegen Mitesser",
